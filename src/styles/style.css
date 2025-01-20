@@ -1,0 +1,386 @@
+:global(html, body) {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #06402B;
+  color: #ffffff;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  box-sizing: border-box;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center; /* vertical center */
+  align-items: center;     /* horizontal center */
+  min-height: 100vh;
+  text-align: center;
+  position: relative;
+  padding: 0;
+}
+
+.logo {
+  font-size: 3rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 4px;
+  color: #ffffff;
+  margin-bottom: 20px;
+  font-family: 'Impact', sans-serif;
+  text-shadow: 3px 3px 0 #000000,
+               6px 6px 0 rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.logo span {
+  color: #4caf50;
+}
+
+.container,
+.search-container,
+.dropdown,
+.selected-drugs,
+.interaction-results,
+button {
+  font-family: 'Arial', sans-serif;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+
+/* The .search-container can still have a glow if hovered/focused. */
+.search-container {
+  width: 100%;
+  max-width: 500px;
+  margin: 0 auto 20px auto;
+  border-radius: 25px;
+  transition: box-shadow 0.3s ease;
+}
+
+.search-container:hover,
+.search-container:focus-within {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+}
+
+/* The input (no bottom corner squaring logic needed). */
+.search-container input {
+  width: 92%; /* or 100%, up to you */
+  padding: 12px 20px;
+  font-size: 18px;
+  border: none;
+  border-radius: 25px;
+  background-color: #ffffff;
+  color: #333333;
+  outline: none;
+}
+
+.search-container.has-dropdown input {
+  border-radius: 25px 25px 0 0;
+}
+
+/* NORMAL FLOW DROPDOWN */
+.dropdown {
+  /* position: absolute; -> REMOVED */
+  /* top: calc(100%); -> REMOVED */
+  /* left: 0; -> REMOVED */
+  width: 100%; /* match your input if you like, or 100% */
+  background: #ffffff;
+  margin: 0 auto; /* space above & center horizontally if you want */
+  max-height: 250px;
+  overflow-y: hidden;
+  border-radius: 0 0 25px 25px; /* round corners at the bottom if you like */
+  margin-top: 0;
+  box-shadow: none;
+  list-style: none;
+  padding: 0;
+  text-align: left;
+}
+
+.dropdown.expanded {
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.dropdown li {
+  padding: 12px 20px;
+  color: #333333;
+  cursor: pointer;
+}
+
+.dropdown li:hover {
+  background: #e8f5e9;
+  color: #06402B;
+}
+
+/* SELECTED DRUGS */
+.selected-drugs {
+  width: 100%;
+  max-width: 500px;
+}
+
+.selected-drugs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.selected-drugs ul li {
+  background-color: #ffffff;
+  color: #06402B;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The 'x' remove button */
+.remove-button {
+  background-color: #81c784;
+  border: none;
+  border-radius: 25px;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  position: relative;
+  color: #06402B;
+  transition: color 0.3s ease;
+}
+
+.remove-button::before {
+  content: 'x';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.remove-button:hover::before {
+  color: #ff0000;
+}
+
+/* BUTTONS */
+.buttons {
+  display: flex;
+  gap: 15px;
+  margin-bottom: 20px;
+  width: 100%;
+  max-width: 500px;
+  justify-content: center;
+}
+
+button {
+  background-color: #4caf50;
+  color: #ffffff;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 25px;
+  font-size: 16px;
+  cursor: pointer;
+  text-transform: uppercase;
+  font-weight: bold;
+
+  /* Transition on box-shadow & transform for smooth press effect */
+  transition: 
+    background-color 0.3s ease, 
+    box-shadow 0.1s ease, 
+    transform 0.1s ease;
+
+  /* A slight “raised” shadow to give a 3D look */
+  box-shadow: 0 4px #388e3c; /* Darker green for the “shadow” */
+}
+
+/* Hover can stay or be tweaked */
+button:hover {
+  background-color: #81c784;
+}
+
+/* 
+  Pressed state: push the button “down” by 2px 
+  and reduce the shadow so it looks pressed into the page 
+*/
+button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px #388e3c;
+}
+
+/* Interaction Results */
+.interaction-results {
+  width: 100%;
+  max-width: 500px;
+  margin-top: 20px;
+}
+
+.interaction-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mild {
+  color: #00ff00;
+}
+.moderate {
+  color: #ffd700;
+}
+.severe {
+  color: #ff0000;
+}
+
+/* Round the input edges and apply the same glow on hover/focus as your search box. */
+form input {
+  width: 300px; /* or whatever width you want */
+  border: none;
+  border-radius: 25px;
+  padding: 12px 20px;
+  font-size: 18px;
+  background-color: #ffffff;
+  color: #333333;
+  outline: none;
+  transition: box-shadow 0.3s ease;
+}
+
+/* The glow effect, similar to your search bar: */
+form input:hover,
+form input:focus {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+}
+
+/* 
+  You likely already have a 'button' rule, but if not, 
+  here's a sample for a green button with the same style as your tool page.
+*/
+form button {
+  background-color: #4caf50;
+  color: #ffffff;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 25px;
+  font-size: 16px;
+  cursor: pointer;
+  text-transform: uppercase;
+  font-weight: bold;
+  transition: background-color 0.3s ease;
+}
+
+form button:hover {
+  background-color: #81c784;
+}
+
+/* Make the form stack elements vertically */
+form {
+  display: flex;
+  flex-direction: column; 
+  align-items: center;  /* keep everything centered horizontally */
+  gap: 20px;           /* some space between each form-group */
+}
+
+/* Each label–input pair is a small vertical stack */
+.form-group {
+  display: flex;
+  flex-direction: column;  /* label on top, input below */
+  align-items: flex-start; /* or center, if you want them centered horizontally */
+}
+
+/* If you want the label text left-aligned, do: */
+.form-group label {
+  margin-bottom: 5px;    /* small gap under the label */
+  text-align: left;      /* keep text flush left */
+  color: #ffffff;        /* match your global style if needed */
+}
+
+/* In case you want the input to be as wide as, say, 300px: */
+.form-group input {
+  width: 300px; 
+  /* plus any other border-radius, box-shadow rules you already have */
+}
+
+/* 3D blocky font for the new headings (like “Selected Drugs” and “X Interactions Found”) */
+.blocky-header {
+  font-family: 'Impact', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  font-size: 1.5rem; 
+  text-shadow: 2px 2px 0 #000000,
+               4px 4px 0 rgba(0, 0, 0, 0.5);
+  margin-bottom: 10px; 
+}
+
+/* Thin white line for separation under heading */
+.white-line {
+  width: 80%;
+  margin: 0 auto 20px auto; 
+  border: 0;
+  border-top: 1px solid #ffffff;
+}
+
+/* 1) Pill styling for severity */
+.severity-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 9999px;  /* fully rounded pill */
+  margin-right: 10px;
+  font-size: 0.9rem;
+  color: #ffffff;         /* text color; adjust per level if you want */
+  /* default background, overridden by .mild/.moderate/.severe classes below */
+  background-color: #777; 
+}
+
+/* Overwrite the pill color for each severity */
+.mild {
+  background-color: #00ff00; /* bright green */
+  color: #333; /* darker text if you want better contrast */
+}
+.moderate {
+  background-color: #ffd700; /* gold/yellow */
+  color: #333;
+}
+.severe {
+  background-color: #ff0000; /* red */
+  color: #ffffff;
+}
+.unknown {
+  background-color: #999999; /* grey fallback */
+}
+
+/* 2) Layout for the interaction row */
+.interaction-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px; /* small spacing between elements */
+  margin-bottom: 4px;
+}
+
+/* The arrow styling, if you want a bigger arrow or so: */
+.arrow {
+  font-size: 1.2rem;
+  margin: 0 6px;
+}
+
+/* The drug-name text, you can customize as you like */
+.drug-name {
+  font-size: 1rem;
+  color: #ffffff; /* same as body text color or override */
+  background-color: transparent; /* no pill here */
+}
+
+/* The "applies-to" line below each row: */
+.applies-to {
+  font-size: 0.9rem;
+  font-weight: normal; /* can be lighter than the big bold text */
+  color: #dddddd;      /* a lighter shade of white for subtlety */
+  margin-left: 42px;   /* align or indent if desired (space left for the pill) */
+}
+
+/* 3) Animate item removal using animate:height
+   (already in your <li animate:height>) - no extra CSS needed
+   but if you want transitions on removing items, you can add them:
+ */
+
+
