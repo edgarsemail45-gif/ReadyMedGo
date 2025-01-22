@@ -1,17 +1,18 @@
 <script>
   import '/src/styles/style.css';
 
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
   let username = '';
   let password = '';
 
   async function handleLogin() {
     if (username && password) {
-      // Attempt login
       try {
-        const res = await fetch('http://localhost:3000/api/login', {
+        const res = await fetch(`${BASE_URL}/api/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'include', // Important to send cookies
+          credentials: 'include',
           body: JSON.stringify({ username, password })
         });
         const data = await res.json();
@@ -62,7 +63,6 @@
     <button type="submit">Login</button>
   </form>
 
-  <!-- New "Create Account" button -->
   <button on:click={goToCreateAccount} style="margin-top: 15px;">
     Create Account
   </button>

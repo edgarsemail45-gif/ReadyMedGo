@@ -8,19 +8,21 @@
     timestamp: string;
   }
 
+  // Environment-based URL
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
   let historyRows: HistoryRow[] = [];
 
   onMount(async () => {
-    // When the Dashboard loads, fetch the user’s history
     try {
-      const res = await fetch('http://localhost:3000/api/history', {
-        credentials: 'include', // to send the token cookie
+      const res = await fetch(`${BASE_URL}/api/history`, {
+        credentials: 'include'
       });
       const data = await res.json();
       if (!res.ok) {
         alert(data.error || 'Failed to load history');
       } else {
-        historyRows = data; 
+        historyRows = data;
       }
     } catch (err) {
       console.error(err);
@@ -52,8 +54,12 @@
         {#each historyRows as row}
           <tr>
             <td style="padding: 8px; border-bottom: 1px solid #ccc;">{row.id}</td>
-            <td style="padding: 8px; border-bottom: 1px solid #ccc;">{row.selected_drugs}</td>
-            <td style="padding: 8px; border-bottom: 1px solid #ccc;">{row.timestamp}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #ccc;">
+              {row.selected_drugs}
+            </td>
+            <td style="padding: 8px; border-bottom: 1px solid #ccc;">
+              {row.timestamp}
+            </td>
           </tr>
         {/each}
       </tbody>
