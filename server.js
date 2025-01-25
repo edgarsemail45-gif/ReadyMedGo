@@ -1,17 +1,19 @@
-const express = require('express');
-const cors = require('cors');
-const { Client } = require('pg');
-const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
-const cookieParser = require('cookie-parser');
+import express from 'express';
+import cors from 'cors';
+import pkg from 'pg';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import cookieParser from 'cookie-parser';
+import { handler } from './build/handler.js';
 
+const { Client } = pkg;
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 3000;  // Azure will set process.env.PORT
 
 // Allow requests from your Svelte dev server (e.g. http://localhost:5173)
 app.use(cors({
   origin: 'http://localhost:5173',
-  credentials: true,
+  credentials: true
 }));
 app.use(express.json());
 app.use(cookieParser());
@@ -22,14 +24,12 @@ const client = new Client({
   host: 'localhost',
   database: 'drug_interactions', // Change if needed
   password: 'data',             // Change if needed
-  port: 5432,
+  port: 5432
 });
 client.connect();
 
 // SECRET used to sign JWT tokens (store in .env for production)
 const JWT_SECRET = 'supersecret';
-
-// ===================== USERS TABLE / AUTH =====================
 
 // (A) CREATE ACCOUNT
 app.post('/api/register', async (req, res) => {
@@ -91,14 +91,14 @@ app.post('/api/login', async (req, res) => {
 
     // 3) Create JWT
     const token = jwt.sign({ userId: id, username }, JWT_SECRET, {
-      expiresIn: '1h',
+      expiresIn: '1h'
     });
 
     // Return as an HTTP-only cookie
     res.cookie('token', token, {
       httpOnly: true,
-      secure: false, 
-      maxAge: 60 * 60 * 1000, 
+      secure: false,
+      maxAge: 60 * 60 * 1000
     });
     res.json({ message: 'Login successful' });
   } catch (err) {
@@ -122,8 +122,6 @@ function verifyToken(req, res) {
     return null;
   }
 }
-
-// ===================== DRUGS / INTERACTIONS =====================
 
 // DRUG SEARCH
 app.get('/api/search', async (req, res) => {
@@ -159,29 +157,16 @@ app.get('/api/interactions', async (req, res) => {
   }
 });
 
-// ===================== STORING HISTORY =====================
-
-// We'll store each "Get Interactions" call in a "history" table for the user to see later
-// You must create e.g.:
-// CREATE TABLE IF NOT EXISTS history (
-//   id SERIAL PRIMARY KEY,
-//   user_id INT NOT NULL,
-//   selected_drugs TEXT NOT NULL,
-//   timestamp TIMESTAMP NOT NULL DEFAULT NOW()
-// );
-
+// POST HISTORY
 app.post('/api/history', async (req, res) => {
-  // Protect this route with JWT
   const decoded = verifyToken(req, res);
-  if (!decoded) return; // verifyToken already sent 401 if invalid
+  if (!decoded) return;
 
-  // from request body, we expect an array of selected drug names
   const { selectedDrugs } = req.body;
   if (!Array.isArray(selectedDrugs) || selectedDrugs.length === 0) {
     return res.status(400).json({ error: 'No selectedDrugs array provided' });
   }
   try {
-    // Convert array to a string, e.g. "Ibuprofen,Abacavir"
     const selectedString = selectedDrugs.join(',');
     await client.query(
       'INSERT INTO history (user_id, selected_drugs) VALUES ($1, $2)',
@@ -204,16 +189,11 @@ app.get('/api/history', async (req, res) => {
       'SELECT id, selected_drugs, timestamp FROM history WHERE user_id = $1 ORDER BY timestamp DESC',
       [decoded.userId]
     );
-    res.json(result.rows); // e.g. [ {id, selected_drugs, timestamp}, ...]
+    res.json(result.rows);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error fetching history' });
   }
-});
-
-// ===================== SERVER START =====================
-app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
 });
 
 // Example protected route
@@ -230,3 +210,9 @@ app.get('/api/protected', (req, res) => {
   }
 });
 
+app.use(handler);
+
+// START THE SERVER
+app.listen(port, () => {
+  console.log(`Server is running on port ${port}`);
+});
