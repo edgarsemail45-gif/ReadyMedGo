@@ -6,6 +6,9 @@ import jwt from 'jsonwebtoken';
 import cookieParser from 'cookie-parser';
 import { handler } from './build/handler.js';
 
+// If you want a local .env approach, you could do:
+// import 'dotenv/config';
+
 const { Client } = pkg;
 const app = express();
 const port = process.env.PORT || 3000;  // Azure will set process.env.PORT
@@ -19,12 +22,20 @@ app.use(express.json());
 app.use(cookieParser());
 
 // Postgres client
+// Old local references (kept for reference):
+// user: 'postgres',
+// host: 'localhost',
+// database: 'drug_interactions',
+// password: 'data',
+// port: 5432
+
+// Now we use DATABASE_URL from environment variables
 const client = new Client({
-  user: 'postgres',
-  host: 'localhost',
-  database: 'drug_interactions', // Change if needed
-  password: 'data',             // Change if needed
-  port: 5432
+  connectionString: process.env.DATABASE_URL,
+  // If the URL points to Azure Postgres, we typically need SSL:
+  ssl: process.env.DATABASE_URL?.includes('.postgres.database.azure.com')
+    ? { rejectUnauthorized: false }
+    : false
 });
 client.connect();
 
@@ -210,6 +221,7 @@ app.get('/api/protected', (req, res) => {
   }
 });
 
+// Let SvelteKit handle other routes
 app.use(handler);
 
 // START THE SERVER
