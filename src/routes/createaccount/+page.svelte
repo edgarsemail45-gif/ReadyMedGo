@@ -1,7 +1,7 @@
 <script>
   import '/src/styles/style.css';
 
-  // Use environment-based URL; fallback localhost
+  // Use environment-based URL; fallback localhost.
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
   let username = '';
