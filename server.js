@@ -207,6 +207,12 @@ app.get('/api/history', async (req, res) => {
   }
 });
 
+app.get('/robots933456.txt', (req, res) => {
+  // Return 200 OK, so Azure sees it's "healthy"
+  res.type('text/plain').send('User-agent: *\nDisallow: ');
+});
+
+
 // Example protected route
 app.get('/api/protected', (req, res) => {
   const token = req.cookies.token;
