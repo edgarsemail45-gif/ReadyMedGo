@@ -1,0 +1,401 @@
+:global(html, body) {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #06402B;
+  color: #ffffff;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  box-sizing: border-box;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+
+/* Container, logo, etc. */
+.container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  text-align: center;
+  position: relative;
+  padding: 0;
+}
+
+.logo {
+  font-family: 'Impact', sans-serif; /* consider a futuristic font */
+  font-size: 3rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 2.5px;
+  color: #ffffff;
+  /* Neon-ish outer glow */
+  text-shadow:
+    0 0 10px rgba(76, 175, 80, 0.5),
+    0 0 15px rgba(76, 175, 80, 0.3),
+    0 0 25px rgba(0, 0, 0, 0.8);
+
+  margin-bottom: 0px; /* Adjust if desired */
+}
+
+.logo span {
+  color: #4caf50; /* Keep your green highlight */
+  /* Apply the same glow effect here */
+  text-shadow:
+    0 0 5px rgba(76, 175, 80, 0.5),
+    0 0 10px rgba(76, 175, 80, 0.3),
+    0 0 20px rgba(0, 0, 0, 0.8);
+}
+
+/* For all these classes used in svelte markup */
+.container,
+.search-container,
+.dropdown,
+.selected-drugs,
+.interaction-results,
+button {
+  font-family: 'Arial', sans-serif;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+
+/* Main search container, with glow on hover/focus */
+.search-container {
+  width: 100%;
+  max-width: 500px;
+  margin: 0 auto 20px auto;
+  border-radius: 25px; /* or 25px if you prefer; 0 can help flush corners if using absolute dropdown */
+  position: relative; /* for absolute dropdown if used */
+  transition: box-shadow 0.3s ease;
+}
+.search-container:hover,
+.search-container:focus-within {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+}
+
+.search-container input {
+  width: 92%;
+  padding: 12px 20px;
+  font-size: 18px;
+  border: none;
+  border-radius: 25px;
+  background-color: #ffffff;
+  color: #333333;
+  outline: none;
+  /* Apply a transition on border-radius */
+  transition: border-radius 720ms ease;
+}
+
+/* When dropdown is visible, no delay and bottom corners become 0 */
+.search-container.has-dropdown input {
+  border-radius: 25px 25px 0 0;
+  transition-delay: -750ms;
+}
+
+/* When dropdown is hidden, delay the border-radius change until after dropdown collapse */
+.search-container:not(.has-dropdown) input {
+  border-radius: 25px;
+  transition-delay: 200ms;
+}
+
+
+/* The dropdown under the input */
+.dropdown {
+  width: 100%;
+  background: #ffffff;
+  max-height: 250px;
+  overflow-y: hidden;
+  border-radius: 0 0 25px 25px;
+  margin: 0 auto; /* left as is, or remove if you want exact flush with input width */
+  box-shadow: none; /* or add a shadow if you like */
+  list-style: none;
+  padding: 0;
+  text-align: left;
+}
+.dropdown.expanded {
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+.dropdown li {
+  padding: 12px 20px;
+  color: #333333;
+  cursor: pointer;
+}
+.dropdown li:hover {
+  background: #e8f5e9;
+  color: #06402B;
+}
+
+/* Selected-drugs container & items */
+.selected-drugs {
+  width: 100%;
+  max-width: 500px;
+}
+.selected-drugs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.selected-drugs ul li {
+  background-color: #ffffff;
+  color: #06402B;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* For the remove 'x' button */
+.remove-button {
+  background-color: #81c784;
+  border: none;
+  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  position: relative;
+  color: #06402B;
+  transition: color 0.3s ease;
+}
+.remove-button::before {
+  content: 'x';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 20px;
+  font-weight: 900;
+}
+.remove-button:hover::before {
+  color: #ff0000;
+}
+
+/* Buttons container */
+.buttons {
+  display: flex;
+  gap: 15px;
+  margin-bottom: 20px;
+  width: 100%;
+  max-width: 500px;
+  justify-content: center;
+}
+
+/* Basic button style (also covers small-button etc.) */
+button {
+  background-color: #4caf50;
+  color: #ffffff;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 25px;
+  font-size: 16px;
+  cursor: pointer;
+  text-transform: uppercase;
+  font-weight: bold;
+  transition:
+    background-color 0.3s ease,
+    box-shadow 0.1s ease,
+    transform 0.1s ease;
+  box-shadow: 0 4px #388e3c; /* raised shadow look */
+}
+button:hover {
+  background-color: #81c784;
+}
+button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px #388e3c;
+}
+
+/* The "pill-button" if used (unique class from Svelte) */
+.pill-button {
+  background-color: #4caf50;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 20px;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+/* Interaction results container */
+.interaction-results {
+  width: 100%;
+  max-width: 500px;
+  margin-top: 20px;
+}
+.interaction-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The optional form styling (some leftover from your older snippet) */
+form input {
+  width: 300px;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 10px;
+  font-size: 18px;
+  background-color: #ffffff;
+  color: #333333;
+  outline: none;
+  transition: box-shadow 0.3s ease;
+}
+form input:hover,
+form input:focus {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+}
+form button {
+  background-color: #4caf50;
+  color: #ffffff;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  cursor: pointer;
+  text-transform: uppercase;
+  font-weight: bold;
+  transition: background-color 0.3s ease;
+}
+form button:hover {
+  background-color: #81c784;
+}
+form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.form-group label {
+  margin-bottom: 4px;
+  margin-left: 8px;
+  text-align: left;
+  font-size: 14px;
+  color: #ffffff;
+}
+.form-group input {
+  width: 300px;
+}
+
+/* "Blocky header" style for headings like "Selected Drugs" or "X Interactions Found" */
+.blocky-header {
+  font-family: 'Impact', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  font-size: 1.5rem;
+  text-shadow: 2px 2px 0 #000000,
+               4px 4px 0 rgba(0, 0, 0, 0.5);
+  margin-bottom: 10px;
+}
+.white-line {
+  width: 80%;
+  margin: 0 auto 20px auto;
+  border: 0;
+  border-top: 1px solid #ffffff;
+}
+
+/* Severity pill usage for mild, moderate, severe, unknown */
+.severity-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  margin-right: 10px;
+  font-size: 0.9rem;
+  color: #ffffff;
+  background-color: #777; /* default; overridden by .mild, .moderate, etc. */
+}
+.mild {
+  background-color: #00ff00;
+  color: #333;
+}
+.moderate {
+  background-color: #ffd700;
+  color: #333;
+}
+.severe {
+  background-color: #ff0000;
+  color: #fff;
+}
+.unknown {
+  background-color: #999999;
+}
+
+/* Layout for each interaction row */
+.interaction-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.arrow {
+  font-size: 1.2rem;
+  margin: 0 6px;
+}
+.drug-name {
+  font-size: 1rem;
+  color: #ffffff;
+  background-color: transparent;
+}
+.applies-to {
+  font-size: 0.9rem;
+  font-weight: normal;
+  color: #dddddd;
+  margin-left: 42px;
+}
+
+/* Example small-button variation */
+.small-button {
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background-color: #4caf50;
+  color: #ffffff;
+  box-shadow: 0 4px #388e3c; /* raised shadow look */
+  margin: 2px;
+}
+
+.small-button:hover {
+  background-color: #81c784;
+}
+
+/* Employer table styling (if needed) */
+table.employer-table {
+  width: 90%;
+  margin: 20px auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.85);
+}
+table.employer-table th,
+table.employer-table td {
+  color: #052b19;
+  text-transform: none;
+  font-weight: normal;
+  padding: 12px 16px;
+}
+table.employer-table th {
+  font-weight: bold;
+  background-color: rgba(255, 255, 255, 0.6);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: 0.95rem;
+}
+table.employer-table tbody tr {
+  border-bottom: 1px solid #ddd;
+}
+table.employer-table thead th:first-child {
+  border-top-left-radius: 10px;
+}
+table.employer-table thead th:last-child {
+  border-top-right-radius: 10px;
+}
