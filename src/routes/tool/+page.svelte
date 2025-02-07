@@ -254,16 +254,14 @@
   /************************************************
    * getSeverityClass => return pill class from level
    ************************************************/
-  function getSeverityClass(level: string): string {
-    const normalized = level.toLowerCase();
-    switch (normalized) {
-      case 'mild': return 'mild';
-      case 'moderate': return 'moderate';
-      case 'major':
-      case 'severe': return 'severe';
-      default: return 'unknown';
-    }
-  }
+function getSeverityClass(level: string): string {
+  const normalized = level.toLowerCase();
+  if (normalized === 'major') return 'Major';
+  if (normalized === 'moderate') return 'Moderate';
+  if (normalized === 'minor') return 'Minor';
+  return 'unknown';
+}
+
 
   /************************************************
    * drugA / drugB => look up drug names from IDs
