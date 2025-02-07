@@ -64,16 +64,7 @@
     padding: 10px 25px;
     background-color: #06402B;
   }
-  /* Left heading => “Login” */
-  .header-bar h2.logo {
-    font-size: 2rem; /* Adjust as desired */
-    margin: 0;
-  }
-  /* ReadyMedGo logo */
-  .header-bar .logo {
-    font-size: 2rem;
-    margin: 0 30px;
-  }
+
   .create-account-btn {
     background-color: #4caf50;
     color: #ffffff;
@@ -87,22 +78,6 @@
   }
   .create-account-btn:hover {
     background-color: #81c784;
-  }
-
-  /* Responsive: stack items and shrink on narrow screens */
-  @media (max-width: 600px) {
-    .header-bar {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .header-bar h2.logo,
-    .header-bar .logo {
-      font-size: 1.5rem;
-      margin: 10px 0;
-    }
-    .create-account-btn {
-      margin-bottom: 10px;
-    }
   }
 
   /******************************************************
@@ -125,6 +100,7 @@
     padding: 30px;
     transition: transform 0.2s ease;
   }
+
   .shake {
     animation: shake 0.6s ease;
   }
@@ -192,7 +168,7 @@
     display: block;
     margin-bottom: 4px;
     margin-left: 8px;
-    font-size: 1rem; 
+    font-size: 1rem;
     color: #06402B;
     font-weight: bold;
   }
@@ -222,12 +198,19 @@
   button:hover {
     background-color: #81c784;
   }
+
+  /* Hide the header on small screens */
+  @media (max-width: 600px) {
+    .header-bar {
+      display: none;
+    }
+  }
 </style>
 
 <!-- HEADER BAR -->
 <header class="header-bar">
-  <h2 class="logo">Login</h2>
-  <div class="logo">
+  <h2 class="logo" style="margin-top: 0px; font-size: 40px">Login</h2>
+  <div class="logo" style="margin-left: 90px">
     <span>Ready</span>Med<span>Go</span>
   </div>
   <button class="create-account-btn" on:click={goToCreateAccount}>
