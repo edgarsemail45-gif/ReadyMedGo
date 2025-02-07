@@ -1,3 +1,7 @@
+<svelte:head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+</svelte:head>
+
 <script>
   import { fade } from 'svelte/transition';
   import { flip } from 'svelte/animate';
@@ -9,15 +13,13 @@
   let password = '';
   let loading = false;
   let loginSuccess = false;
-  let loginFailure = false; // NEW: track if login just failed => show red cross & shake
+  let loginFailure = false;
 
-  // Remove any text-based error messaging. We'll rely on the red cross now.
   async function handleLogin() {
     loginFailure = false;
     loginSuccess = false;
 
     if (!username || !password) {
-      // No user/pass => immediate failure
       loginFailure = true;
       return;
     }
@@ -31,11 +33,9 @@
         body: JSON.stringify({ username, password })
       });
       if (!res.ok) {
-        // If the server returns an error, show the red cross
         loginFailure = true;
         loading = false;
       } else {
-        // Success => show check mark, then navigate
         loginSuccess = true;
         setTimeout(() => {
           goto('/dashboard');
@@ -43,7 +43,7 @@
       }
     } catch (err) {
       console.error(err);
-      loginFailure = true; // in case of fetch error
+      loginFailure = true;
       loading = false;
     }
   }
@@ -64,8 +64,7 @@
     padding: 10px 25px;
     background-color: #06402B;
   }
-  
-  /* “Create Account” button on the right */
+
   .create-account-btn {
     background-color: #4caf50;
     color: #ffffff;
@@ -92,7 +91,6 @@
     padding: 20px;
   }
 
-  /* The login-card will shake if loginFailure is true (via .shake class) */
   .login-card {
     max-width: 400px;
     margin: 0 auto;
@@ -102,7 +100,7 @@
     padding: 30px;
     transition: transform 0.2s ease;
   }
-  /* optional shake animation if you want a subtle back-and-forth */
+
   .shake {
     animation: shake 0.6s ease;
   }
@@ -144,7 +142,6 @@
     stroke-linejoin: round;
     fill: none;
   }
-  /* NEW: Red cross for failure */
   .crossmark {
     width: 40px;
     height: 40px;
@@ -171,12 +168,12 @@
     display: block;
     margin-bottom: 4px;
     margin-left: 8px;
-    font-size: 1rem; 
+    font-size: 1rem;
     color: #06402B;
     font-weight: bold;
   }
   input {
-    background-color: #e0ffe0; /* light green background */
+    background-color: #e0ffe0;
     width: 100%;
     box-sizing: border-box;
     margin: 0;
@@ -208,11 +205,9 @@
   <!-- Left heading => “Login” -->
   <h2 class="logo" style="margin-top: 0px; font-size: 40px">Login</h2>
 
-  <!-- Centered ReadyMedGo logo -->
-  <div class="centered-logo">
-    <div class="logo" style="margin-left: 90px">
-      <span>Ready</span>Med<span>Go</span>
-    </div>
+  <!-- ReadyMedGo logo -->
+  <div class="logo" style="margin-left: 90px">
+    <span>Ready</span>Med<span>Go</span>
   </div>
 
   <!-- Right create account button -->
@@ -223,9 +218,7 @@
 
 <!-- MAIN CONTENT -->
 <div class="container">
-  <!-- loginFailure => we add .shake class to the card -->
   <div class="login-card {loginFailure ? 'shake' : ''}">
-    <!-- “status-wrapper” block, reusing your animate:flip approach -->
     {#each [0] as _, i (0)}
       <div class="status-wrapper" animate:flip>
         {#if loading || loginSuccess || loginFailure}
@@ -238,23 +231,19 @@
             {:else if loginFailure}
               <!-- Red cross mark -->
               <svg class="crossmark" viewBox="0 0 52 52">
-                <!-- We can draw two lines forming an 'X' -->
                 <path d="M16 16 l20 20" />
                 <path d="M36 16 l-20 20" />
               </svg>
             {:else}
-              <!-- If not success or failure => must be loading => spinner -->
+              <!-- Spinner -->
               <div class="spinner"></div>
             {/if}
           </div>
         {:else}
-          <!-- Empty element for layout animation -->
           <div style="height: 0;"></div>
         {/if}
       </div>
     {/each}
-
-    <!-- No more error messages. We rely on the cross above. -->
 
     <form on:submit|preventDefault={handleLogin}>
       <div class="form-group">
