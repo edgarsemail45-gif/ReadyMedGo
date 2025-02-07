@@ -10,14 +10,14 @@
   interface HistoryRow {
     id: number;
     selected_drugs: string;
-    timestamp: string;
+    timestamp: string; // ISO string from server
   }
   let historyRows: HistoryRow[] = [];
 
   interface Interaction {
     selected_drugs: string;
     level?: string;
-    timestamp?: string;
+    timestamp?: string; // ISO string
   }
   interface Employee {
     id: number;
@@ -26,8 +26,8 @@
     role: string;
     site: string;
     email: string;
-    date_of_birth: string;
-    most_recent_reaction_date?: string;
+    date_of_birth: string;            // ISO string
+    most_recent_reaction_date?: string; // ISO string
     showInteractions?: boolean;
     interactions?: Interaction[];
   }
@@ -36,7 +36,7 @@
   let sortColumn: string | null = null;
   let sortAscending = true;
 
-  // For the employer's small search bar
+  // For the employer's search bar
   let searchTerm = '';
 
   /************************************************
@@ -57,7 +57,8 @@
       if (isEmployee) {
         await fetchHistory();
       } else {
-        await fetchEmployees();
+        // If employer, fetch employees + interactions so status pill is up to date
+        await fetchEmployeesAndAllInteractions();
       }
     } catch (err) {
       console.error('Error fetching user info:', err);
@@ -66,8 +67,52 @@
     }
   });
 
+  /**
+   * Fetch employees. Then for each employee, fetch their interactions 
+   * so we can calculate the pill status right away.
+   */
+  async function fetchEmployeesAndAllInteractions() {
+    try {
+      // 1) Fetch the employees list
+      const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
+      if (!res.ok) {
+        const errorData = await res.json();
+        alert(errorData.error || 'Failed to load employees');
+        return;
+      }
+      const data: Employee[] = await res.json();
+
+      // 2) For each employee, fetch interactions
+      //    We'll do this in parallel with Promise.all (if not too many employees).
+      const fetches = data.map(async (emp) => {
+        try {
+          const iRes = await fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, {
+            credentials: 'include'
+          });
+          if (iRes.ok) {
+            const iData: Interaction[] = await iRes.json();
+            emp.interactions = iData;
+          } else {
+            // Not strictly necessary, but you might log or handle errors
+            console.error('Interaction fetch failed for', emp.id);
+          }
+        } catch (err) {
+          console.error('Error fetching interactions for', emp.id, err);
+        }
+      });
+
+      // Wait for all interaction fetches to complete
+      await Promise.all(fetches);
+
+      employees = data;
+    } catch (err) {
+      console.error('Error fetching employees', err);
+      alert('Server error fetching employees');
+    }
+  }
+
   /************************************************
-   * Data Fetch
+   * Data Fetch for Employee role
    ************************************************/
   async function fetchHistory() {
     try {
@@ -78,37 +123,10 @@
         return;
       }
       const data = await res.json();
-      data.forEach((row: HistoryRow) => {
-        row.timestamp = formatDateTimeDDMMYYYY_HHMM(row.timestamp);
-      });
-      historyRows = data;
+      historyRows = data; // keep ISO, format on display
     } catch (err) {
       console.error('Error fetching history:', err);
       alert('Server error fetching interaction history');
-    }
-  }
-
-  async function fetchEmployees() {
-    try {
-      const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
-      if (!res.ok) {
-        const errorData = await res.json();
-        alert(errorData.error || 'Failed to load employees');
-        return;
-      }
-      const data = await res.json();
-      data.forEach((emp: Employee) => {
-        if (emp.date_of_birth) {
-          emp.date_of_birth = formatDateDDMMYYYY(emp.date_of_birth);
-        }
-        if (emp.most_recent_reaction_date) {
-          emp.most_recent_reaction_date = formatDateTimeDDMMYYYY_HHMM(emp.most_recent_reaction_date);
-        }
-      });
-      employees = data;
-    } catch (err) {
-      console.error('Error fetching employees:', err);
-      alert('Server error fetching employees');
     }
   }
 
@@ -173,11 +191,13 @@
   }
 
   /************************************************
-   * Utility: Format Dates
+   * Utility: Format Dates for Display
    ************************************************/
   function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
     if (!isoString) return '';
     const d = new Date(isoString);
+    if (isNaN(d.getTime())) return ''; // invalid date fallback
+
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
@@ -186,9 +206,11 @@
     return `${day}-${month}-${year} ${hours}:${mins}`;
   }
 
+  // For the interactions table:
   function formatInteractionDate(isoString?: string) {
     if (!isoString) return '';
     const d = new Date(isoString);
+    if (isNaN(d.getTime())) return '';
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
@@ -200,6 +222,7 @@
   function formatDateDDMMYYYY(isoString?: string) {
     if (!isoString) return '';
     const d = new Date(isoString);
+    if (isNaN(d.getTime())) return '';
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
@@ -207,24 +230,12 @@
   }
 
   /************************************************
-   * Interaction Expand
+   * Interaction Expand (fetched in onMount now)
    ************************************************/
   async function toggleInteractions(emp: Employee) {
     emp.showInteractions = !emp.showInteractions;
-    if (emp.showInteractions && !emp.interactions) {
-      try {
-        const res = await fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, {
-          credentials: 'include'
-        });
-        if (!res.ok) {
-          alert('Failed to fetch interactions');
-          return;
-        }
-        emp.interactions = await res.json();
-      } catch (err) {
-        console.error('Error fetching employee interactions:', err);
-      }
-    }
+    // If you STILL want to lazy-fetch on open (and skip the up-front fetch):
+    // you could do so here. But we've chosen to fetch all onMount in this example.
     employees = [...employees];
   }
 
@@ -233,82 +244,95 @@
   }
 
   // Returns the CSS class name based on the severity level.
-function getSeverityClass(level?: string): string {
-  if (!level) return 'Unknown';
-  if (level === 'Minor') return 'Minor';
-  else if (level === 'Moderate') return 'Moderate';
-  else if (level === 'Major') return 'Major';
-  return 'Unknown';
-}
+  function getSeverityClass(level?: string): string {
+    if (!level) return 'Unknown';
+    if (level === 'Minor') return 'Minor';
+    else if (level === 'Moderate') return 'Moderate';
+    else if (level === 'Major') return 'Major';
+    return 'Unknown';
+  }
 
-// Convert severity strings to numeric priority.
-function severityPriority(level: string): number {
-  switch (level) {
-    case 'Major':
-      return 3;
-    case 'Moderate':
-      return 2;
-    case 'Minor':
-      return 1;
-    default:
-      return 0; // Unknown
-  }
-}
-
-/**
- * Determine the "Status" pill for an employee's most recent reaction date:
- * - Highest severity = Moderate => "No Safety Critical" (yellow pill)
- * - Highest severity = Major => "Unfit for Duty" (red pill)
- * - Minor/Unknown => "Fit for Duty" (green pill)
- *
- * If there's no most_recent_reaction_date, return null (so no pill is displayed).
- */
-function getStatusForMostRecentDate(emp: Employee) {
-  if (!emp.most_recent_reaction_date) {
-    return null;
-  }
-  if (!emp.interactions || emp.interactions.length === 0) {
-    return { cssClass: 'Minor', text: 'Fit for Duty' };
-  }
-  // Filter interactions that exactly match the most_recent_reaction_date
-  const latest = emp.interactions.filter(
-    (itx) => itx.timestamp === emp.most_recent_reaction_date
-  );
-  if (latest.length === 0) {
-    return { cssClass: 'Minor', text: 'Fit for Duty' };
-  }
-  let maxPri = 0;
-  let maxLevel = 'Minor';
-  for (const itx of latest) {
-    const lv = itx.level || 'Unknown';
-    const p = severityPriority(lv);
-    if (p > maxPri) {
-      maxPri = p;
-      maxLevel = lv;
+  // Convert severity strings to numeric priority.
+  function severityPriority(level: string): number {
+    switch (level) {
+      case 'Major':
+        return 3;
+      case 'Moderate':
+        return 2;
+      case 'Minor':
+        return 1;
+      default:
+        return 0; // Unknown
     }
   }
-  if (maxLevel === 'Moderate') {
-    return { cssClass: 'Moderate', text: 'No Safety Critical' };
-  } else if (maxLevel === 'Major') {
-    return { cssClass: 'Major', text: 'Unfit for Duty' };
-  } else {
-    return { cssClass: 'Minor', text: 'Fit for Duty' };
-  }
-}
 
+  /**
+   * Determine the "Status" pill for an employee's most recent reaction date:
+   */
+  function getStatusForMostRecentDate(emp: Employee) {
+    if (!emp.most_recent_reaction_date) {
+      return null;
+    }
+    if (!emp.interactions || emp.interactions.length === 0) {
+      return { cssClass: 'Minor', text: 'Fit for Duty' };
+    }
+
+    // Convert the employee's most_recent_reaction_date (ISO) to a numeric timestamp
+    const empDateMs = new Date(emp.most_recent_reaction_date).getTime();
+    if (isNaN(empDateMs)) {
+      // If it's somehow invalid, treat as no date => no pill
+      return null;
+    }
+
+    // Filter interactions that are within ±1 second of the employee's date/time
+    const latest = emp.interactions.filter((itx) => {
+      if (!itx.timestamp) return false;
+      const itxMs = new Date(itx.timestamp).getTime();
+      if (isNaN(itxMs)) return false;
+      return Math.abs(empDateMs - itxMs) <= 1000;
+    });
+
+    if (latest.length === 0) {
+      // No matches => default Fit for Duty
+      return { cssClass: 'Minor', text: 'Fit for Duty' };
+    }
+
+    // Among the matching interactions, find the highest severity
+    let maxPri = 0;
+    let maxLevel = 'Minor';
+    for (const itx of latest) {
+      const lv = itx.level || 'Unknown';
+      const p = severityPriority(lv);
+      if (p > maxPri) {
+        maxPri = p;
+        maxLevel = lv;
+      }
+    }
+
+    // Return status based on the highest severity
+    if (maxLevel === 'Moderate') {
+      return { cssClass: 'Moderate', text: 'No Safety Critical' };
+    } else if (maxLevel === 'Major') {
+      return { cssClass: 'Major', text: 'Unfit for Duty' };
+    } else {
+      return { cssClass: 'Minor', text: 'Fit for Duty' };
+    }
+  }
 
   // Utility for displaying drug pairs
   function drugA(itx: Interaction) {
+    if (!itx.selected_drugs) return '';
     const splitted = itx.selected_drugs.split(',');
     return splitted[0] ? splitted[0].trim() : '';
   }
   function drugB(itx: Interaction) {
+    if (!itx.selected_drugs) return '';
     const splitted = itx.selected_drugs.split(',');
     return splitted[1] ? splitted[1].trim() : '';
   }
 
   // Filter employees by searchTerm
-  $: filteredEmployees = employees.filter(e => {
+  $: filteredEmployees = employees.filter((e) => {
     const fullName = `${e.first_name} ${e.last_name}`.toLowerCase();
     const emailLower = (e.email || '').toLowerCase();
     const roleLower = (e.role || '').toLowerCase();
@@ -326,14 +350,13 @@ function getStatusForMostRecentDate(emp: Employee) {
 
 <!-- Top Bar -->
 <div class="top-bar">
-  <h2 class="logo" style="margin-top: 0px; font-size: 40px;" >Dashboard</h2>
-    <!-- Centered ReadyMedGo logo -->
-    <div class="centered-logo">
-      <div class="logo" style="margin-right: 90px">
-        <span>Ready</span>Med<span>Go</span>
-      </div>
+  <h2 class="logo" style="margin-top: 0px; font-size: 40px;">Dashboard</h2>
+  <!-- Centered ReadyMedGo logo -->
+  <div class="centered-logo">
+    <div class="logo" style="margin-right: 90px">
+      <span>Ready</span>Med<span>Go</span>
     </div>
-  
+  </div>
   <button class="logout-button" on:click={handleLogout}>Log Out</button>
 </div>
 
@@ -359,7 +382,8 @@ function getStatusForMostRecentDate(emp: Employee) {
               <tr>
                 <td>{row.id}</td>
                 <td>{row.selected_drugs}</td>
-                <td>{row.timestamp}</td>
+                <!-- Format the ISO date for display -->
+                <td>{formatDateTimeDDMMYYYY_HHMM(row.timestamp)}</td>
               </tr>
             {/each}
           </tbody>
@@ -425,10 +449,7 @@ function getStatusForMostRecentDate(emp: Employee) {
                 {sortAscending ? ' ▲' : ' ▼'}
               {/if}
             </th>
-
-            <!-- NEW Status Column -->
             <th style="text-align: left;">Status</th>
-
             <th style="text-align: left;">View Results</th>
           </tr>
         </thead>
@@ -440,12 +461,14 @@ function getStatusForMostRecentDate(emp: Employee) {
               <td>{emp.role}</td>
               <td>{emp.site}</td>
               <td>{emp.email}</td>
-              <td>{emp.date_of_birth}</td>
-              <td>{emp.most_recent_reaction_date}</td>
+              <!-- Format the birth date on the fly -->
+              <td>{formatDateDDMMYYYY(emp.date_of_birth)}</td>
+              <!-- Format the reaction date on the fly -->
+              <td>{formatDateTimeDDMMYYYY_HHMM(emp.most_recent_reaction_date)}</td>
 
-              <!-- Status Column: Only display a pill if a recent reaction date exists -->
+              <!-- Status Column: Always visible now, because interactions are already loaded -->
               <td>
-                {#if emp.most_recent_reaction_date && emp.interactions && emp.interactions.length > 0}
+                {#if emp.most_recent_reaction_date}
                   {#if getStatusForMostRecentDate(emp) !== null}
                     <span class="severity-pill {getStatusForMostRecentDate(emp).cssClass}">
                       {getStatusForMostRecentDate(emp).text}
@@ -503,6 +526,7 @@ function getStatusForMostRecentDate(emp: Employee) {
                                     {itx.level}
                                   </span>
                                 </td>
+                                <!-- Format the interaction date on the fly -->
                                 <td>{formatInteractionDate(itx.timestamp)}</td>
                               </tr>
                             {/each}
@@ -537,7 +561,7 @@ function getStatusForMostRecentDate(emp: Employee) {
     padding: 10px 25px;
     background-color: #06402B;
   }
-  
+
   .logout-button {
     background-color: #4caf50;
     color: #ffffff;

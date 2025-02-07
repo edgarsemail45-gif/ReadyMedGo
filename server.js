@@ -455,7 +455,10 @@ app.post('/api/createReferral', async (req, res) => {
     const insertValues = [decoded.userId, token, firstName || null, lastName || null, email, role || null, site || null, dateOfBirth || null];
     const result = await client.query(insertQuery, insertValues);
     const referralToken = result.rows[0].token;
-    const referralLink = `http://localhost:5173/tool?ref=${referralToken}`;
+    // Read from an environment variable, or default to local for dev
+    const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const referralLink = `${FRONTEND_URL}/tool?ref=${referralToken}`;
+
 
     const mailOptions = {
       from: process.env.SMTP_FROM || 'noreply@yourapp.com',
