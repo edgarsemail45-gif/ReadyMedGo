@@ -36,9 +36,15 @@
         loginFailure = true;
         loading = false;
       } else {
+        // Parse the response to get is_admin info
+        const data = await res.json();
         loginSuccess = true;
         setTimeout(() => {
-          goto('/dashboard');
+          if (data.is_admin) {
+            goto('/dashboard-admin');
+          } else {
+            goto('/dashboard');
+          }
         }, 1000);
       }
     } catch (err) {
@@ -48,8 +54,8 @@
     }
   }
 
-  function goToCreateAccount() {
-    goto('/createaccount');
+  function goToHome() {
+    goto('/'); // Redirects to the home page (base URL)
   }
 </script>
 
@@ -65,7 +71,7 @@
     background-color: #06402B;
   }
 
-  .create-account-btn {
+  .home-btn {
     background-color: #4caf50;
     color: #ffffff;
     padding: 10px 20px;
@@ -76,7 +82,7 @@
     text-transform: uppercase;
     font-weight: bold;
   }
-  .create-account-btn:hover {
+  .home-btn:hover {
     background-color: #81c784;
   }
 
@@ -213,8 +219,8 @@
   <div class="logo" style="margin-left: 90px">
     <span>Ready</span>Med<span>Go</span>
   </div>
-  <button class="create-account-btn" on:click={goToCreateAccount}>
-    Create Account
+  <button class="home-btn" on:click={goToHome}>
+    RETURN HOME
   </button>
 </header>
 

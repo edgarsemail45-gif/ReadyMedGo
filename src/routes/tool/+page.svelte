@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { slide, fly } from 'svelte/transition';
+  import { fade, fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
 
   // Type definitions
-  type Drug = {
+  interface Drug {
     id: number;
     name: string;
-  };
+  }
 
   interface Interaction {
     id: number;
@@ -17,7 +17,6 @@
     description?: string | null;
   }
 
-  // Environment-based URL (fallback to localhost)
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
   // Search & selection states
@@ -26,31 +25,26 @@
   let allDrugs: Drug[] = [];
   let selectedDrugs: Drug[] = [];
 
-  // Fetched interactions for all pairs
+  // Interactions
   let interactionResults: Interaction[] = [];
 
   // UI flags
   let showDropdown = false;
-  let hasFetchedInteractions = false;
   let loadingInteractions = false;
+  let hasFetchedInteractions = false; // declared only once now
 
   // Map drug_id => drugName for display
   let idToNameMap = new Map<number, string>();
 
   /************************************************
-   * Custom height transition function
+   * height transition
    ************************************************/
   function height(
     node: HTMLElement,
-    param: any = {},
-    _update?: (t: number) => void
-  ): { duration: number; css: (t: number) => string; easing?: any } {
-    if (param.from && param.to) {
-      return { duration: 0, css: () => '' };
-    }
-    const { duration = 300, easing = cubicOut } = param;
+    { duration = 300, easing = cubicOut } = {}
+  ) {
     const style = getComputedStyle(node);
-    const initialHeight = parseFloat(style.height);
+    const initialHeight = parseFloat(style.height) || 0;
     return {
       duration,
       easing,
@@ -69,7 +63,50 @@
   let showThanks = false;
 
   /************************************************
-   * onMount: Determine mode and fetch drugs
+   * "Drug Not Found?" Modal
+   ************************************************/
+  let showDrugNotFoundModal = false;
+  let newDrugName = '';
+  let showSuccessMessage = false;
+
+  function openDrugNotFoundModal() {
+    showDrugNotFoundModal = true;
+  }
+  function closeDrugNotFoundModal() {
+    showDrugNotFoundModal = false;
+    newDrugName = '';
+  }
+
+  async function submitNewDrug() {
+  try {
+    const payload = { 
+      name: newDrugName, 
+      submitted_by: referralContext?.referralId || null  // adjust as needed for the submitting user's ID
+    };
+    const res = await fetch(`${BASE_URL}/api/drugsNotFound`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const errData = await res.json();
+      alert(errData.error || 'Error submitting drug not found');
+      return;
+    }
+    showSuccessMessage = true;
+    showDrugNotFoundModal = false;
+    newDrugName = '';
+    setTimeout(() => {
+      showSuccessMessage = false;
+    }, 2000);
+  } catch (err) {
+    console.error('Error submitting new drug:', err);
+    alert('Server error submitting new drug');
+  }
+}
+
+  /************************************************
+   * onMount: Determine mode & fetch all drugs
    ************************************************/
   onMount(async () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -107,57 +144,76 @@
   /************************************************
    * fetchAllDrugs => populate allDrugs + idToNameMap
    ************************************************/
-  async function fetchAllDrugs() {
-    try {
-      const response = await fetch(`${BASE_URL}/api/search?query=`);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch: ${response.statusText}`);
-      }
-      const data = await response.json();
-      allDrugs = data.map((d: { id: number; name: string }) => ({
-        id: d.id,
-        name: d.name
-      }));
-      idToNameMap = new Map(allDrugs.map((d: Drug) => [d.id, d.name]));
-    } catch (error) {
-      console.error('Error fetching all drugs:', error);
+   async function fetchAllDrugs() {
+  try {
+    const drugResponse = await fetch(`${BASE_URL}/api/search?query=`);
+    const brandResponse = await fetch(`${BASE_URL}/api/brandSearch?query=`);
+    
+    if (!drugResponse.ok || !brandResponse.ok) {
+      throw new Error('Failed to fetch initial data');
     }
+    
+    const drugData = await drugResponse.json();
+    const brandData = await brandResponse.json();
+    
+    // Merge the arrays (assuming both endpoints return objects with id and name)
+    allDrugs = [...drugData, ...brandData].map((d: { id: number; name: string }) => ({
+      id: d.id,
+      name: d.name
+    }));
+    
+    idToNameMap = new Map(allDrugs.map((d) => [d.id, d.name]));
+  } catch (error) {
+    console.error('Error fetching all drugs and brands:', error);
   }
+}
 
   /************************************************
    * searchDrugs => filter allDrugs by query
    ************************************************/
-  async function searchDrugs() {
-    if (!searchQuery.trim()) {
-      // Show top 10 alpha-sorted when empty
-      drugs = [...allDrugs].sort((a: Drug, b: Drug) => a.name.localeCompare(b.name)).slice(0, 10);
-      showDropdown = true;
-      return;
-    }
-    try {
-      const response = await fetch(
-        `${BASE_URL}/api/search?query=${encodeURIComponent(searchQuery)}`
-      );
-      if (!response.ok) {
-        throw new Error(`Failed to fetch: ${response.statusText}`);
-      }
-      const data = await response.json();
-      drugs = data
-        .map((d: { id: number; name: string }) => ({ id: d.id, name: d.name }))
-        .sort((a: Drug, b: Drug) => a.name.localeCompare(b.name));
-      showDropdown = true;
-    } catch (error) {
-      console.error('Error searching drugs:', error);
-    }
+   async function searchDrugs() {
+  if (!searchQuery.trim()) {
+    drugs = [...allDrugs]
+      .sort((a: Drug, b: Drug) => a.name.localeCompare(b.name))
+      .slice(0, 10);
+    showDropdown = true;
+    return;
   }
+  try {
+    // Fetch drugs
+    const drugResponse = await fetch(
+      `${BASE_URL}/api/search?query=${encodeURIComponent(searchQuery)}`
+    );
+    if (!drugResponse.ok) {
+      throw new Error(`Drugs fetch failed: ${drugResponse.statusText}`);
+    }
+    const drugData: { id: number; name: string }[] = await drugResponse.json();
+
+    // Fetch brands
+    const brandResponse = await fetch(
+      `${BASE_URL}/api/brandSearch?query=${encodeURIComponent(searchQuery)}`
+    );
+    if (!brandResponse.ok) {
+      throw new Error(`Brands fetch failed: ${brandResponse.statusText}`);
+    }
+    const brandData: { id: number; name: string }[] = await brandResponse.json();
+
+    // Merge and sort the results
+    drugs = [...drugData, ...brandData].sort((a, b) => a.name.localeCompare(b.name));
+    showDropdown = true;
+  } catch (error) {
+    console.error('Error searching drugs and brands:', error);
+  }
+}
+
 
   /************************************************
    * selectDrug => add to selectedDrugs
    ************************************************/
   function selectDrug(drugName: string) {
-    const drug = drugs.find((d: Drug) => d.name === drugName);
+    const drug = drugs.find((d) => d.name === drugName);
     if (!drug) return;
-    if (selectedDrugs.some((d: Drug) => d.id === drug.id)) {
+    if (selectedDrugs.some((sel) => sel.id === drug.id)) {
       alert(`${drugName} is already selected.`);
       return;
     }
@@ -173,7 +229,6 @@
 
   /************************************************
    * getInteractions => fetch for each pair
-   * (auto-save in normal mode, skip if referral)
    ************************************************/
   async function getInteractions() {
     if (selectedDrugs.length < 2) {
@@ -208,7 +263,7 @@
 
     // If not in referral mode => auto-save to history
     if (!referralToken) {
-      const batchPayload = interactionResults.map((itx: Interaction) => {
+      const batchPayload = interactionResults.map((itx) => {
         const drugAName = idToNameMap.get(itx.drug_a_id) ?? 'UnknownA';
         const drugBName = idToNameMap.get(itx.drug_b_id) ?? 'UnknownB';
         return {
@@ -226,8 +281,6 @@
         if (!saveRes.ok) {
           const errData = await saveRes.json();
           console.error('Batch history save error:', errData.error);
-        } else {
-          console.log('Batch history save successful');
         }
       } catch (err) {
         console.error('Error saving batch history:', err);
@@ -236,7 +289,7 @@
   }
 
   /************************************************
-   * clearDrugs => reset selections
+   * clearDrugs
    ************************************************/
   function clearDrugs() {
     selectedDrugs = [];
@@ -248,28 +301,24 @@
    * removeDrug => remove from selectedDrugs
    ************************************************/
   function removeDrug(drugId: number) {
-    selectedDrugs = selectedDrugs.filter((d: Drug) => d.id !== drugId);
+    selectedDrugs = selectedDrugs.filter((d) => d.id !== drugId);
   }
 
   /************************************************
-   * getSeverityClass => return pill class from level
+   * Utility: pill classes & naming
    ************************************************/
-function getSeverityClass(level: string): string {
-  const normalized = level.toLowerCase();
-  if (normalized === 'major') return 'Major';
-  if (normalized === 'moderate') return 'Moderate';
-  if (normalized === 'minor') return 'Minor';
-  return 'unknown';
-}
+  function getSeverityClass(level: string) {
+    const normalized = level.toLowerCase();
+    if (normalized === 'major') return 'Major';
+    if (normalized === 'moderate') return 'Moderate';
+    if (normalized === 'minor') return 'Minor';
+    return 'unknown';
+  }
 
-
-  /************************************************
-   * drugA / drugB => look up drug names from IDs
-   ************************************************/
-  function drugA(itx: Interaction): string {
+  function drugA(itx: Interaction) {
     return idToNameMap.get(itx.drug_a_id) || 'UnknownA';
   }
-  function drugB(itx: Interaction): string {
+  function drugB(itx: Interaction) {
     return idToNameMap.get(itx.drug_b_id) || 'UnknownB';
   }
 
@@ -281,7 +330,7 @@ function getSeverityClass(level: string): string {
       alert('No referral token found.');
       return;
     }
-    const batchPayload = interactionResults.map((itx: Interaction) => {
+    const batchPayload = interactionResults.map((itx) => {
       const drugAName = idToNameMap.get(itx.drug_a_id) || 'UnknownA';
       const drugBName = idToNameMap.get(itx.drug_b_id) || 'UnknownB';
       return {
@@ -319,18 +368,24 @@ function getSeverityClass(level: string): string {
   </div>
 {:else}
   <div class="container">
+    <!-- Button in the top-left corner of the page (absolute) -->
+    <button class="drug-not-found-btn" on:click={openDrugNotFoundModal}>
+      Drug Not Found?
+    </button>
+
+    <!-- Optional success message (centered) -->
+    {#if showSuccessMessage}
+      <div class="success-message">
+        <p>Success!</p>
+      </div>
+    {/if}
+
     <div class="logo">
       <span>Ready</span>Med<span>Go</span>
     </div>
 
     {#if referralToken}
       <p>Referral mode active for {referralContext?.firstName || 'Employee'}.</p>
-    {:else}
-      <div style="position: absolute; top: 20px; right: 20px;">
-        <button class="pill-button" on:click={() => (window.location.href = '/dashboard')}>
-          Return to Dashboard
-        </button>
-      </div>
     {/if}
 
     <!-- Search input + dropdown -->
@@ -355,10 +410,10 @@ function getSeverityClass(level: string): string {
     <!-- Selected drugs -->
     {#if selectedDrugs.length > 0}
       <div class="selected-drugs" in:slide out:slide>
-        <h3 >Selected Drugs</h3>
+        <h3>Selected Drugs</h3>
         <ul>
           {#each selectedDrugs as drug (drug.id)}
-            <li in:fly={{ x: 40, duration: 250 }} animate:height={height as any}>
+            <li in:fly={{ x: 40, duration: 250 }} animate:height={height}>
               {drug.name}
               <button on:click={() => removeDrug(drug.id)}>Remove</button>
             </li>
@@ -375,36 +430,148 @@ function getSeverityClass(level: string): string {
 
     <!-- Interaction results -->
     {#if hasFetchedInteractions}
-    <div class="interaction-results" in:slide out:slide>
-      <h3>
-        {interactionResults.length} {interactionResults.length === 1 ? 'Interaction Found' : 'Interactions Found'}
-      </h3>
-      <hr class="white-line" />
-      {#if interactionResults.length > 0}
-        <ul>
-          {#each interactionResults as result, i (result.id)}
-            <li in:fly={{ x: 40, duration: 250, delay: i * 75 }} animate:height={height as any}>
-              <div class="interaction-row">
-                <span class="severity-pill {getSeverityClass(result.level)}">
-                  {result.level}
-                </span>
-                <span class="drug-name">{drugA(result)}</span>
-                <span class="arrow">↔</span>
-                <span class="drug-name">{drugB(result)}</span>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p>No interactions found.</p>
-      {/if}
-    </div>
-  {/if}
-  
+      <div class="interaction-results" in:slide out:slide>
+        <h3>
+          {interactionResults.length}
+          {interactionResults.length === 1 ? ' Interaction Found' : ' Interactions Found'}
+        </h3>
+        <hr class="white-line" />
+        {#if interactionResults.length > 0}
+          <ul>
+            {#each interactionResults as result, i (result.id)}
+              <li in:fly={{ x: 40, duration: 250, delay: i * 75 }} animate:height={height}>
+                <div class="interaction-row">
+                  <span class="severity-pill {getSeverityClass(result.level)}">
+                    {result.level}
+                  </span>
+                  <span class="drug-name">{drugA(result)}</span>
+                  <span class="arrow">↔</span>
+                  <span class="drug-name">{drugB(result)}</span>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p>No interactions found.</p>
+        {/if}
+      </div>
+    {/if}
+
     {#if referralToken}
-      <!-- Always show the Submit button in referral mode, regardless of interactions -->
       <button on:click={submitReferral}>Submit</button>
     {/if}
   </div>
 {/if}
-<!-- No local <style> block needed; all relevant CSS is in style.css -->
+
+<!-- Modal for "Drug Not Found?" -->
+{#if showDrugNotFoundModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="modal-window" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
+      <h3>Request New Drug</h3>
+      <input
+        type="text"
+        bind:value={newDrugName}
+        placeholder="Enter drug name..."
+      />
+      <div class="modal-buttons">
+        <button class="small-button" on:click={submitNewDrug}>Submit</button>
+        <button class="small-button secondary" on:click={closeDrugNotFoundModal}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  /* Button in top-left corner */
+  .drug-not-found-btn {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background-color: #4caf50;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-weight: bold;
+    text-transform: uppercase;
+    z-index: 999;
+  }
+  .drug-not-found-btn:hover {
+    background-color: #81c784;
+  }
+
+  .success-message {
+    background-color: #c8ffc8;
+    color: #06402B;
+    text-align: center;
+    padding: 6px 12px;
+    border-radius: 8px;
+    max-width: 150px;
+    margin: 0 auto 10px;
+    font-weight: bold;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0,0,0,0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+  .modal-window {
+    background-color: #fff;
+    padding: 15px;
+    border-radius: 10px;
+    min-width: 240px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .modal-window h3 {
+    margin-top: 0;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .modal-window input {
+    width: 90%;
+    margin: 0 auto;
+    text-align: center;
+    padding: 6px;
+    margin-bottom: 10px;
+  }
+  .modal-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .small-button {
+    background-color: #4caf50;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+  .small-button:hover {
+    background-color: #81c784;
+  }
+  .small-button.secondary {
+    background-color: #ccc;
+    color: #333;
+    text-transform: none;
+    font-weight: normal;
+  }
+
+  /* everything else the same as your original style ... */
+</style>

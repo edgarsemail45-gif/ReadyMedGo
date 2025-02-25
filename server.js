@@ -153,15 +153,15 @@ app.post('/api/login', async (req, res) => {
   }
 
   try {
-    // 1) Find user in DB
+    // 1) Find user in DB (now retrieving is_admin)
     const userResult = await client.query(
-      'SELECT id, password_hash FROM users WHERE username = $1',
+      'SELECT id, password_hash, is_admin FROM users WHERE username = $1',
       [username]
     );
     if (userResult.rows.length === 0) {
-      return res.status(401).json({ error: 'sername or password' });
+      return res.status(401).json({ error: 'Invalid username or password' });
     }
-    const { id, password_hash } = userResult.rows[0];
+    const { id, password_hash, is_admin } = userResult.rows[0];
 
     // 2) Compare password
     const match = await bcrypt.compare(password, password_hash);
@@ -169,23 +169,24 @@ app.post('/api/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
 
-    // 3) Create JWT
-    const token = jwt.sign({ userId: id, username }, JWT_SECRET, {
+    // 3) Create JWT (optionally, you could also embed is_admin in the token)
+    const token = jwt.sign({ userId: id, username, is_admin }, JWT_SECRET, {
       expiresIn: '1h'
     });
 
-    // 4) Return as an HTTP-only cookie
+    // 4) Return as an HTTP-only cookie and include is_admin in the response JSON
     res.cookie('token', token, {
       httpOnly: true,
       secure: false, // set to true in production with HTTPS
       maxAge: 60 * 60 * 1000
     });
-    res.json({ message: 'Login successful' });
+    res.json({ message: 'Login successful', is_admin });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error logging in' });
   }
 });
+
 
 /****************************************************
  * /api/search
@@ -203,6 +204,24 @@ app.get('/api/search', async (req, res) => {
     res.status(500).send('Error searching drugs');
   }
 });
+
+/****************************************************
+ * /api/brandSearch
+ ****************************************************/
+app.get('/api/brandSearch', async (req, res) => {
+  const searchQuery = req.query.query;
+  try {
+    const result = await client.query(
+      'SELECT id, brand_name AS name FROM brands WHERE brand_name ILIKE $1',
+      [`%${searchQuery}%`]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Error searching brands');
+  }
+});
+
 
 /****************************************************
  * /api/interactions
@@ -555,6 +574,122 @@ app.post('/api/referralSubmit', async (req, res) => {
     res.status(500).json({ error: 'Server error saving referral submission' });
   }
 });
+
+/****************************************************
+ * /api/referrers
+ ****************************************************/
+app.get('/api/referrers', async (req, res) => {
+  try {
+    const result = await client.query(`
+      SELECT id, first_name, last_name, site, role, email, company
+      FROM users
+      WHERE is_admin = false
+    `);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Error fetching referrers:', err);
+    res.status(500).json({ error: 'Server error fetching referrers' });
+  }
+});
+
+/****************************************************
+ * /api/companies
+ ****************************************************/
+app.get('/api/companies', async (req, res) => {
+  try {
+    // optional: verifyToken(req, res) if you want to require login
+    const result = await client.query(`
+      SELECT
+        COALESCE(u.company, '') AS company,
+        COUNT(h.id)::int AS usage
+      FROM users u
+      LEFT JOIN history h
+        ON h.user_id = u.id
+      WHERE u.is_admin = false
+        AND COALESCE(u.company, '') <> ''
+      GROUP BY u.company
+      ORDER BY u.company
+    `);
+
+    // result.rows might look like:
+    // [
+    //   { company: 'ReadyMedGo', usage: 12 },
+    //   { company: 'Thiess', usage: 5 },
+    //   ...
+    // ]
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Error fetching companies with usage:', err);
+    res.status(500).json({ error: 'Server error fetching companies' });
+  }
+});
+
+/****************************************************
+ * /api/companyUsers
+ * Returns all non-admin users for the specified company.
+ ****************************************************/
+app.get('/api/companyUsers', async (req, res) => {
+  // optional: verifyToken(req, res) if you want to require login
+  const companyParam = req.query.company;
+  if (!companyParam) {
+    return res.status(400).json({ error: 'Missing company parameter' });
+  }
+  try {
+    const result = await client.query(`
+      SELECT id, first_name, last_name, role, email
+      FROM users
+      WHERE is_admin = false
+        AND company = $1
+      ORDER BY last_name, first_name
+    `, [companyParam]);
+    res.json(result.rows); // e.g. [ { id: 4, first_name: 'Edgar', last_name: 'Harvey', role: 'HR', email: '...' }, ... ]
+  } catch (err) {
+    console.error('Error fetching users for company:', err);
+    res.status(500).json({ error: 'Server error fetching users for company' });
+  }
+});
+
+/****************************************************
+ * '/api/drugsNotFound'
+ * Drugs Not Found Route
+ ****************************************************/
+
+app.post('/api/drugsNotFound', async (req, res) => {
+  const { name, submitted_by } = req.body;
+  if (!name) {
+    return res.status(400).json({ error: 'Missing drug name' });
+  }
+  try {
+    const result = await client.query(
+      'INSERT INTO drugs_not_found (name, submitted_by) VALUES ($1, $2) RETURNING id, date_submitted',
+      [name, submitted_by || null]
+    );
+    res.json({ message: 'Submission recorded', record: result.rows[0] });
+  } catch (err) {
+    console.error('Error inserting drug not found:', err);
+    res.status(500).json({ error: 'Server error inserting record' });
+  }
+});
+
+/****************************************************
+ * '/api/drugsNotFound/all'
+ * Returns all drugs not found
+ ****************************************************/
+
+app.get('/api/drugsNotFound/all', async (req, res) => {
+  try {
+    const result = await client.query(`
+      SELECT id, name, date_submitted, submitted_by
+      FROM drugs_not_found
+      ORDER BY date_submitted DESC
+    `);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Error fetching drugs not found:', err);
+    res.status(500).json({ error: 'Server error fetching drugs not found' });
+  }
+});
+
 
 /****************************************************
  * Miscellaneous Routes

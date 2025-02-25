@@ -32,7 +32,7 @@
   color: #ffffff;
   /* Neon-ish outer glow */
   text-shadow:
-    0 0 10px rgba(76, 175, 80, 0.5),
+    0 0 10px rgba(76, 174, 79, 0.502),
     0 0 15px rgba(76, 175, 80, 0.3),
     0 0 25px rgba(0, 0, 0, 0.8);
 
@@ -105,7 +105,7 @@ button {
   width: 100%;
   background: #ffffff;
   max-height: 250px;
-  overflow-y: hidden;
+  overflow-y: scroll;
   border-radius: 0 0 25px 25px;
   margin: 0 auto; /* left as is, or remove if you want exact flush with input width */
   box-shadow: none; /* or add a shadow if you like */
