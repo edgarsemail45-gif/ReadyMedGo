@@ -67,6 +67,35 @@
     }
   });
 
+  async function sendReferralLink(emp: Employee) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/createReferral`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        firstName: emp.first_name,
+        lastName: emp.last_name,
+        email: emp.email,
+        role: emp.role,
+        site: emp.site,
+        dateOfBirth: emp.date_of_birth
+      })
+    });
+
+    if (res.ok) {
+      alert(`Referral link sent to ${emp.email}`);
+    } else {
+      const errorData = await res.json();
+      alert(errorData.error || 'Failed to send referral link');
+    }
+  } catch (err) {
+    console.error('Error sending referral link:', err);
+    alert('Server error while sending link');
+  }
+}
+
+
   /**
    * Fetch employees. Then for each employee, fetch their interactions 
    * so we can calculate the pill status right away.
@@ -483,10 +512,9 @@
               </td>
 
               <td>
-                <button class="small-button" on:click={() => toggleInteractions(emp)}>
-                  {emp.showInteractions ? 'Hide Results' : 'View Results'}
-                </button>
+                <button class="small-button" on:click={() => sendReferralLink(emp)}>Send Link</button>
               </td>
+              
             </tr>
 
             {#if emp.showInteractions}

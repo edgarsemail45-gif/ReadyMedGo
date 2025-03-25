@@ -10,10 +10,18 @@ import jwt from 'jsonwebtoken';
 import cookieParser from 'cookie-parser';
 import nodemailer from 'nodemailer';
 import { handler } from './build/handler.js';
+import { Document, Packer, Paragraph, TextRun } from "docx";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import os from "os";
+
+
 
 const { Client } = pkg;
 const app = express();
 const port = process.env.PORT || 3000;
+
 
 /** Middlewares **/
 app.use(cors({
@@ -205,22 +213,6 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-/****************************************************
- * /api/brandSearch
- ****************************************************/
-app.get('/api/brandSearch', async (req, res) => {
-  const searchQuery = req.query.query;
-  try {
-    const result = await client.query(
-      'SELECT id, brand_name AS name FROM brands WHERE brand_name ILIKE $1',
-      [`%${searchQuery}%`]
-    );
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).send('Error searching brands');
-  }
-});
 
 
 /****************************************************
@@ -575,6 +567,8 @@ app.post('/api/referralSubmit', async (req, res) => {
   }
 });
 
+
+
 /****************************************************
  * /api/referrers
  ****************************************************/
@@ -690,6 +684,29 @@ app.get('/api/drugsNotFound/all', async (req, res) => {
   }
 });
 
+/****************************************************
+ * /api/drugLevel — returns level_value for drug IDs
+ ****************************************************/
+app.post('/api/drugLevel', async (req, res) => {
+  const { drugIds } = req.body;
+  if (!Array.isArray(drugIds) || drugIds.length === 0) {
+    return res.status(400).json({ error: 'Missing or invalid drugIds array' });
+  }
+
+  try {
+    const query = `
+      SELECT d.id AS drug_id, g.level_value
+      FROM drugs d
+      JOIN generics g ON d.generic_id = g.id
+      WHERE d.id = ANY($1::int[])
+    `;
+    const result = await client.query(query, [drugIds]);
+    res.json(result.rows); // [{ drug_id, level_value }]
+  } catch (err) {
+    console.error('/api/drugLevel error:', err);
+    res.status(500).json({ error: 'Error retrieving drug levels' });
+  }
+});
 
 /****************************************************
  * Miscellaneous Routes
@@ -710,6 +727,71 @@ app.get('/api/protected', (req, res) => {
     res.status(401).json({ error: 'Invalid token' });
   }
 });
+
+
+/****************************************************
+ * /api/sendReport — Sends correct pre-generated report by type
+ ****************************************************/
+
+
+app.post('/api/sendReport', async (req, res) => {
+  const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+  const tokenFromCookie = req.cookies.token;
+  
+  const { reportType, responses, referralToken } = req.body;
+
+  if (typeof reportType !== 'number' || reportType < 0 || reportType > 7) {
+    return res.status(400).json({ error: 'Invalid reportType (must be 0–7)' });
+  }
+
+  let email, firstName;
+
+  try {
+    if (tokenFromCookie) {
+      const decoded = jwt.verify(tokenFromCookie, JWT_SECRET);
+      const result = await client.query(
+        'SELECT email, first_name FROM users WHERE id = $1',
+        [decoded.userId]
+      );
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      ({ email, first_name: firstName } = result.rows[0]);
+    } else if (referralToken) {
+      const refResult = await client.query(
+        'SELECT email, first_name FROM referrals WHERE token = $1',
+        [referralToken]
+      );
+      if (refResult.rows.length === 0) {
+        return res.status(404).json({ error: 'Referral not found' });
+      }
+      ({ email, first_name: firstName } = refResult.rows[0]);
+    } else {
+      return res.status(401).json({ error: 'Unauthorized: No token or referral provided' });
+    }
+
+    const attachmentPath = path.join(__dirname, `reports/report_type_${reportType}.docx`);
+    if (!fs.existsSync(attachmentPath)) {
+      return res.status(500).json({ error: 'Report file missing on server' });
+    }
+
+    const mailOptions = {
+      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
+      to: email,
+      subject: `ReadyMedGo Report Type ${reportType}`,
+      text: `Hi ${firstName || ''},\n\nPlease find your report attached.\n\nRegards,\nReadyMedGo`,
+      attachments: [{ filename: `report_type_${reportType}.docx`, path: attachmentPath }]
+    };
+
+    await transporter.sendMail(mailOptions);
+    res.json({ message: `Report ${reportType} sent to ${email}` });
+  } catch (err) {
+    console.error('/api/sendReport error:', err);
+    res.status(500).json({ error: 'Server error sending report' });
+  }
+});
+
 
 /****************************************************
  * SvelteKit Build "handler" (serves your Svelte app)

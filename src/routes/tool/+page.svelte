@@ -142,36 +142,31 @@
   }
 
   /************************************************
-   * fetchAllDrugs => populate allDrugs + idToNameMap
-   ************************************************/
-   async function fetchAllDrugs() {
+ * fetchAllDrugs => populate allDrugs + idToNameMap
+ ************************************************/
+async function fetchAllDrugs() {
   try {
     const drugResponse = await fetch(`${BASE_URL}/api/search?query=`);
-    const brandResponse = await fetch(`${BASE_URL}/api/brandSearch?query=`);
-    
-    if (!drugResponse.ok || !brandResponse.ok) {
+    if (!drugResponse.ok) {
       throw new Error('Failed to fetch initial data');
     }
-    
+
     const drugData = await drugResponse.json();
-    const brandData = await brandResponse.json();
-    
-    // Merge the arrays (assuming both endpoints return objects with id and name)
-    allDrugs = [...drugData, ...brandData].map((d: { id: number; name: string }) => ({
+    allDrugs = drugData.map((d: { id: number; name: string }) => ({
       id: d.id,
       name: d.name
     }));
-    
+
     idToNameMap = new Map(allDrugs.map((d) => [d.id, d.name]));
   } catch (error) {
-    console.error('Error fetching all drugs and brands:', error);
+    console.error('Error fetching all drugs:', error);
   }
 }
 
-  /************************************************
-   * searchDrugs => filter allDrugs by query
-   ************************************************/
-   async function searchDrugs() {
+/************************************************
+ * searchDrugs => filter allDrugs by query
+ ************************************************/
+async function searchDrugs() {
   if (!searchQuery.trim()) {
     drugs = [...allDrugs]
       .sort((a: Drug, b: Drug) => a.name.localeCompare(b.name))
@@ -179,30 +174,20 @@
     showDropdown = true;
     return;
   }
+
   try {
-    // Fetch drugs
     const drugResponse = await fetch(
       `${BASE_URL}/api/search?query=${encodeURIComponent(searchQuery)}`
     );
     if (!drugResponse.ok) {
       throw new Error(`Drugs fetch failed: ${drugResponse.statusText}`);
     }
+
     const drugData: { id: number; name: string }[] = await drugResponse.json();
-
-    // Fetch brands
-    const brandResponse = await fetch(
-      `${BASE_URL}/api/brandSearch?query=${encodeURIComponent(searchQuery)}`
-    );
-    if (!brandResponse.ok) {
-      throw new Error(`Brands fetch failed: ${brandResponse.statusText}`);
-    }
-    const brandData: { id: number; name: string }[] = await brandResponse.json();
-
-    // Merge and sort the results
-    drugs = [...drugData, ...brandData].sort((a, b) => a.name.localeCompare(b.name));
+    drugs = [...drugData].sort((a, b) => a.name.localeCompare(b.name));
     showDropdown = true;
   } catch (error) {
-    console.error('Error searching drugs and brands:', error);
+    console.error('Error searching drugs:', error);
   }
 }
 
@@ -322,42 +307,92 @@
     return idToNameMap.get(itx.drug_b_id) || 'UnknownB';
   }
 
+   /************************************************
+   * getSeverityScoreFromSelectedDrugs => saves interactions in referral mode
+   ************************************************/
+   async function getSeverityScoreFromSelectedDrugs(): Promise<number> {
+  const drugIds = selectedDrugs.map((d) => d.id);
+  try {
+    const res = await fetch(`${BASE_URL}/api/drugLevel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ drugIds })
+    });
+    if (!res.ok) {
+      console.error('Failed to fetch drug levels');
+      return 0;
+    }
+    const levels = await res.json(); // [{ drug_id, level_value }]
+    const levelValues = levels.map((item) => Number(item.level_value)).filter(n => !isNaN(n));
+
+    if (levelValues.includes(3)) return 3;
+    const sum = levelValues.reduce((acc, val) => acc + val, 0);
+    if (sum >= 3) return 3;
+    if (sum < 3 && levelValues.length > 0) return Math.max(...levelValues);
+    return 0;
+  } catch (err) {
+    console.error('Error calculating severity score:', err);
+    return 0;
+  }
+}
+
+
   /************************************************
    * submitReferral => saves interactions in referral mode
    ************************************************/
-  async function submitReferral() {
-    if (!referralToken) {
-      alert('No referral token found.');
+/************************************************
+ * submitReferral => saves interactions in referral mode
+ ************************************************/
+ async function submitReferral() {
+  if (!referralToken) {
+    alert('No referral token found.');
+    return;
+  }
+
+  const batchPayload = interactionResults.map((itx) => {
+    const drugAName = idToNameMap.get(itx.drug_a_id) || 'UnknownA';
+    const drugBName = idToNameMap.get(itx.drug_b_id) || 'UnknownB';
+    return {
+      selectedDrugs: `${drugAName},${drugBName}`,
+      severity: itx.level
+    };
+  });
+
+  try {
+    const resp = await fetch(`${BASE_URL}/api/referralSubmit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: referralToken,
+        interactions: batchPayload
+      })
+    });
+
+    if (!resp.ok) {
+      const errData = await resp.json();
+      alert(errData.error || 'Error submitting referral');
       return;
     }
-    const batchPayload = interactionResults.map((itx) => {
-      const drugAName = idToNameMap.get(itx.drug_a_id) || 'UnknownA';
-      const drugBName = idToNameMap.get(itx.drug_b_id) || 'UnknownB';
-      return {
-        selectedDrugs: `${drugAName},${drugBName}`,
-        severity: itx.level
-      };
-    });
-    try {
-      const resp = await fetch(`${BASE_URL}/api/referralSubmit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token: referralToken,
-          interactions: batchPayload
-        })
-      });
-      if (!resp.ok) {
-        const errData = await resp.json();
-        alert(errData.error || 'Error submitting referral');
-        return;
-      }
+
+    const severityScore = await getSeverityScoreFromSelectedDrugs();
+    console.log('Calculated severity score:', severityScore);
+
+    if (severityScore === 0) {
       showThanks = true;
-    } catch (err) {
-      console.error('Error submitting referral:', err);
-      alert('Server error in referral submission');
+      return;
+    } else {
+      sessionStorage.setItem('severityScore', severityScore.toString());
+      sessionStorage.setItem('referralToken', referralToken ?? '');
+      window.location.href = '/questionnaire';
+      return;
     }
+  } catch (err) {
+    console.error('Error during referral submission:', err);
+    alert('Server error in referral process');
   }
+}
+
+
 </script>
 
 {#if showThanks}
@@ -422,11 +457,15 @@
       </div>
     {/if}
 
-    <!-- Action buttons -->
-    <div class="buttons">
-      <button on:click={getInteractions}>Get Interactions</button>
-      <button on:click={clearDrugs}>Clear</button>
-    </div>
+<!-- Action buttons -->
+<div class="buttons">
+  <!-- <button on:click={getInteractions}>Get Interactions</button> -->
+  <button on:click={clearDrugs}>Clear</button>
+  {#if referralToken}
+    <button on:click={submitReferral}>Submit</button>
+  {/if}
+</div>
+
 
     <!-- Interaction results -->
     {#if hasFetchedInteractions}
@@ -457,9 +496,7 @@
       </div>
     {/if}
 
-    {#if referralToken}
-      <button on:click={submitReferral}>Submit</button>
-    {/if}
+
   </div>
 {/if}
 
@@ -480,6 +517,8 @@
     </div>
   </div>
 {/if}
+
+
 
 <style>
   /* Button in top-left corner */
@@ -573,5 +612,4 @@
     font-weight: normal;
   }
 
-  /* everything else the same as your original style ... */
 </style>
