@@ -11,15 +11,19 @@
 		"start": "node server.js"
 	},
 	"dependencies": {
+		"@xmldom/xmldom": "^0.9.8",
 		"bcrypt": "^5.1.1",
 		"cookie-parser": "^1.4.7",
 		"cors": "^2.8.5",
 		"docx": "^9.3.0",
+		"docxtemplater": "^3.62.0",
 		"dotenv": "^16.4.7",
 		"express": "^4.21.2",
+		"json2csv": "^6.0.0-alpha.2",
 		"jsonwebtoken": "^9.0.2",
 		"nodemailer": "^6.10.0",
-		"pg": "^8.13.1"
+		"pg": "^8.13.1",
+		"pizzip": "^3.2.0"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-node": "^5.2.12",

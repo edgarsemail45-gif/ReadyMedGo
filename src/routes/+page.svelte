@@ -1,173 +1,224 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { slide } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
+  import BottomBar from '../lib/components/BottomBar.svelte';
 
-  // Base API URL and user role indicator
+
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
-  let isEmployee: boolean | null = null;
+  let accessCode = '';
 
-  // Renamed login functions
+  // For fallback company access login:
+  let first_name = '';
+  let last_name = '';
+  let email = '';
+  let role = '';
+  let site = '';
+  let date_of_birth = '';
+  let showFallbackFields = false;
+  let shake = false;
+
+
+  function triggerShake() {
+    shake = true;
+    setTimeout(() => (shake = false), 600); // match 0.6s animation
+  } 
+
+
+  async function loginWithFallback() {
+  try {
+    const response = await fetch(`${BASE_URL}/api/accessCodeLogin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accessCode,
+        first_name,
+        last_name,
+        email,
+        role,
+        site,
+        date_of_birth
+      })
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      alert(data.error || 'Access code invalid');
+      return;
+    }
+
+    window.location.href = `/tool?token=${encodeURIComponent(data.token)}`;
+  } catch (err) {
+    console.error('Access code login failed', err);
+    alert('An unexpected error occurred. Please try again.');
+  }
+}
+
+  async function loginWithAccessCode() {
+    if (!accessCode.trim()) return alert('Please enter an access code');
+
+    showFallbackFields = false; // Reset each time
+
+    // Step 1: Try existing referral code
+    try {
+      const response = await fetch(`${BASE_URL}/api/referralLoginByCode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: accessCode.trim() })
+      });
+
+      if (response.ok) {
+        const referral = await response.json();
+        window.location.href = `/tool?ref=${encodeURIComponent(referral.token)}`;
+        return;
+      }
+    } catch (err) {
+      console.error('Referral login failed', err);
+    }
+
+    // Step 2: Try reusable client access code — validate early
+    try {
+    const clientCheck = await fetch(`${BASE_URL}/api/checkClientCode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: accessCode.trim() })
+    });
+
+    if (!clientCheck.ok) {
+      triggerShake();
+      return;
+    }
+
+    showFallbackFields = true;
+    } catch (err) {
+      console.error('Client code validation failed', err);
+      triggerShake();
+      return alert('Something went wrong. Please try again.');
+    }
+
+
+    try {
+      const clientCheck = await fetch(`${BASE_URL}/api/checkClientCode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: accessCode.trim() })
+      });
+
+      if (!clientCheck.ok) {
+        triggerShake();
+        return;
+      }
+
+      showFallbackFields = true;
+    } catch (err) {
+      console.error('Client code validation failed', err);
+      triggerShake();
+      return;
+    }
+
+  }
+
+
   function loginAsPortal() {
-    window.location.href = '/login'; // Adjust URL if needed
-  }
-  function loginAsAdmin() {
-    window.location.href = '/login'; // Adjust URL if needed
+    window.location.href = '/login';
   }
 
-  // New functions for top bar navigation
   function goToWhoAreWe() {
     window.location.href = '/who-are-we';
   }
+
   function goToContactUs() {
     window.location.href = '/contact-us';
   }
+
   function goToTool() {
     window.location.href = '/tool';
   }
 
-  onMount(() => {
-    // Any initialization code can go here.
-  });
+  onMount(() => {});
 </script>
 
-<!-- Top Bar (Header) -->
+<!-- Top Bar -->
 <div class="top-bar">
-  <!-- "Who Are We?" button on the left -->
-  <button class="who-button" on:click={goToWhoAreWe}>Who Are We?</button>
+  <button class="button" on:click={goToWhoAreWe}>Who Are We?</button>
 
-  <!-- Centered logo: absolutely positioned so it's centered relative to the page -->
-  <div class="centered-logo">
-    <div class="logo">
-      <span>Ready</span>Med<span>Go</span>
+  <div class="logo">
+    <span>Ready</span>Med<span>Go</span>
+  </div>
+
+  <button class="button" on:click={goToContactUs}>Contact Us</button>
+</div>
+
+
+  <!-- Login and Access Code -->
+  <div class="container">
+  <div class="card-wrapper">
+    <div class="card login-card {shake ? 'shake' : ''}">
+      {#if !showFallbackFields}
+      <button class="button" on:click={loginAsPortal}>
+        Portal Login
+      </button>
+      <hr class="divider" />
+
+      <input
+        class="input-base access-input typo-body"
+        type="text"
+        bind:value={accessCode}
+        placeholder="Enter Access Code"
+      />
+
+      <button class="button" on:click={loginWithAccessCode}>
+        Submit Access Code
+      </button>
+      {/if}
+      
+  {#if showFallbackFields}
+    <div class="fallback-fields" transition:fade>
+      <h2 class="typo-subtitle">Enter Details</h2>
+      <input
+        class="input-base access-input typo-body"
+        bind:value={first_name}
+        placeholder="First Name"
+      />
+      <input
+        class="input-base access-input typo-body"
+        bind:value={last_name}
+        placeholder="Last Name"
+      />
+      <input
+        class="input-base access-input typo-body"
+        bind:value={email}
+        placeholder="Email"
+      />
+      <input
+        class="input-base access-input typo-body"
+        bind:value={role}
+        placeholder="Role (optional)"
+      />
+      <input
+        class="input-base access-input typo-body"
+        bind:value={site}
+        placeholder="Site (optional)"
+      />
+      <input
+        class="input-base access-input typo-body"
+        type="date"
+        bind:value={date_of_birth}
+        placeholder="Date of Birth (optional)"
+      />
+
+      <button class="button" on:click={loginWithFallback}>
+        Access Tool
+      </button>
     </div>
-  </div>
+  {/if}
 
-  <!-- Right-side buttons -->
-  <div class="top-right-buttons">
-    <button class="contact-button" on:click={goToContactUs}>Contact Us</button>
-    <button class="access-tool" on:click={goToTool}>Access Tool</button>
+
+
   </div>
 </div>
-
-<!-- Container for the two login buttons (stacked vertically) -->
-<div class="buttons-container">
-  <button on:click={loginAsPortal} class="pill-button">
-    Portal Login
-  </button>
-
-  <button on:click={loginAsAdmin} class="pill-button">
-    Administrator Login
-  </button>
 </div>
 
-<!-- Bottom Bar with filler information -->
-<div class="bottom-bar">
-  <div class="bottom-left">© READYMEDGO PTY LTD 2025</div>
-  <div class="bottom-right">
-    <a href="#">CONNECT WITH US</a>
-  </div>
-</div>
+<BottomBar />
 
-<style>
-  /* Top Bar styles */
-  .top-bar {
-    position: relative; /* Establish positioning context for absolutely positioned elements */
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 20px 25px;
-    background-color: #06402B;
-  }
-  .who-button {
-    background-color: #4caf50;
-    color: #ffffff;
-    border: none;
-    border-radius: 10px;
-    padding: 8px 15px;
-    cursor: pointer;
-    text-transform: uppercase;
-    font-weight: bold;
-  }
-  .who-button:hover {
-    background-color: #81c784;
-  }
-  .contact-button,
-  .access-tool {
-    background-color: #4caf50;
-    color: #ffffff;
-    border: none;
-    border-radius: 10px;
-    padding: 8px 15px;
-    cursor: pointer;
-    text-transform: uppercase;
-    font-weight: bold;
-  }
-  .contact-button:hover,
-  .access-tool:hover {
-    background-color: #81c784;
-  }
-  /* Centered logo styling: absolutely positioned in the center of the top bar */
-  .centered-logo {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-  .centered-logo .logo {
-    font-size: 50px;
-    margin-top: 0;
-  }
-  /* Right-side buttons container */
-  .top-right-buttons {
-    display: flex;
-    gap: 10px;
-  }
 
-  /* Pill button styles for login buttons */
-  .pill-button {
-    border-radius: 9999px;
-    padding: 10px 20px;
-    background-color: #4caf50;
-    color: #ffffff;
-    border: none;
-    cursor: pointer;
-    font-weight: bold;
-    width: 250px; /* Optional fixed width */
-  }
-  .pill-button:hover {
-    background-color: #81c784;
-  }
 
-  /* Buttons container - centers the buttons vertically and horizontally and stacks them */
-  .buttons-container {
-    display: flex;
-    flex-direction: column; /* Stack buttons vertically */
-    justify-content: center;
-    align-items: center;
-    height: 80vh; /* Adjust height as needed */
-    gap: 20px; /* Space between buttons */
-  }
-
-  /* Bottom Bar styles */
-  .bottom-bar {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    padding: 10px 25px;
-    background-color: #06402B;
-    color: #ffffff;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 14px;
-    font-family: Arial, sans-serif;
-  }
-  .bottom-bar a {
-    color: #ffffff;
-    text-decoration: none;
-  }
-  .bottom-bar a:hover {
-    text-decoration: underline;
-  }
-</style>

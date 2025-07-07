@@ -19,13 +19,3 @@
       Login as Employee
     </button>
   </div>
-  
-  <!-- 
-    Add any CSS classes (e.g., .pill-button) in your global CSS:
-    .pill-button {
-      border-radius: 9999px;
-      padding: 10px 20px;
-      /* etc. */
-    }
-  -->
-  

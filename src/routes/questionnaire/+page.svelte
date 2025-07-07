@@ -1,176 +1,133 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+  import { BASE_URL } from '$lib/constants';
 
-  let severityScore: number = 0;
-  let referralToken: string = '';
-  let answers: (boolean | null)[] = Array(8).fill(null);
-  let submitted = false;
-
-  const questions = [
-    "In the past week, have you experienced unexplained dizziness during work hours?",
-    "Have you felt unusually drowsy or fatigued while performing job tasks?",
-    "Have you had difficulty concentrating or maintaining attention at work?",
-    "Have you experienced episodes of blurred vision or visual disturbances?",
-    "Have you had trouble with coordination or felt unsteady on your feet recently?",
-    "Have you noticed any increased forgetfulness or cognitive slowing?",
-    "Have you found it difficult to complete routine tasks due to low alertness?",
-    "Have you received feedback from others suggesting you seemed impaired or unwell at work?"
+  const screeningQuestions = [
+    "Dizziness or nausea?",
+    "Excessive fatigue?",
+    "Difficulty concentrating or maintaining attention?",
+    "Episodes of blurred vision or visual disturbances?",
+    "Trouble with coordination or unsteadiness on your feet?",
+    "Drowsiness?",
+    "Any other impairment which may affect your work or daily activities?",
   ];
 
+  let referralToken = '';
+  let severityScore = 0;
+  let answers: (boolean|null)[] = Array(screeningQuestions.length).fill(null);
+
+  interface DrugPicked {
+    name: string;
+    level_value: number;
+    recentUse: boolean;
+    appears_on_standard_panel?: boolean;
+  }
+
+
+  let pickedDrugs: DrugPicked[] = [];
+  let anyRecentUse = false;
+  let isSubmitting = false;
+
   onMount(() => {
-    const storedScore = sessionStorage.getItem('severityScore');
-    const token = sessionStorage.getItem('referralToken');
-    if (!storedScore || !token) {
+    severityScore = Number(sessionStorage.getItem('severityScore') || '0');
+    referralToken = sessionStorage.getItem('referralToken') || '';
+
+    const raw = sessionStorage.getItem('pickedDrugs');
+    if (raw) {
+      pickedDrugs = JSON.parse(raw);
+      anyRecentUse = pickedDrugs.some(d => d.recentUse);
+    }
+
+    if (!referralToken) {
       alert('Missing referral session. Please restart.');
       window.location.href = '/';
-      return;
     }
-    severityScore = parseInt(storedScore);
-    referralToken = token;
   });
 
-  async function submitQuestionnaire() {
-    if (submitted) return;
-    submitted = true;
+  $: canSubmit = answers.every(v => v !== null);
 
-    const anyYes = answers.includes(true);
-    let reportNumber;
+  async function submitQ() {
+    if (!canSubmit || isSubmitting) return;
+    isSubmitting = true;
 
-    if (severityScore === 1) {
-      reportNumber = anyYes ? 3 : 2;
-    } else if (severityScore === 2) {
-      reportNumber = anyYes ? 5 : 4;
-    } else if (severityScore === 3) {
-      reportNumber = anyYes ? 7 : 6;
-    } else {
-      reportNumber = 0;
-    }
+    const recentUse = pickedDrugs.some(d => d.recentUse);
 
     try {
       const res = await fetch(`${BASE_URL}/api/sendReport`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          reportType: reportNumber,
+          reportType: determineReportNumber(),
           referralToken,
-          responses: Object.fromEntries(questions.map((q, i) => [q, answers[i] ? "Yes" : "No"]))
+          responses: buildAnswerObj(),
+          pickedDrugs,
+          recentUse
         })
       });
-
       if (!res.ok) {
-        const err = await res.json();
-        console.error('Report submission error:', err.error);
-        alert('Failed to submit report.');
+        const { error } = await res.json().catch(() => ({ error: 'Unknown error' }));
+        if (res.status === 403 && error?.includes('already been used')) {
+          alert('This link has already been used. Please contact your employer to request a new link.');
+        } else {
+          alert(error || 'Failed to send questionnaire.');
+        }
         return;
       }
 
       window.location.href = '/thankyou';
     } catch (err) {
-      console.error('Error sending questionnaire report:', err);
-      alert('Server error');
+      alert('Failed to send questionnaire.');
+      console.error(err);
+    } finally {
+      isSubmitting = false;
     }
+  }
+
+  function determineReportNumber() {
+    const symptomatic = answers.some(v => v === true);
+    if (severityScore === 1) return symptomatic ? 3 : 2;
+    if (severityScore === 2) return symptomatic ? 5 : 4;
+    return 0;
+  }
+
+  function buildAnswerObj() {
+    const obj: Record<string, string> = {};
+    screeningQuestions.forEach((q, i) => {
+      obj[q] = answers[i] ? 'Yes' : 'No';
+    });
+    return obj;
   }
 </script>
 
+<div class="form-screen">
+  <div class="card form-card">
+    <h2 class="typo-title">Questionnaire</h2>
+    <h2 class="subtitle typo-subtitle">
+      In the past two weeks, have you experienced:
+    </h2>
 
-<div class="container">
-  <h2>Questionnaire</h2>
-  <form on:submit|preventDefault={submitQuestionnaire}>
-    {#each questions as question, i}
-    <div class="question-block">
-      <div class="question-text">{question}</div>
-      <div class="radio-group">
-        <label><input type="radio" bind:group={answers[i]} value={true} required /> Yes</label>
-        <label><input type="radio" bind:group={answers[i]} value={false} /> No</label>
-      </div>
-    </div>
-     
-    {/each}
-    <button type="submit">Submit</button>
-  </form>
+{#each screeningQuestions as q, i}
+  <div class="question-row">
+    <span class="typo-body">{q}</span>
+
+    <label class="typo-body radio-align">
+      <input type="radio" bind:group={answers[i]} value={true} /> Yes
+    </label>
+
+    <label class="typo-body radio-align">
+      <input type="radio" bind:group={answers[i]} value={false} /> No
+    </label>
+  </div>
+{/each}
+
+
+    <button
+      class="button typo-button center-button"
+      disabled={!canSubmit || isSubmitting}
+      on:click={submitQ}
+    >
+      {isSubmitting ? 'Submitting…' : 'Submit'}
+    </button>
+  </div>
 </div>
 
-<style>
-  .container {
-    max-width: 650px;
-    margin: 50px auto;
-    padding: 20px;
-    background-color: #06402B;
-    color: #ffffff;
-    border-radius: 10px;
-  }
-
-  h2 {
-    text-align: center;
-    margin-bottom: 25px;
-  }
-
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-  }
-
-  .question-block {
-    display: grid;
-    grid-template-columns: 1fr 100px;
-    align-items: center;
-    background: #0a513b;
-    padding: 12px 16px;
-    border-radius: 8px;
-    gap: 8px;
-  }
-
-  .question-text {
-  font-weight: bold;
-  text-align: left;
-  text-transform: none;
-}
-
-  .radio-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .radio-group label {
-  display: flex;
-  align-items: center;
-  font-weight: normal;
-  font-size: 14px;
-  margin: 0;
-  padding: 0;
-  line-height: 1;
-  padding-left: 20px;
-  width: 0px; /* ensures uniform width */
-}
-
-
-  input[type="radio"] {
-    margin-right: 4px;
-    transform: scale(0.9);
-    padding: 0;
-  }
-
-  button {
-  background-color: #4caf50;
-  color: #fff;
-  padding: 14px 24px;
-  font-size: 18px;
-  font-weight: bold;
-  border: none;
-  border-radius: 30px;
-  cursor: pointer;
-  align-self: center;
-  width: 180px;
-  margin-top: 40px;
-}
-
-
-  button:hover {
-    background-color: #81c784;
-  }
-
-  
-</style>

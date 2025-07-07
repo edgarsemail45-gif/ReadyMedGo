@@ -1,402 +1,803 @@
+/* ==========================================================
+   1.  TYPOGRAPHY TOKENS  ——  override these per brand
+   ========================================================== */
+:root {
+  --font-title: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  --font-body : Arial, Helvetica, sans-serif;
+
+  --size-title   : 32px;
+  --size-subtitle: 24px;
+  --size-body    : 16px;
+  --size-button  : 16px;
+
+  --weight-title   : 700;
+  --weight-subtitle: 600;
+  --weight-body    : 400;
+  --weight-button  : 700;
+}
+
+/* token helpers */
+.typo-title    { font: var(--weight-title)    var(--size-title)    /1 var(--font-title); text-align: center; }
+.typo-subtitle { font: var(--weight-subtitle) var(--size-subtitle) /1 var(--font-title); text-align: center; }
+.typo-body     { font: var(--weight-body)     var(--size-body)     /1 var(--font-body);  color: var(--color-black); }
+.typo-button   { font: var(--weight-button)   var(--size-button)   /1 var(--font-title); text-transform: uppercase; }
+
+
+/* ==========================================================
+   Colours (expanded with all theme variables)
+   ========================================================== */
+:root {
+  /* Brand colors */
+  --color-primary:           #ff6f00;
+  --color-primary-hover:     #ffa040;
+  --color-primary-dark:      #cc5600;
+  --color-primary-neutral:   #d88c4d;
+  --color-primary-light:     #e1e1e1;    
+
+  --color-primary-rgb:       255, 111, 0;
+
+  /* Brand backgrounds */
+  --color-brand-bg:          #ffffff;
+  --color-secondary-bg:      #f8f8f8;
+
+  /* White & overlays */
+  --color-white:             #ffffff;
+  --color-white-rgb:         255, 255, 255;
+  --color-backdrop:          rgba(0, 0, 0, 0.4);
+
+  /* Text & muted */
+  --color-text-dark:         #333333;
+  --color-muted:             #777777;
+  --color-company-text:      #333333;
+  --color-black:             #000000;
+
+  /* Feedback / status */
+  --color-success-bg:        #e8f5e9;
+  --color-success-text:      #2e7d32;
+  --color-warning-bg:        #fff3cd;
+  --color-warning-text:      #856404;
+  --color-error-bg:          #f8d7da;
+  --color-error-text:        #721c24;
+
+  /* Dropdowns & inputs */
+  --color-dropdown-hover-bg: #fff3e0;
+  --color-input-success-bg:  #fff9f0;
+
+  /* Borders & dividers */
+  --color-border-light:      #cccccc;
+  --color-border-medium:     #eeeeee;
+  --color-border-divider:    #dddddd;
+  --color-divider:           #000000;
+
+  /* Radii */
+  --radius-sm:               5px;
+  --radius-md:               10px;
+  --radius-pill:             9999px;
+
+  /* Shadows */
+  --shadow-default:          0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+
+/* ==========================================================
+   U. INPUT-BASE UTILITY — shared text-control styling
+   ========================================================== */
+.input-base {
+  padding: 10px;
+  border-radius: 5px;
+  font: var(--weight-body) var(--size-body)/1 var(--font-body);
+  border: 1px solid var(--color-border-light);
+  transition: border-color 0.3s, box-shadow 0.3s;
+  background: var(--color-white);
+  color: #333;
+  box-sizing: border-box;
+}
+.input-base:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-default);
+}
+
+
+/* ==========================================================
+   U. CARD UTILITY — shared modal/form/login styling
+   ========================================================== */
+.card {
+  background-color: var(--color-white);
+  border-radius: 10px;
+  box-shadow: var(--shadow-default);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ==========================================================
+   U. TABLE LAYOUT UTILS — shared table and cell styling
+   ========================================================== */
+.employer-table,
+.interaction-table {
+  border-collapse: collapse;
+}
+
+.employer-table th,
+.employer-table td,
+.interaction-table th,
+.interaction-table td {
+  text-align: left;
+}
+
+/* ==========================================================
+   2.  GLOBAL RESET & LANDING “NEON” PAGE
+   ========================================================== */
 :global(html, body) {
   margin: 0;
   padding: 0;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
-  background-color: #06402B;
-  color: #ffffff;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  box-sizing: border-box;
-  text-transform: uppercase;
-  font-weight: bold;
-}
-
-/* Container, logo, etc. */
-.container {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  min-height: 100vh;
-  text-align: center;
-  position: relative;
-  padding: 0;
+  background: var(--color-success-text);
+  color: var(--color-white);
 }
 
 .logo {
-  font-family: 'Impact', sans-serif; /* consider a futuristic font */
-  font-size: 3rem;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-family: 'Impact', sans-serif;
+  font-size: 3rem; /* Base size */
   letter-spacing: 2.5px;
-  color: #ffffff;
-  /* Neon-ish outer glow */
-  text-shadow:
-    0 0 10px rgba(76, 174, 79, 0.502),
-    0 0 15px rgba(76, 175, 80, 0.3),
-    0 0 25px rgba(0, 0, 0, 0.8);
+  color: var(--color-muted);
+  text-transform: uppercase;
+  font-weight: 700;
 
-  margin-bottom: 0px; /* Adjust if desired */
 }
 
 .logo span {
-  color: #4caf50; /* Keep your green highlight */
-  /* Apply the same glow effect here */
-  text-shadow:
-    0 0 5px rgba(76, 175, 80, 0.5),
-    0 0 10px rgba(76, 175, 80, 0.3),
-    0 0 20px rgba(0, 0, 0, 0.8);
+  color: var(--color-muted);
+
 }
 
-/* For all these classes used in svelte markup */
-.container,
-.search-container,
-.dropdown,
-.selected-drugs,
-.interaction-results,
-button {
-  font-family: 'Arial', sans-serif;
-  text-transform: uppercase;
-  font-weight: bold;
+.centered {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
-/* Main search container, with glow on hover/focus */
+
+
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+
+/* ==========================================================
+   3.  SEARCH-PAGE / RESULTS UTILITIES
+   ========================================================== */
 .search-container {
   width: 100%;
   max-width: 500px;
-  margin: 0 auto 20px auto;
-  border-radius: 25px; /* or 25px if you prefer; 0 can help flush corners if using absolute dropdown */
-  position: relative; /* for absolute dropdown if used */
-  transition: box-shadow 0.3s ease;
+  margin: 0 auto 20px;
+  border-radius: 25px;
+  position: relative;
+  transition: box-shadow 0.3s;
 }
+
 .search-container:hover,
 .search-container:focus-within {
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(var(--color-white-rgb), 0.5);
 }
 
 .search-container input {
-  width: 92%;
-  padding: 12px 20px;
-  font-size: 18px;
-  border: none;
+  width: 100%;
   border-radius: 25px;
-  background-color: #ffffff;
-  color: #333333;
-  outline: none;
-  /* Apply a transition on border-radius */
-  transition: border-radius 720ms ease;
+  transition: border-radius 0.8s ease;
 }
 
-/* When dropdown is visible, no delay and bottom corners become 0 */
 .search-container.has-dropdown input {
   border-radius: 25px 25px 0 0;
-  transition-delay: -750ms;
+  transition-delay: -0.75s;
 }
 
-/* When dropdown is hidden, delay the border-radius change until after dropdown collapse */
-.search-container:not(.has-dropdown) input {
-  border-radius: 25px;
-  transition-delay: 200ms;
-}
-
-
-/* The dropdown under the input */
 .dropdown {
   width: 100%;
-  background: #ffffff;
+  background: var(--color-white);
   max-height: 250px;
-  overflow-y: scroll;
+  overflow-y: auto;
   border-radius: 0 0 25px 25px;
-  margin: 0 auto; /* left as is, or remove if you want exact flush with input width */
-  box-shadow: none; /* or add a shadow if you like */
+  margin: 0;
   list-style: none;
   padding: 0;
   text-align: left;
 }
-.dropdown.expanded {
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-}
+
 .dropdown li {
   padding: 12px 20px;
-  color: #333333;
   cursor: pointer;
+  color: #333;
+  font: var(--weight-body) var(--size-body)/1 var(--font-body); /* add this line */
 }
+
+
 .dropdown li:hover {
-  background: #e8f5e9;
-  color: #06402B;
+  background: var(--color-dropdown-hover-bg);
+  color: var(--color-primary-neutral);
 }
 
-/* Selected-drugs container & items */
-.selected-drugs {
-  width: 100%;
-  max-width: 500px;
+/* ==========================================================
+   4.  UNIVERSAL FORM LAYOUT   (cards, inputs, questionnaire)
+   ========================================================== */
+
+/* —— full-screen form wrapper —— */
+.form-screen {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  background: var(--color-white);
+  
 }
-.selected-drugs ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+
+
+/* —— main card —— */
+.form-card {
+  color: var(--color-black);
+  padding: 40px;
+  border-radius: 20px;             /* overrides default 10 px */
+  box-shadow: var(--shadow-default);
+  max-width: 700px;
+  width: 100%;                     /* stretch inside .form-screen */
+  box-sizing: border-box;
 }
-.selected-drugs ul li {
-  background-color: #ffffff;
-  color: #06402B;
-  border-radius: 10px;
-  margin-bottom: 10px;
-  padding: 8px 20px;
+
+.form-card h2     { margin-bottom: 20px; }
+.subtitle         { margin-bottom: 20px; }
+
+/* —— shared inputs inside form cards —— */
+.form-card input,
+.form-card select,
+.form-card textarea {
+  width: auto;
+  background: var(--color-input-success-bg);
+  border: 1px solid var(--color-border-light);
+}
+
+.form-card label {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
+  margin: 6px 0;
 }
 
-/* For the remove 'x' button */
-.remove-button {
-  background-color: #81c784;
-  border: none;
-  border-radius: 10px;
-  width: 40px;
-  height: 40px;
+.form-card .form-group { margin-bottom: 16px; }
+
+/* ==========================================================
+   Questionnaire rows
+   ========================================================== */
+
+/* ① grid: question | Yes | No  (stretch row full width) */
+.form-card .question-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 70px 70px;
+  align-items: center;
+  column-gap: 10px;
+  margin: 18px 0;
+}
+
+/* ② question text on left */
+.form-card .question-row > span {
+  padding-right: 12px;
+  text-align: left;
+  word-break: break-word;
+}
+
+/* ③ generic label defaults */
+.form-card .question-row label {
+  font-weight: normal;
   cursor: pointer;
-  position: relative;
-  color: #06402B;
-  transition: color 0.3s ease;
-}
-.remove-button::before {
-  content: 'x';
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  font-size: 20px;
-  font-weight: 900;
-}
-.remove-button:hover::before {
-  color: #ff0000;
 }
 
-/* Buttons container */
-.buttons {
-  display: flex;
-  gap: 15px;
-  margin-bottom: 20px;
-  width: 100%;
-  max-width: 500px;
-  justify-content: center;
+/* ④ right-align the Yes / No labels when .radio-align is used */
+.form-card .question-row label.radio-align {
+  justify-content: flex-end;   /* pushes text + radio to right edge */
 }
 
-/* Basic button style (also covers small-button etc.) */
+/* ==========================================================
+   5.  UNIVERSAL RAISED BUTTON (REPLACES .pill-button)
+   ========================================================== */
 button {
-  background-color: #4caf50;
-  color: #ffffff;
-  padding: 10px 20px;
+  background: var(--color-primary);
+  color: var(--color-white);
   border: none;
-  border-radius: 25px;
-  font-size: 16px;
-  cursor: pointer;
+  border-radius: 9999px;
+  padding: 10px 20px;
+  width: auto;
+  font: var(--weight-button) var(--size-button)/1 var(--font-title);
   text-transform: uppercase;
-  font-weight: bold;
-  transition:
-    background-color 0.3s ease,
-    box-shadow 0.1s ease,
-    transform 0.1s ease;
-  box-shadow: 0 4px #388e3c; /* raised shadow look */
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--color-primary-dark);
+  transition: background 0.3s, transform 0.1s, box-shadow 0.1s;
 }
+
 button:hover {
-  background-color: #81c784;
+  background-color: var(--color-primary-hover);
 }
+
 button:active {
   transform: translateY(2px);
-  box-shadow: 0 2px #388e3c;
+  box-shadow: 0 2px 0 var(--color-primary-dark);
 }
 
-/* The "pill-button" if used (unique class from Svelte) */
-.pill-button {
-  background-color: #4caf50;
-  color: #ffffff;
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Optional Utility Class to centre button */
+.center-button {
+  display: block;
+  margin: 30px auto 0 auto;
+}
+
+/* Class for "a tag" buttons (buttons that take the user to another link) */
+a.button {
+  display: inline-block;
+  text-align: center;
+  background: var(--color-primary);
+  color: var(--color-white);
+  text-decoration: none;
   border: none;
-  border-radius: 10px;
+  border-radius: 9999px;
   padding: 10px 20px;
-  font-size: 14px;
+  width: auto;
+  font: var(--weight-button) var(--size-button)/1 var(--font-title);
+  text-transform: uppercase;
   cursor: pointer;
-  font-weight: bold;
+  box-shadow: 0 4px 0 var(--color-primary-dark);
+  transition: background 0.3s, transform 0.1s, box-shadow 0.1s;
 }
 
-/* Interaction results container */
-.interaction-results {
-  width: 100%;
-  max-width: 500px;
-  margin-top: 20px;
+a.button:hover {
+  background-color: var(--color-primary-hover);
 }
-.interaction-results ul {
-  list-style: none;
+
+a.button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--color-primary-dark);
+}
+
+/* ==========================================================
+   6.  HOME PAGE STYLES
+   ========================================================== */
+
+  html, body {
   margin: 0;
   padding: 0;
+  box-sizing: border-box;
 }
 
-/* The optional form styling (some leftover from your older snippet) */
-form input {
-  width: 300px;
-  border: none;
-  border-radius: 10px;
-  padding: 12px 10px;
-  font-size: 18px;
-  background-color: #ffffff;
-  color: #333333;
-  outline: none;
-  transition: box-shadow 0.3s ease;
+
+.top-bar {
+  position: fixed; /* pins it to the top */
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000; /* ensures it sits above other content */
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0px 25px;
+  min-height: 100px; /* ✅ Set consistent minimum height */
+  background-color: var(--color-primary-light);
+  width: 100vw;
+  box-sizing: border-box;
 }
-form input:hover,
-form input:focus {
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+
+
+
+.top-right-buttons {
+  display: flex;
+  gap: 10px;
 }
-form button {
-  background-color: #4caf50;
-  color: #ffffff;
-  padding: 10px 20px;
-  border: none;
-  border-radius: 10px;
-  font-size: 16px;
-  cursor: pointer;
-  text-transform: uppercase;
-  font-weight: bold;
-  transition: background-color 0.3s ease;
+
+
+.card-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 80vh;
 }
-form button:hover {
-  background-color: #81c784;
-}
-form {
+
+.login-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 1rem;
+  padding: 2rem;
 }
-.form-group {
+
+
+.divider {
+  width: 100%;
+  border: none;
+  border-top: 1px solid black;
+  margin: 10px 0;
+}
+
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 10px 25px;
+  min-height: 50px;
+  background-color: var(--color-primary-light);
+  color: var(--color-white);
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.form-group label {
-  margin-bottom: 4px;
-  margin-left: 8px;
-  text-align: left;
+  justify-content: space-between;
+  align-items: center;
   font-size: 14px;
-  color: #ffffff;
-}
-.form-group input {
-  width: 300px;
+  font-family: var(--font-body);
 }
 
-/* "Blocky header" style for headings like "Selected Drugs" or "X Interactions Found" */
-.blocky-header {
-  font-family: 'Impact', sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 3px;
-  font-size: 1.5rem;
-  text-shadow: 2px 2px 0 #000000,
-               4px 4px 0 rgba(0, 0, 0, 0.5);
-  margin-bottom: 10px;
-}
-.white-line {
-  width: 80%;
-  margin: 0 auto 20px auto;
-  border: 0;
-  border-top: 1px solid #ffffff;
+.bottom-bar a {
+  color: var(--color-white);
+  text-decoration: none;
 }
 
-/* Severity pill usage for Minor, Moderate, Major, unknown */
-.severity-pill {
-  display: inline-block;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  margin-right: 10px;
-  font-size: 0.9rem;
-  color: #ffffff;
-  background-color: #777; /* default; overridden by .Minor, .Moderate, etc. */
-}
-.Minor {
-  background-color: #b1fab1;
-  color: #105c0d;
-}
-.Moderate {
-  background-color: #ffec80;
-  color: #7a6800;
-}
-.Major {
-  background-color: rgb(244, 123, 123);
-  color: rgb(163, 0, 0);
-}
-.unknown {
-  background-color: #999999;
+.bottom-bar a:hover {
+  text-decoration: underline;
 }
 
-/* Layout for each interaction row */
-.interaction-row {
+.access-input {
+  width: 250px;
+  border-radius: 10px;      /* override default 5px */
+  font-size: 1em;           /* unique */
+}
+
+
+/* stack inputs & button inside the login-card’s form */
+.card.login-card > form {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: 5px;
-  margin-bottom: 4px;
-}
-.arrow {
-  font-size: 1.2rem;
-  margin: 0 6px;
-}
-.drug-name {
-  font-size: 1rem;
-  color: #ffffff;
-  background-color: transparent;
-}
-.applies-to {
-  font-size: 0.9rem;
-  font-weight: normal;
-  color: #dddddd;
-  margin-left: 42px;
+  gap: 1rem;      /* same spacing as your other card */
+  width: 100%;    /* so the access-input width still works */
 }
 
-/* Example small-button variation */
-.small-button {
-  font-size: 12px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background-color: #4caf50;
-  color: #ffffff;
-  box-shadow: 0 4px #388e3c; /* raised shadow look */
-  margin: 2px;
-  white-space: nowrap;
+/* ==========================================================
+   7. LOGIN STATUS INDICATORS (spinner / check / cross)
+   ========================================================== */
+.spinner {
+  border: 4px solid rgba(0, 0, 0, 0.1);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border-left-color: var(--color-primary);
+  animation: spin 1s linear infinite;
+  margin: auto;
 }
 
-.small-button:hover {
-  background-color: #81c784;
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
-/* Employer table styling (if needed) */
-table.employer-table {
+.status-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.status-wrapper {
+  margin: 20px 0;
+}
+
+.checkmark,
+.crossmark {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.checkmark {
+  stroke: var(--color-primary);
+  stroke-width: 4;
+}
+
+.crossmark {
+  stroke: #ff4b4b;
+  stroke-width: 6;
+}
+
+.shake {
+  animation: shake 0.6s ease;
+}
+
+@keyframes shake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}
+
+/* ==========================================================
+   8. DASHBOARD PAGE STYLES
+   ========================================================== */
+
+.content-container {
+  padding: 120px 40px 20px 40px; /* top: 100px top-bar + 20px spacing */
+  box-sizing: border-box;
+}
+
+
+.table-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   width: 90%;
-  margin: 20px auto;
-  border-collapse: separate;
+  margin: 0 auto 10px;
+}
+
+.employer-table {
+  margin: 0 auto 20px auto;
   border-spacing: 0;
   border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.85);
+  width: 90%;
+  background-color: rgba(var(--color-white-rgb), 0.85);
+  overflow: hidden;
 }
-table.employer-table th,
-table.employer-table td {
-  color: #052b19;
+
+.employer-table th,
+.employer-table td {
+  color: var(--color-company-text);
+  padding: 12px 16px;
   text-transform: none;
   font-weight: normal;
-  padding: 12px 16px;
+  transition: background-color 0.2s ease;
 }
-table.employer-table th {
+
+.employer-table th {
   font-weight: bold;
-  background-color: rgba(255, 255, 255, 0.6);
+  background-color: var(--color-border-medium);
   text-transform: uppercase;
   letter-spacing: 1px;
   font-size: 0.95rem;
 }
-table.employer-table tbody tr {
-  border-bottom: 1px solid #ddd;
+
+.employer-table tbody tr {
+  border-bottom: 1px solid var(--color-border-divider);
 }
-table.employer-table thead th:first-child {
-  border-top-left-radius: 10px;
+.employer-table tbody tr:hover {
+  background-color: #e0e0e0;
 }
-table.employer-table thead th:last-child {
-  border-top-right-radius: 10px;
+
+.interaction-details {
+  border: 1px solid var(--color-light-gray);
+  padding: 10px;
+  background-color: rgba(var(--color-white-rgb), 0.9);
+}
+
+.last-dropdown td.interaction-details {
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+.slide-container {
+  overflow: hidden;
+  display: block;
+}
+
+.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.interaction-table {
+  margin: 0;
+  background-color: var(--color-white);
+  color: var(--color-black);
+  width: auto;
+}
+
+.interaction-table th,
+.interaction-table td {
+  padding: 8px 12px;
+  border: none;
+}
+
+.interaction-table th:not(:last-child),
+.interaction-table td:not(:last-child) {
+  border-right: 1px solid var(--color-light-gray);
+}
+
+.severity-pill {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 1.2rem;
+  font-weight: bold;
+  min-width: 30px;
+  text-align: center;
+  background-color: #777;
+  color: var(--color-white);
+}
+.severity-pill.Minor {
+  background-color: #b1fab1;
+  color: #105c0d;
+}
+.severity-pill.Moderate {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+.severity-pill.Major {
+  background-color: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+.severity-pill.Unknown {
+  background-color: var(--color-border-light);
+  color: var(--color-white);
+}
+
+.stacked-arrows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.arrow-top {
+  font-size: 1.2rem;
+  line-height: 0.5;
+  margin-bottom: 1px;
+}
+.arrow-bottom {
+  font-size: 1.2rem;
+  line-height: 0;
+  padding: 0px 0px 5px 0px;
+}
+
+.drug-pair {
+  display: flex;
+  align-items: center;
+}
+
+.drug-name {
+  color: var(--color-company-text);
+  font-size: 1rem;
+  margin: 0 4px;
+}
+
+.new-referral-button {
+  background-color: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: 10px;
+  padding: 8px 16px;
+  margin-bottom: 2.5px;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: bold;
+}
+.new-referral-button:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.search-input {
+  width: 200px;
+  padding: 6px 9px;         /* slightly different spacing */
+  font-size: 0.9rem;        /* unique */
+}
+
+
+/* Allow text to wrap in a cell */
+.wrap {
+  white-space: normal !important;
+  word-break: break-word;
+}
+
+/* Prevent text wrapping and truncate if needed */
+.nowrap {
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+/* ==========================================================
+   9.  TOOL-PAGE  –  Search bar + Selected-drug pills
+   ========================================================== */
+
+/* Shared container so search bar & pills share the same width */
+.drug-tool-container         { max-width:500px; width:100%; margin:0 auto; }
+
+/* -------- Search-container (unchanged) is elsewhere -------- */
+
+/* -------- Selected-drugs list -------- */
+.selected-drugs              { width:100%; margin:32px 0; }
+.selected-drugs ul           { list-style:none; padding:0; margin:0;
+                                display:flex; flex-direction:column; gap:32px; width:100%; }
+.selected-drugs ul li        { width:100%; }   /* each <li> spans full width */
+
+/* -------- Individual pill -------- */
+.drug-pill                   { background:var(--color-white); border-radius:25px;
+                                padding:20px; box-shadow:var(--shadow-default);
+                                width:100%; box-sizing:border-box; }
+
+/* Inner two-column layout */
+.pill-content                { display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; }
+.pill-content .row + .row {
+  margin-top: 50px;
+}
+
+
+/* Left column: drug name + sub-text  (wraps as needed) */
+.name-col                    { flex:1 1 0%;          /* can shrink */ 
+                                min-width:0;          /* allows wrapping */
+                                word-break:break-word; }
+
+.pill-subtext                { display:block; margin-top:8px; font-size:0.9rem; }
+
+/* Right column: fixed width (Remove + radios) */
+.actions-col                 { flex:0 0 140px;       /* never wider or smaller */
+                                display:flex; flex-direction:column; align-items:flex-end; gap:12px; }
+
+/* Radio buttons in a row */
+.radio-group                 { display:flex; gap:10px; justify-content:flex-end; }
+
+/* -------- Utilities already present -------- */
+.absolute-top-left           { position:absolute; top:20px; left:20px; z-index:999; }
+
+.success-message             { background:var(--color-success-bg); color:var(--color-success-text);
+                                text-align:center; padding:6px 12px; border-radius:8px;
+                                max-width:150px; margin:0 auto 10px; font-weight:bold; }
+
+.modal-backdrop              { position:fixed; inset:0; background:rgba(0,0,0,.4);
+                                display:flex; align-items:center; justify-content:center; z-index:9999; }
+
+.modal-window                { padding:15px; min-width:240px; }
+.modal-window h3             { margin:0 0 10px; text-align:center; }
+.modal-window input          { width:90%; text-align:center; margin-bottom:10px; }
+.modal-buttons               { display:flex; gap:10px; margin-top:10px; }
+
+/* ==========================================================
+   HOME PAGE  –  Fallback fields for client-specific access codes
+   ========================================================== */
+.fallback-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.pill-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+
+.cell.remove {
+  justify-self: end;
+}
+
+.cell.subtext {
+  font-size: 0.9rem;
+  color: var(--color-grey-dark);
+}
+
+.cell.radios {
+  justify-self: end;
+}
+
+.cell.name {
+  font-weight: bold;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

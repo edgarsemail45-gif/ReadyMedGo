@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
+  import BottomBar from '$lib/components/BottomBar.svelte';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -10,77 +11,143 @@
   interface HistoryRow {
     id: number;
     selected_drugs: string;
-    timestamp: string; // ISO string from server
+    timestamp: string;
+    phase_status?: string;
   }
   let historyRows: HistoryRow[] = [];
+  let accessCode = '';
 
   interface Interaction {
     selected_drugs: string;
     level?: string;
     timestamp?: string; // ISO string
   }
-  interface Employee {
-    id: number;
-    first_name: string;
-    last_name: string;
-    role: string;
-    site: string;
-    email: string;
-    date_of_birth: string;            // ISO string
-    most_recent_reaction_date?: string; // ISO string
-    showInteractions?: boolean;
-    interactions?: Interaction[];
-  }
-  let employees: Employee[] = [];
+interface Employee {
+  id: number;
+  first_name: string;
+  last_name: string;
+  role: string;
+  site: string;
+  email: string;
+  date_of_birth: string;
+  last_use_date?: string;
+  showInteractions?: boolean;
+  interactions?: Interaction[];
+  generatedReports?: string[];
+  phase_status?: string;
+  uses?: number; 
+  token?: string;
+  can_submit?: boolean;
+  access_code?: string;
+}
 
+
+  let employees: Employee[] = [];
+  let generatedReports: string[] = [];
   let sortColumn: string | null = null;
   let sortAscending = true;
-
-  // For the employer's search bar
   let searchTerm = '';
+
 
   /************************************************
    * Lifecycle
    ************************************************/
-  onMount(async () => {
-    try {
-      const userRes = await fetch(`${BASE_URL}/api/user`, { credentials: 'include' });
-      if (!userRes.ok) {
-        const errData = await userRes.json();
-        alert(errData.error || 'Not logged in');
-        window.location.href = '/login';
-        return;
-      }
-      const userData = await userRes.json();
-      isEmployee = userData.is_employee;
 
-      if (isEmployee) {
-        await fetchHistory();
-      } else {
-        // If employer, fetch employees + interactions so status pill is up to date
-        await fetchEmployeesAndAllInteractions();
-      }
-    } catch (err) {
-      console.error('Error fetching user info:', err);
-      alert('Failed to fetch user information');
+   onMount(loadAccessCode);
+
+
+onMount(async () => {
+  try {
+    const userRes = await fetch(`${BASE_URL}/api/user`, { credentials: 'include' });
+    if (!userRes.ok) {
+      const errData = await userRes.json();
+      alert(errData.error || 'Not logged in');
       window.location.href = '/login';
+      return;
     }
+    const userData = await userRes.json();
+    isEmployee = userData.is_employee;
+
+    if (isEmployee) {
+      await fetchHistory();
+    } else {
+      await fetchEmployeesAndAllInteractions();
+      await fetchGeneratedReports(); // <-- add this
+    }
+  } catch (err) {
+    console.error('Error fetching user info:', err);
+    alert('Failed to fetch user information');
+    window.location.href = '/login';
+  }
+});
+
+async function resetUses(token: string) {
+  const confirmReset = confirm('Are you sure you want to reset this referral\'s submission limit?');
+  if (!confirmReset) return;
+
+  const res = await fetch(`${BASE_URL}/api/reactivateReferral`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token })
   });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(err.error || 'Error resetting uses');
+    return;
+  }
+
+  alert('Submission access has been reset.');
+  await fetchEmployeesAndAllInteractions(); // or whatever your refresh method is
+
+  await fetchGeneratedReports();
+}
+
+async function loadAccessCode() {
+  try {
+    const res = await fetch(`${BASE_URL}/api/me`, {
+      credentials: 'include'
+    });
+    const text = await res.text();
+    console.log('RAW response from /api/me:', text);
+
+    const data = JSON.parse(text);
+    console.log('Parsed data:', data);
+
+    accessCode = data.client_access_code;
+  } catch (err) {
+    console.error('Failed to fetch access code:', err);
+  }
+}
+
+  function copyAccessCode() {
+    navigator.clipboard.writeText(accessCode);
+  }
+
+
+async function fetchGeneratedReports() {
+  try {
+    const fetches = employees.map(async (emp) => {
+      const res = await fetch(`${BASE_URL}/api/referralReports?referralId=${emp.id}`, { credentials: 'include' });
+      if (res.ok) {
+        const files = await res.json();
+        emp.generatedReports = files; // add to each employee
+      }
+    });
+    await Promise.all(fetches);
+    employees = [...employees]; // trigger reactivity
+  } catch (err) {
+    console.error('Error fetching referral reports:', err);
+  }
+}
 
   async function sendReferralLink(emp: Employee) {
   try {
-    const res = await fetch(`${BASE_URL}/api/createReferral`, {
+    const res = await fetch(`${BASE_URL}/api/resendReferralLink`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({
-        firstName: emp.first_name,
-        lastName: emp.last_name,
-        email: emp.email,
-        role: emp.role,
-        site: emp.site,
-        dateOfBirth: emp.date_of_birth
-      })
+      body: JSON.stringify({ referralId: emp.id })
     });
 
     if (res.ok) {
@@ -96,46 +163,56 @@
 }
 
 
-  /**
-   * Fetch employees. Then for each employee, fetch their interactions 
-   * so we can calculate the pill status right away.
-   */
-  async function fetchEmployeesAndAllInteractions() {
-    try {
-      // 1) Fetch the employees list
-      const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
-      if (!res.ok) {
-        const errorData = await res.json();
-        alert(errorData.error || 'Failed to load employees');
-        return;
-      }
-      const data: Employee[] = await res.json();
-
-      // 2) For each employee, fetch interactions
-      const fetches = data.map(async (emp) => {
-        try {
-          const iRes = await fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, {
-            credentials: 'include'
-          });
-          if (iRes.ok) {
-            const iData: Interaction[] = await iRes.json();
-            emp.interactions = iData;
-          } else {
-            console.error('Interaction fetch failed for', emp.id);
-          }
-        } catch (err) {
-          console.error('Error fetching interactions for', emp.id, err);
-        }
-      });
-
-      // Wait for all interaction fetches to complete
-      await Promise.all(fetches);
-      employees = data;
-    } catch (err) {
-      console.error('Error fetching employees', err);
-      alert('Server error fetching employees');
+/**
+ * Fetch employees. Then for each employee, fetch their interactions 
+ * and phase status so we can calculate the pill status right away.
+ */
+async function fetchEmployeesAndAllInteractions() {
+  try {
+    // 1) Fetch the employees list
+    const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
+    if (!res.ok) {
+      const errorData = await res.json();
+      alert(errorData.error || 'Failed to load employees');
+      return;
     }
+    const data: Employee[] = await res.json();
+
+    // 2) For each employee, fetch interactions and phase status
+    const fetches = data.map(async (emp) => {
+      try {
+        const [iRes, sRes] = await Promise.all([
+          fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, { credentials: 'include' }),
+          fetch(`${BASE_URL}/api/employeeStatus?empId=${emp.id}`, { credentials: 'include' })
+        ]);
+
+        if (iRes.ok) {
+          const iData: Interaction[] = await iRes.json();
+          emp.interactions = iData;
+        } else {
+          console.error('Interaction fetch failed for', emp.id);
+        }
+
+        if (sRes.ok) {
+          const statusData = await sRes.json();
+          emp.phase_status = statusData.phase_status || '';
+        } else {
+          console.error('Status fetch failed for', emp.id);
+        }
+      } catch (err) {
+        console.error('Error fetching data for employee', emp.id, err);
+      }
+    });
+
+    // Wait for all fetches to complete
+    await Promise.all(fetches);
+    employees = data;
+  } catch (err) {
+    console.error('Error fetching employees', err);
+    alert('Server error fetching employees');
   }
+}
+
 
   /************************************************
    * Data Fetch for Employee role
@@ -204,8 +281,8 @@
           return sortAscending ? res : -res;
         }
         case 'recent': {
-          const valA = a.most_recent_reaction_date ?? '';
-          const valB = b.most_recent_reaction_date ?? '';
+          const valA = a.last_use_date ?? '';
+          const valB = b.last_use_date ?? '';
           const res = valA.localeCompare(valB);
           return sortAscending ? res : -res;
         }
@@ -306,14 +383,14 @@
    * Determine the "Status" pill for an employee's most recent reaction date:
    */
   function getStatusForMostRecentDate(emp: Employee) {
-    if (!emp.most_recent_reaction_date) {
+    if (!emp.last_use_date) {
       return null;
     }
     if (!emp.interactions || emp.interactions.length === 0) {
-      return { cssClass: 'Minor', text: 'Fit for Duty' };
+      return { cssClass: 'Minor', text: '✓' };
     }
 
-    const empDateMs = new Date(emp.most_recent_reaction_date).getTime();
+    const empDateMs = new Date(emp.last_use_date).getTime();
     if (isNaN(empDateMs)) {
       return null;
     }
@@ -327,7 +404,7 @@
     });
 
     if (latest.length === 0) {
-      return { cssClass: 'Minor', text: 'Fit for Duty' };
+      return { cssClass: 'Minor', text: '✓' };
     }
 
     // Among these interactions, find the highest severity
@@ -343,11 +420,11 @@
     }
 
     if (maxLevel === 'Moderate') {
-      return { cssClass: 'Moderate', text: 'No Safety Critical' };
+      return { cssClass: 'Moderate', text: '—' };
     } else if (maxLevel === 'Major') {
-      return { cssClass: 'Major', text: 'Unfit for Duty' };
+      return { cssClass: 'Major', text: '✕' };
     } else {
-      return { cssClass: 'Minor', text: 'Fit for Duty' };
+      return { cssClass: 'Minor', text: '✓' };
     }
   }
 
@@ -382,59 +459,31 @@
 
 <!-- Top Bar -->
 <div class="top-bar">
-  <h2 class="logo" style="margin-top: 0px; font-size: 40px;">Dashboard</h2>
-  <!-- Centered ReadyMedGo logo -->
-  <div class="centered-logo">
-    <div class="logo" style="margin-right: 90px">
-      <span>Ready</span>Med<span>Go</span>
+  <div class="logo centered"><span>Ready</span>Med<span>Go</span></div>
+
+  {#if accessCode}
+    <div class="access-code-bar">
+     <span class="typo-body">Code: <strong>{accessCode}</strong></span>
+
+      <button class="button" on:click={copyAccessCode}>Copy</button>
     </div>
-  </div>
-  <button class="logout-button" on:click={handleLogout}>Log Out</button>
+  {/if}
+
+  <button class="button" on:click={handleLogout}>Log Out</button>
 </div>
 
 <div class="content-container">
-  {#if isEmployee === null}
-    <p>Loading...</p>
-  {:else if isEmployee}
-    <!-- Employee View -->
-    <div class="employee-panel">
-      <button on:click={goToTool}>Go to D-D Interaction Tool</button>
-      <h3>Your Past Interactions</h3>
-      {#if historyRows.length > 0}
-        <table class="employee-table">
-          <thead>
-            <tr>
-              <th style="text-align: left;">ID</th>
-              <th style="text-align: left;">Selected Drugs</th>
-              <th style="text-align: left;">Timestamp</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each historyRows as row}
-              <tr>
-                <td>{row.id}</td>
-                <td>{row.selected_drugs}</td>
-                <td>{formatDateTimeDDMMYYYY_HHMM(row.timestamp)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else}
-        <p>No history found yet.</p>
-      {/if}
-    </div>
-  {:else}
-    <!-- Employer View -->
+  
     <div class="employer-panel">
       <div class="table-header-bar">
         <input
           type="text"
+          class="input-base search-input typo-body"
           placeholder="Search employees..."
           bind:value={searchTerm}
-          class="search-input"
         />
         <button
-          class="new-referral-button"
+          class="button new-referral-button"
           on:click={() => (window.location.href = '/referral')}
         >
           New Referral
@@ -444,85 +493,70 @@
       <table class="employer-table">
         <thead>
           <tr>
-            <th on:click={() => sortBy('full_name')} class="sortable">
-              Full Name
-              {#if sortColumn === 'full_name'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <th on:click={() => sortBy('role')} class="sortable">
-              Role
-              {#if sortColumn === 'role'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <th on:click={() => sortBy('site')} class="sortable">
-              Site
-              {#if sortColumn === 'site'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <th on:click={() => sortBy('email')} class="sortable">
-              Email
-              {#if sortColumn === 'email'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <th on:click={() => sortBy('dob')} class="sortable">
-              Date of Birth
-              {#if sortColumn === 'dob'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <th on:click={() => sortBy('recent')} class="sortable">
-              Most Recent Reaction
-              {#if sortColumn === 'recent'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <!-- Sortable Status Column -->
-            <th on:click={() => sortBy('status')} class="sortable">
-              Status
-              {#if sortColumn === 'status'}
-                {sortAscending ? ' ▲' : ' ▼'}
-              {/if}
-            </th>
-            <th>View Results</th>
+            <th></th>
+            <th on:click={() => sortBy('full_name')} class="sortable typo-body">Full Name {#if sortColumn === 'full_name'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th on:click={() => sortBy('role')} class="sortable typo-body">Role {#if sortColumn === 'role'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th on:click={() => sortBy('site')} class="sortable typo-body">Site {#if sortColumn === 'site'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th on:click={() => sortBy('email')} class="sortable typo-body">Email {#if sortColumn === 'email'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th on:click={() => sortBy('dob')} class="sortable typo-body">Date of Birth {#if sortColumn === 'dob'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th on:click={() => sortBy('recent')} class="sortable typo-body">Last Use Date {#if sortColumn === 'recent'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th on:click={() => sortBy('status')} class="sortable typo-body">Status {#if sortColumn === 'status'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
+            <th class="typo-body">Phase Status</th>
+            <th></th>
+            <th></th>
+            <th class="typo-body">Access Code</th>
+            <th class="typo-body">View Report</th>
           </tr>
         </thead>
 
         <tbody>
           {#each filteredEmployees as emp, idx}
             <tr>
-              <td>{emp.first_name} {emp.last_name}</td>
-              <td>{emp.role}</td>
-              <td>{emp.site}</td>
-              <td>{emp.email}</td>
-              <td>{formatDateDDMMYYYY(emp.date_of_birth)}</td>
-              <td>{formatDateTimeDDMMYYYY_HHMM(emp.most_recent_reaction_date)}</td>
-
               <td>
-                {#if emp.most_recent_reaction_date}
-                  {#if getStatusForMostRecentDate(emp) !== null}
-                    <span class="severity-pill {getStatusForMostRecentDate(emp).cssClass}">
-                      {getStatusForMostRecentDate(emp).text}
-                    </span>
-                  {/if}
+                {#if emp.can_submit}
+                  <span style="color: green; font-size: 2em; text-shadow: 0 0 8px limegreen;">●</span>
+                {:else}
+                  <span style="color: red; font-size: 2em; text-shadow: 0 0 8px crimson;">●</span>
                 {/if}
               </td>
-
+              <td class="typo-body">{emp.first_name} {emp.last_name}</td>
+              <td class="typo-body">{emp.role}</td>
+              <td class="typo-body">{emp.site}</td>
+              <td class="typo-body">{emp.email}</td>
+              <td class="typo-body">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
+              <td class="typo-body">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
               <td>
-                <button class="small-button" on:click={() => sendReferralLink(emp)}>Send Link</button>
+                {#if emp.last_use_date && getStatusForMostRecentDate(emp)}
+                  <span class="severity-pill {getStatusForMostRecentDate(emp).cssClass} typo-body">
+                    {getStatusForMostRecentDate(emp).text}
+                  </span>
+                {/if}
               </td>
-              
+              <td class="typo-body">{emp.phase_status || '—'}</td>
+              <td><button class="button" on:click={() => resetUses(emp.token)}>Reset</button></td>
+              <td><button class="button" on:click={() => sendReferralLink(emp)}>Send Link</button></td>
+              <td class="typo-body">{emp.access_code || '—'}</td>
+              <td>
+                {#if emp.generatedReports && emp.generatedReports.length > 0}
+                  <a
+                    href={`${BASE_URL}/reports/generated/${emp.generatedReports[0]}`}
+                    target="_blank"
+                    rel="noopener"
+                    class="button"
+                  >
+                    View
+                  </a>
+                {:else}
+                  <span class="typo-body" style="color: #777;">—</span>
+                {/if}
+              </td>
             </tr>
 
             {#if emp.showInteractions}
               <tr class="{isLastEmployee(emp, idx) ? 'last-dropdown' : ''}">
-                <td colspan="8" class="interaction-details">
+                <td colspan="14" class="interaction-details">
                   <div
                     class="slide-container"
-                    style="display: block;"
                     in:slide={{ duration: 600, easing: cubicOut }}
                     out:slide={{ duration: 600, easing: cubicOut }}
                   >
@@ -531,15 +565,15 @@
                         <table class="interaction-table no-bottom-border">
                           <thead>
                             <tr>
-                              <th>Interaction</th>
-                              <th>Severity</th>
-                              <th>Interaction Date</th>
+                              <th class="typo-body">Interaction</th>
+                              <th class="typo-body">Severity</th>
+                              <th class="typo-body">Interaction Date</th>
                             </tr>
                           </thead>
                           <tbody>
                             {#each emp.interactions as itx}
                               <tr>
-                                <td>
+                                <td class="typo-body">
                                   {#if itx.selected_drugs?.includes(',')}
                                     <div class="drug-pair">
                                       <span class="drug-name">{drugA(itx)}</span>
@@ -558,15 +592,15 @@
                                     {itx.level}
                                   </span>
                                 </td>
-                                <td>{formatInteractionDate(itx.timestamp)}</td>
+                                <td class="typo-body">{formatInteractionDate(itx.timestamp)}</td>
                               </tr>
                             {/each}
                           </tbody>
                         </table>
                       {:else if emp.interactions && emp.interactions.length === 0}
-                        <p>No interactions found.</p>
+                        <p class="typo-body">No interactions found.</p>
                       {:else}
-                        <p>Loading interactions...</p>
+                        <p class="typo-body">Loading interactions...</p>
                       {/if}
                     </div>
                   </div>
@@ -577,214 +611,7 @@
         </tbody>
       </table>
     </div>
-  {/if}
 </div>
 
-<style>
-  :global(html, body) {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  }
+<BottomBar />
 
-  .top-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 25px;
-    background-color: #06402B;
-  }
-
-  .logout-button {
-    background-color: #4caf50;
-    color: #ffffff;
-    border: none;
-    border-radius: 10px;
-    padding: 8px 15px;
-    cursor: pointer;
-    text-transform: uppercase;
-    font-weight: bold;
-  }
-  .logout-button:hover {
-    background-color: #81c784;
-  }
-
-  .content-container {
-    padding: 20px 40px;
-  }
-
-  .employer-panel {}
-
-  .table-header-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 90%;
-    margin: 0 auto 10px;
-  }
-
-  .employer-table {
-    margin: 0 auto 20px auto;
-    border-collapse: collapse;
-    border-spacing: 0;
-    border-radius: 10px;
-    width: 90%;
-    background-color: rgba(255, 255, 255, 0.85);
-    overflow: hidden;
-  }
-
-  .employer-table th,
-  .employer-table td {
-    white-space: nowrap;
-    color: #052b19;
-    padding: 12px 16px;
-    text-transform: none;
-    font-weight: normal;
-    transition: background-color 0.2s ease;
-    text-align: left;
-  }
-
-  .employer-table th {
-    white-space: nowrap;
-    font-weight: bold;
-    background-color: #ddd;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    font-size: 0.95rem;
-  }
-
-  .employer-table tbody tr {
-    border-bottom: 1px solid #a4a4a4;
-  }
-
-  .employer-table tbody tr:hover {
-    background-color: #e0e0e0;
-  }
-
-  .interaction-details {
-    border: 1px solid #ccc;
-    padding: 10px;
-    background-color: rgba(255, 255, 255, 0.9);
-  }
-
-  .last-dropdown td.interaction-details {
-    border-bottom-left-radius: 10px;
-    border-bottom-right-radius: 10px;
-  }
-
-  .slide-container {
-    overflow: hidden;
-    display: block;
-  }
-
-  .sortable {
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .interaction-table {
-    margin: 0;
-    text-align: left;
-    border-collapse: collapse;
-    border: none;
-    background-color: #fff;
-    color: #000;
-    width: auto;
-  }
-
-  .interaction-table th,
-  .interaction-table td {
-    padding: 8px 12px;
-    border: none;
-    text-align: left;
-  }
-
-  .interaction-table th:not(:last-child),
-  .interaction-table td:not(:last-child) {
-    border-right: 1px solid #ccc;
-  }
-
-  .severity-pill {
-    display: inline-block;
-    white-space: nowrap;
-    padding: 6px 12px;
-    border-radius: 10px;
-    font-size: 0.7rem;
-    font-weight: bold;
-    min-width: 30px;
-    text-align: center;
-    background-color: #777;
-    color: #ffffff;
-  }
-
-  .severity-pill.Minor {
-    background-color: #b1fab1;
-    color: #105c0d;
-  }
-
-  .severity-pill.Moderate {
-    background-color: #ffec80;
-    color: #7a6800;
-  }
-
-  .severity-pill.Major {
-    background-color: rgb(244, 123, 123);
-    color: rgb(163, 0, 0);
-  }
-
-  .severity-pill.Unknown {
-    background-color: #999999;
-    color: #ffffff;
-  }
-
-  .stacked-arrows {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .arrow-top {
-    font-size: 1.2rem;
-    line-height: 0.5;
-    margin-bottom: 1px;
-  }
-
-  .arrow-bottom {
-    font-size: 1.2rem;
-    line-height: 0;
-    padding: 0px 0px 5px 0px;
-  }
-
-  .drug-pair {
-    display: flex;
-    align-items: center;
-  }
-
-  .drug-name {
-    color: #052b19;
-    font-size: 1rem;
-    margin: 0 4px;
-  }
-
-  .new-referral-button {
-    background-color: #4caf50;
-    color: #ffffff;
-    border: none;
-    border-radius: 10px;
-    padding: 8px 16px;
-    margin-bottom: 2.5px;
-    font-size: 14px;
-    cursor: pointer;
-    font-weight: bold;
-  }
-
-  .new-referral-button:hover {
-    background-color: #81c784;
-  }
-
-  .search-input {
-    width: 200px;
-    padding: 6px 9px;
-    border-radius: 10px;
-    border: 1px solid #ccc;
-    font-size: 0.9rem;
-  }
-</style>

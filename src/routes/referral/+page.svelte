@@ -1,11 +1,13 @@
 <script lang="ts">
+  import BottomBar from '$lib/components/BottomBar.svelte';
+
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
   let firstName = '';
   let lastName = '';
   let email = '';
   let role = '';
   let site = '';
-  let dateOfBirth = ''; // you can use an <input type="date">
+  let dateOfBirth = '';
 
   async function createReferral() {
     if (!email) {
@@ -33,87 +35,45 @@
   }
 </script>
 
-<div class="container">
+<div class="form-screen">
+  <div class="card form-card">
+    <h2 class="typo-subtitle">Generate Referral</h2>
 
-  <div class="logo" style="font-size: 22px">
-    <h2>Generate Referral</h2>
+    <form on:submit|preventDefault={createReferral}>
+      <div class="form-group">
+        <label class="typo-body">First Name</label>
+        <input class="input-base typo-body" bind:value={firstName} required />
+      </div>
+
+      <div class="form-group">
+        <label class="typo-body">Last Name</label>
+        <input class="input-base typo-body" bind:value={lastName} required />
+      </div>
+
+      <div class="form-group">
+        <label class="typo-body">Email</label>
+        <input class="input-base typo-body" type="email" bind:value={email} required />
+      </div>
+
+      <div class="form-group">
+        <label class="typo-body">Role</label>
+        <input class="input-base typo-body" bind:value={role} />
+      </div>
+
+      <div class="form-group">
+        <label class="typo-body">Site</label>
+        <input class="input-base typo-body" bind:value={site} />
+      </div>
+
+      <div class="form-group">
+        <label class="typo-body">Date of Birth</label>
+        <input class="input-base typo-body" type="date" bind:value={dateOfBirth} />
+      </div>
+
+      <button class="button typo-button center-button" type="submit">
+        Send Tool Link
+      </button>
+    </form>
   </div>
-  <form on:submit|preventDefault={createReferral}>
-    <div class="form-group">
-      <label>First Name</label>
-      <input bind:value={firstName} />
-    </div>
-
-    <div class="form-group">
-      <label>Last Name</label>
-      <input bind:value={lastName} />
-    </div>
-
-    <div class="form-group">
-      <label>Email</label>
-      <input type="email" bind:value={email} required />
-    </div>
-
-    <div class="form-group">
-      <label>Role</label>
-      <input bind:value={role} />
-    </div>
-
-    <div class="form-group">
-      <label>Site</label>
-      <input bind:value={site} />
-    </div>
-
-    <div class="form-group">
-      <label>Date of Birth</label>
-      <input type="date" bind:value={dateOfBirth} />
-    </div>
-
-    <button type="submit" style="margin-top: 10px;">Send Tool Link</button>
-  </form>
 </div>
-
-<style>
-  /* Container styles matching the createaccount page */
-  .container {
-    max-width: 500px;
-    margin: 50px auto;
-    padding: 20px;
-    text-align: center;
-    background-color: #06402B;
-    color: #ffffff;
-    border-radius: 10px;
-  }
-  /* Form styles using flex column layout with gap */
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-  }
-  /* Labels appear above the inputs, aligned left, bold text */
-  .form-group label {
-    text-align: left;
-    font-weight: bold;
-  }
-  /* Input styling */
-  input {
-    padding: 10px;
-    border-radius: 5px;
-    border: none;
-    font-size: 16px;
-  }
-  /* Button styling */
-  button {
-    background-color: #4caf50;
-    color: #ffffff;
-    padding: 10px 20px;
-    border: none;
-    border-radius: 25px;
-    font-size: 16px;
-    cursor: pointer;
-    font-weight: bold;
-  }
-  button:hover {
-    background-color: #81c784;
-  }
-</style>
+<BottomBar />
