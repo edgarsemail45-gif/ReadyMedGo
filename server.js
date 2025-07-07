@@ -1296,7 +1296,16 @@ app.post('/api/sendReport', async (req, res) => {
     const copyPath = path.join(genDir, filename);
     fs.writeFileSync(copyPath, doc.getZip().generate({ type: 'nodebuffer' }));
 
-    execSync(`"${process.env.LIBREOFFICE_PATH || 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'}" --headless --convert-to pdf "${copyPath}" --outdir "${genDir}"`);
+    let attachmentPath = copyPath; // default to DOCX
+    try {
+      execSync(`"${sofficePath}" --headless --convert-to pdf "${copyPath}" --outdir "${genDir}"`);
+      const pdfPath = copyPath.replace(/\.docx$/, '.pdf');
+      if (fs.existsSync(pdfPath)) attachmentPath = pdfPath;
+    } catch (err) {
+      console.error("PDF conversion failed, falling back to DOCX:", err.message);
+    }
+
+
     const pdfPath = copyPath.replace(/\.docx$/, '.pdf');
 
     await transporter.sendMail({
@@ -1304,7 +1313,7 @@ app.post('/api/sendReport', async (req, res) => {
       to: email,
       subject: `ReadyMedGo – Report ${reportType}`,
       text: `Hi,\n\nPlease find attached ${first_name} ${last_name}'s report.\n\nRegards,\nReadyMedGo`,
-      attachments: [{ filename: path.basename(pdfPath), path: pdfPath }]
+      attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
     });
 
     if (referralId !== null) {
@@ -1346,7 +1355,7 @@ Recent Drugs:   ${pickedDrugs.filter(d => d.recentUse).map(d => d.name).join(', 
 A consultation-required report (type ${reportType}) has been generated.
 Please review the attached document and create a case in Salesforce.
           `.trim(),
-          attachments: [{ filename: path.basename(pdfPath), path: pdfPath }]
+          attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
         });
         console.log(`Consultation e-mail sent to ${MAIN_COMPANY_EMAIL}`);
       } catch (e) {
