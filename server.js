@@ -1189,7 +1189,8 @@ app.post('/api/sendReport', async (req, res) => {
   const {
     responses = {},
     pickedDrugs = [],
-    referralToken
+    referralToken,
+    referralId: rawReferralId
   } = req.body;
 
   const levelValues = pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n));
@@ -1214,8 +1215,9 @@ app.post('/api/sendReport', async (req, res) => {
       );
       if (!rows.length) return res.status(404).json({ error: 'User not found' });
       ({ email, first_name, last_name, date_of_birth, role, site, company } = rows[0]);
+    }
 
-    } else if (referralToken) {
+    if (referralToken) {
       const { rows } = await client.query(
         `SELECT id, first_name, last_name, date_of_birth, role, site, employer_id, submission_count, can_submit
          FROM referrals WHERE token = $1`,
@@ -1239,9 +1241,16 @@ app.post('/api/sendReport', async (req, res) => {
         const employer = emp.rows[0];
         company = employer.company || '';
         referrer = `${employer.first_name} ${employer.last_name}`.trim();
-        email = employer.email; // ✅ Send report to the referrer now
+        email = employer.email;
       }
-    } else {
+    }
+
+    // ✅ handle case where referralId is passed directly (e.g., access code)
+    if (!referralId && rawReferralId) {
+      referralId = rawReferralId;
+    }
+
+    if (!cookieToken && !referralToken && !referralId) {
       return res.status(401).json({ error: 'No auth supplied' });
     }
 
@@ -1257,7 +1266,6 @@ app.post('/api/sendReport', async (req, res) => {
       delimiters: { start: '[[', end: ']]' }
     });
 
-    // Fix for string "true"
     const anyPanelPositive = pickedDrugs.some(
       d => d.appears_on_standard_panel === true || d.appears_on_standard_panel === 'true'
     );
@@ -1265,9 +1273,6 @@ app.post('/api/sendReport', async (req, res) => {
     const drugTestSnippet = anyPanelPositive
       ? 'Additionally, one or more medications may be detectable on a standard workplace drug screening panel.'
       : '';
-
-    console.log('anyPanelPositive:', anyPanelPositive);
-    console.log('drugTestSnippet:', drugTestSnippet);
 
     doc.render({
       first_name,
@@ -1296,7 +1301,7 @@ app.post('/api/sendReport', async (req, res) => {
     const copyPath = path.join(genDir, filename);
     fs.writeFileSync(copyPath, doc.getZip().generate({ type: 'nodebuffer' }));
 
-    let attachmentPath = copyPath; // default to DOCX
+    let attachmentPath = copyPath;
     try {
       execSync(`"${sofficePath}" --headless --convert-to pdf "${copyPath}" --outdir "${genDir}"`);
       const pdfPath = copyPath.replace(/\.docx$/, '.pdf');
@@ -1304,9 +1309,6 @@ app.post('/api/sendReport', async (req, res) => {
     } catch (err) {
       console.error("PDF conversion failed, falling back to DOCX:", err.message);
     }
-
-
-    const pdfPath = copyPath.replace(/\.docx$/, '.pdf');
 
     await transporter.sendMail({
       from: process.env.SMTP_FROM || 'noreply@yourapp.com',
@@ -1370,6 +1372,7 @@ Please review the attached document and create a case in Salesforce.
     res.status(500).json({ error: 'Server error while sending report' });
   }
 });
+
 
 
 
