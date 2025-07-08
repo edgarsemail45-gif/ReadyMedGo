@@ -1271,7 +1271,7 @@ app.post('/api/sendReport', async (req, res) => {
     );
 
     const drugTestSnippet = anyPanelPositive
-      ? 'Additionally, one or more medications may be detectable on a standard workplace drug screening panel.'
+      ? 'One or more of these medications may be detected on a standard workplace drug screening panel.'
       : '';
 
     doc.render({
