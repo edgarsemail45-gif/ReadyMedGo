@@ -725,8 +725,8 @@ app.post('/api/login', async (req, res) => {
 
     res.cookie('session', fullToken, {
       httpOnly: true,
-      secure: false, // set to true in production
-      sameSite: 'none', // Allow cross-site cookies for ngrok
+      secure: true, // set to true for Azure HTTPS
+      sameSite: 'lax', // Changed back to 'lax' for production
       maxAge: 60 * 60 * 1000
     });
 
@@ -2782,27 +2782,7 @@ app.get('/api/clinicianCases', async (req, res) => {
 app.get('/api/employees', async (req, res) => {
   const token = req.cookies.session;
   if (!token) {
-    // TEMPORARY: Return mock data for OAuth testing
-    console.log('⚠️  WARNING: No token in /api/employees, returning mock data for OAuth testing');
-    return res.json([
-      {
-        id: 1,
-        first_name: 'John',
-        last_name: 'Doe',
-        role: 'Test Employee',
-        email: 'john.doe@example.com',
-        date_of_birth: '1990-01-01',
-        can_submit: true,
-        token: 'test-token',
-        access_code: 'TEST123',
-        created_at: new Date().toISOString(),
-        status: 'active',
-        phase_status: 'awaiting-submission',
-        last_use_date: null,
-        company: 'Resile',
-        site: 'Test Site'
-      }
-    ]);
+    return res.status(401).json({ error: 'No token provided' });
   }
   
   const user = verifyToken(req, res);
@@ -4113,20 +4093,7 @@ app.post('/api/checkClientCode', async (req, res) => {
 app.get('/api/me', async (req, res) => {
   const token = req.cookies.session;
   if (!token) {
-    // TEMPORARY: Return mock data for OAuth testing
-    console.log('⚠️  WARNING: No token in /api/me, returning mock data for OAuth testing');
-    return res.json({
-      id: 6,
-      username: 'esmith',
-      category: 'provider',
-      client_id: 3,
-      company: 'Resile',
-      is_admin: true,
-      timezone: 'Australia/Sydney',
-      is_approver: true,
-      client_access_code: 'RESILE-1023',
-      company_timezone: 'Australia/Sydney'
-    });
+    return res.status(401).json({ error: 'No token provided' });
   }
   
   const user = verifyToken(req, res);

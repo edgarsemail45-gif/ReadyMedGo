@@ -4,15 +4,8 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
   console.log('🔍 Dashboard load - locals.user:', locals.user);
   
-  // TEMPORARY: Allow access for testing OAuth
   if (!locals.user) {
-    console.log('⚠️  WARNING: No session, but allowing access for OAuth testing');
-    // Return mock data for testing
-    return {
-      userCategory: 'provider',
-      isAdmin: true,
-      isApprover: true
-    };
+    throw error(401, 'Unauthorized');
   }
 
   if (locals.user.category === 'clinician') {
