@@ -73,6 +73,12 @@
   access_code?: string;
   created_at?: string;
   status?: string;
+  // Approval-related fields
+  case_type?: string;
+  approval_required_for_retest?: boolean;
+  require_approval_for_clinical_cases?: boolean;
+  pending_approval?: boolean;
+  approval_type?: string;
 }
 
   type Report = {
@@ -673,14 +679,20 @@ async function fetchEmployeesAndAllInteractions() {
           console.error('Interaction fetch failed for', emp.id);
         }
 
-        // Fetch most recent history record for phase_status
+        // Fetch most recent history record for phase_status and approval info
         const hRes = await fetch(`${BASE_URL}/api/history?referral_name=${encodeURIComponent(emp.first_name + ' ' + emp.last_name)}&limit=1&sort=timestamp:desc`, { credentials: 'include' });
         
         if (hRes.ok) {
           const hData = await hRes.json();
           if (hData && hData.length > 0) {
+            const historyRecord = hData[0];
             // Update phase_status from the most recent history record
-            emp.phase_status = hData[0].phase_status || emp.phase_status;
+            emp.phase_status = historyRecord.phase_status || emp.phase_status;
+            // Get approval-related information
+            emp.case_type = historyRecord.case_type;
+            emp.pending_approval = historyRecord.phase_status === 'awaiting-employer-ok';
+            emp.approval_type = historyRecord.case_type === 'retest' ? 'retest' : 
+                               historyRecord.case_type === 'clinical' ? 'clinical' : undefined;
           }
         } else {
           console.error('History fetch failed for', emp.id);
@@ -1183,7 +1195,15 @@ async function fetchEmployeesAndAllInteractions() {
         status: completedSteps >= 5 ? 'completed' : (currentStep === 5 ? 'current' : 'pending'), 
         date: emp.last_use_date || (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? emp.created_at : null),
         description: getStatusDescription(emp.status)
-      }
+      },
+      // Add approval step if needed
+      ...(emp.pending_approval ? [{
+        id: 'approval',
+        label: 'Approval Required',
+        status: 'current',
+        date: null,
+        description: emp.approval_type === 'retest' ? 'Retest approval required from employer' : 'Clinical case approval required from employer'
+      }] : [])
     ];
     
     return steps;
@@ -1825,6 +1845,49 @@ async function fetchEmployeesAndAllInteractions() {
         </div>
       {/each}
     </div>
+
+    <!-- Approval Status Section -->
+    {#if activeJourneyEmployee.pending_approval || activeJourneyEmployee.case_type}
+      <div class="approval-status-section">
+        <div class="approval-header">
+          <h5>Approval Status</h5>
+        </div>
+        
+        {#if activeJourneyEmployee.pending_approval}
+          <div class="approval-item pending">
+            <div class="approval-icon">⏳</div>
+            <div class="approval-content">
+              <div class="approval-title">Pending Approval</div>
+              <div class="approval-description">
+                {#if activeJourneyEmployee.approval_type === 'retest'}
+                  Retest approval required from employer
+                {:else if activeJourneyEmployee.approval_type === 'clinical'}
+                  Clinical case approval required from employer
+                {:else}
+                  Approval required from employer
+                {/if}
+              </div>
+            </div>
+          </div>
+        {:else if activeJourneyEmployee.case_type === 'retest'}
+          <div class="approval-item retest">
+            <div class="approval-icon">🔄</div>
+            <div class="approval-content">
+              <div class="approval-title">Retest Case</div>
+              <div class="approval-description">This is a retest case (no approval required)</div>
+            </div>
+          </div>
+        {:else if activeJourneyEmployee.case_type === 'clinical'}
+          <div class="approval-item clinical">
+            <div class="approval-icon">🏥</div>
+            <div class="approval-content">
+              <div class="approval-title">Clinical Case</div>
+              <div class="approval-description">This is a clinical case (no approval required)</div>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -2414,6 +2477,66 @@ async function fetchEmployeesAndAllInteractions() {
     color: #555;
     margin-bottom: 4px;
     line-height: 1.3;
+  }
+
+  /* Approval Status Section */
+  .approval-status-section {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #eee;
+  }
+
+  .approval-header h5 {
+    margin: 0 0 16px 0;
+    color: #333;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .approval-item {
+    display: flex;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+
+  .approval-item.pending {
+    background-color: #fff3cd;
+    border: 1px solid #ffeaa7;
+  }
+
+  .approval-item.retest {
+    background-color: #e3f2fd;
+    border: 1px solid #bbdefb;
+  }
+
+  .approval-item.clinical {
+    background-color: #f3e5f5;
+    border: 1px solid #e1bee7;
+  }
+
+  .approval-icon {
+    font-size: 1.2rem;
+    margin-right: 12px;
+    margin-top: 2px;
+  }
+
+  .approval-content {
+    flex: 1;
+  }
+
+  .approval-title {
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 4px;
+    font-size: 0.95rem;
+  }
+
+  .approval-description {
+    color: #666;
+    font-size: 0.85rem;
+    line-height: 1.4;
   }
 
   .step-date {
