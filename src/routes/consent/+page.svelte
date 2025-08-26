@@ -9,8 +9,61 @@
   let isSubmitting = false;
 
   onMount(() => {
-    // Consent page should always be displayed - no bypassing
-    // Users must explicitly consent every time they access the tool
+    // Only run on client side
+    if (typeof window === 'undefined') return;
+    
+    // Add comprehensive debugging
+    console.log('=== CONSENT PAGE DEBUGGING ===');
+    console.log('Consent page onMount - checking session data and URL params:');
+    console.log('pendingToken:', sessionStorage.getItem('pendingToken'));
+    console.log('pendingReferralToken:', sessionStorage.getItem('pendingReferralToken'));
+    console.log('pendingAccessCode:', sessionStorage.getItem('pendingAccessCode'));
+    console.log('toolCompleted:', sessionStorage.getItem('toolCompleted'));
+    console.log('hasCompletedQuestionnaire:', sessionStorage.getItem('hasCompletedQuestionnaire'));
+    
+    // Check URL parameters for referral token
+    const urlParams = new URLSearchParams(window.location.search);
+    const refToken = urlParams.get('ref');
+    console.log('URL ref parameter:', refToken);
+    
+    // If we have a referral token in the URL, set it in session storage
+    if (refToken && !sessionStorage.getItem('pendingReferralToken')) {
+      console.log('✅ Setting pendingReferralToken from URL:', refToken);
+      sessionStorage.setItem('pendingReferralToken', refToken);
+    }
+    
+    // Check if we have any pending session data - if not, redirect to home
+    const pendingToken = sessionStorage.getItem('pendingToken');
+    const pendingReferralToken = sessionStorage.getItem('pendingReferralToken');
+    const pendingAccessCode = sessionStorage.getItem('pendingAccessCode');
+    
+    console.log('=== VALIDATION CHECKS ===');
+    console.log('pendingToken exists:', !!pendingToken);
+    console.log('pendingReferralToken exists:', !!pendingReferralToken);
+    console.log('pendingAccessCode exists:', !!pendingAccessCode);
+    console.log('Any session data exists:', !!(pendingToken || pendingReferralToken || pendingAccessCode));
+    
+    if (!pendingToken && !pendingReferralToken && !pendingAccessCode) {
+      console.log('❌ No session data found - redirecting to home');
+      console.log('Session storage contents:', Object.keys(sessionStorage));
+      // No valid session data - redirect to home
+      window.location.href = '/';
+      return;
+    }
+    
+    console.log('✅ Session data found - staying on consent page');
+    
+    // Check if user has already completed the tool - if so, redirect to home
+    const toolCompleted = sessionStorage.getItem('toolCompleted');
+    if (toolCompleted === 'true') {
+      console.log('❌ Tool already completed - redirecting to home');
+      // User has already completed tool - redirect to home
+      window.location.href = '/';
+      return;
+    }
+    
+    console.log('✅ User can proceed with consent');
+    console.log('=== END DEBUGGING ===');
   });
 
   function goToHome() {
@@ -102,69 +155,58 @@
   </div>
 
   <div class="card form-card" in:fade={{ duration: 300 }}>
-    <h1 class="typo-title">Medical Consent & Agreement</h1>
+    <h1 class="typo-title">READYMEDGO CONSENT FORM</h1>
     
     <div class="consent-content">
-      <p class="typo-body">
-        Before proceeding to use the ReadyMedGo drug interaction assessment tool, please carefully read and understand the following information about our service and your consent.
-      </p>
-
-      <div class="consent-section">
-        <h3 class="typo-subtitle">About ReadyMedGo</h3>
+      <div class="consent-intro">
         <p class="typo-body">
-          ReadyMedGo is an independent, clinician-informed platform designed to support employers in making fast, fair, and medically guided decisions about fitness for duty. We provide a secure, automated assessment tool that evaluates the potential impact of medications on workplace safety.
-        </p>
-        <p class="typo-body">
-          Our approach combines pharmaceutical risk data with self-reported symptoms to generate personalised reports, helping organisations uphold safety, consistency, and care in their workforce management practices.
+          Your employer has identified a need to assess the impact of medications on workplace safety and has engaged ReadyMedGo to evaluate potential drug interactions and their effects on fitness for duty.
         </p>
       </div>
 
       <div class="consent-section">
-        <h3 class="typo-subtitle">What This Tool Does</h3>
+        <h3 class="typo-subtitle">Assessment Scope</h3>
         <p class="typo-body">
-          This assessment tool operates solely on the basis of self-reported information that you submit voluntarily. It evaluates potential drug interactions and their impact on workplace safety, but it is not a substitute for clinical consultation, physical examination, or medical evaluation by a qualified healthcare practitioner.
-        </p>
-        <p class="typo-body">
-          The tool is designed to function as an aid to, not a replacement for, clinical judgment and risk assessment conducted by employers, medical professionals, or relevant decision-makers.
-        </p>
-      </div>
-
-      <div class="consent-section">
-        <h3 class="typo-subtitle">Important Limitations</h3>
-        <p class="typo-body">
-          While ReadyMedGo takes all reasonable care to apply consistent and up-to-date assessment criteria, the completeness and accuracy of the information relied upon remains your responsibility. We do not warrant that all pertinent medical conditions, risk factors, or occupational hazards will be disclosed, considered, or identified through this process.
-        </p>
-        <p class="typo-body">
-          Final responsibility for duty allocation, medical referral, return-to-work determinations, or workplace risk mitigation lies solely with the employer, the treating healthcare provider, or the appropriate regulatory authority.
-        </p>
-      </div>
-
-      <div class="consent-section">
-        <h3 class="typo-subtitle">Your Consent</h3>
-        <p class="typo-body">
-          By proceeding with this assessment, you acknowledge and accept that:
+          This assessment will evaluate:
         </p>
         <ul class="consent-list">
-          <li>Our assessments are advisory in nature and limited in scope</li>
-          <li>You are providing information voluntarily and truthfully</li>
-          <li>This tool is not a substitute for professional medical advice</li>
-          <li>You should seek further medical or professional input where appropriate</li>
-          <li>ReadyMedGo expressly disclaims liability for any adverse outcomes</li>
+          <li>Potential drug interactions and side effects</li>
+          <li>Impact on workplace safety and performance</li>
+          <li>Risk assessment for specific job functions</li>
+          <li>Recommendations for workplace accommodations if needed</li>
         </ul>
       </div>
 
-
+      <div class="consent-section">
+        <h3 class="typo-subtitle">DECLARATION & AUTHORITY TO RELEASE MEDICAL INFORMATION</h3>
+        <div class="consent-paragraphs">
+          <p class="typo-body">
+            I authorise ReadyMedGo to collect and process my medication information for this assessment.
+          </p>
+          <p class="typo-body">
+            I understand that ReadyMedGo may contact my treating doctor(s) or healthcare providers to obtain additional information and that assessment results may be shared with my employer and/or relevant personnel for workplace safety purposes.
+          </p>
+          <p class="typo-body">
+            I understand that my information will be treated with respect for privacy and confidentiality in accordance with applicable privacy laws.
+          </p>
+          <p class="typo-body">
+            I confirm that the information I provide is accurate to the best of my knowledge.
+          </p>
+        </div>
+      </div>
 
       <div class="consent-checkbox">
         <label class="checkbox-label">
-          <input
-            type="checkbox"
-            bind:checked={hasConsented}
-            on:change={handleConsentChange}
-          />
-          <span class="checkmark"></span>
+          <div class="checkbox-container">
+            <input
+              type="checkbox"
+              bind:checked={hasConsented}
+              on:change={handleConsentChange}
+            />
+            <span class="checkmark"></span>
+          </div>
           <span class="checkbox-text">
-            I have read, understood, and agree to the terms and conditions above. I consent to proceed with the drug interaction assessment tool.
+            I have read and understood this consent form. I consent to proceed with the medication assessment.
           </span>
         </label>
         {#if showConsentError}
@@ -181,108 +223,140 @@
           {isSubmitting ? 'Processing...' : 'I Agree - Proceed to Assessment'}
         </button>
       </div>
-
-
     </div>
   </div>
-
-
 </div>
 
 <style>
   .consent-content {
     max-width: 800px;
     margin: 0 auto;
+    padding: 0 1rem;
   }
 
   .form-card {
     margin-top: 2rem;
+    padding: 2rem;
   }
 
   .typo-title {
-    margin-bottom: 2rem;
+    margin-bottom: 2.5rem;
+    color: var(--color-text-dark, #333);
+  }
+
+  .consent-intro {
+    margin-bottom: 2.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid #e9ecef;
+  }
+
+  .consent-intro p {
+    font-size: 1.1rem;
+    line-height: 1.6;
+    color: #555;
+    text-align: left;
   }
 
   .consent-section {
-    margin-bottom: 2rem;
-    padding-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
+    margin-bottom: 2.5rem;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid #e9ecef;
   }
 
   .consent-section:last-of-type {
     border-bottom: none;
+    margin-bottom: 2rem;
   }
 
   .consent-section h3 {
-    margin-bottom: 1rem;
+    margin-bottom: 1.5rem;
     color: var(--color-text-dark, #333);
+    text-align: left;
+  }
+
+  .consent-paragraphs {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .consent-paragraphs p {
+    margin: 0;
+    line-height: 1.6;
+    color: #555;
+    text-align: left;
   }
 
   .consent-list {
-    margin: 1rem 0;
-    padding-left: 1.5rem;
+    margin: 1.5rem 0;
+    padding-left: 2rem;
   }
 
   .consent-list li {
-    margin-bottom: 0.5rem;
-    line-height: 1.5;
+    margin-bottom: 0.75rem;
+    line-height: 1.6;
+    color: #555;
   }
 
-
-
   .consent-checkbox {
-    margin: 2rem 0;
-    padding: 1.5rem;
+    margin: 3rem 0;
+    padding: 2rem;
     background: #f8f9fa;
-    border-radius: 8px;
+    border-radius: 12px;
     border: 2px solid #e9ecef;
+    text-align: center;
   }
 
   .checkbox-label {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
+    gap: 1rem;
     cursor: pointer;
-    font-size: 1rem;
-    line-height: 1.4;
-    text-align: center;
     width: 100%;
+  }
+
+  .checkbox-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .checkbox-label input[type="checkbox"] {
     margin: 0;
-    margin-top: 0.125rem;
-    flex-shrink: 0;
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     cursor: pointer;
     accent-color: #007bff;
   }
 
   .checkbox-text {
-    color: #666;
-    font-size: 0.75rem;
-    line-height: 1.4;
+    color: #333;
+    font-size: 1rem;
+    line-height: 1.5;
     text-align: center;
     max-width: 100%;
+    font-weight: 500;
   }
 
   .error-message {
     color: #dc3545;
-    margin-top: 0.5rem;
+    margin-top: 1rem;
     font-size: 0.9rem;
+    font-weight: 500;
   }
 
   .action-buttons {
     text-align: center;
-    margin: 2rem 0;
+    margin: 2.5rem 0 1rem 0;
   }
 
   .action-buttons .button {
     font-size: 1.1rem;
-    padding: 1rem 2rem;
-    min-width: 250px;
+    padding: 1.25rem 2.5rem;
+    min-width: 280px;
+    border-radius: 8px;
+    font-weight: 600;
   }
 
   .action-buttons .button:disabled {
@@ -290,27 +364,49 @@
     cursor: not-allowed;
   }
 
-
-
   /* Mobile responsiveness */
   @media (max-width: 768px) {
     .consent-content {
-      padding: 0 1rem;
+      padding: 0 0.5rem;
+    }
+
+    .form-card {
+      padding: 1.5rem;
+      margin-top: 1rem;
     }
 
     .consent-checkbox {
-      margin: 1.5rem 0;
-      padding: 1rem;
+      margin: 2rem 0;
+      padding: 1.5rem;
     }
 
     .checkbox-label {
-      flex-direction: column;
-      gap: 0.5rem;
+      gap: 0.75rem;
     }
 
     .action-buttons .button {
       width: 100%;
       max-width: 300px;
+      padding: 1rem 2rem;
+    }
+
+    .consent-list {
+      padding-left: 1.5rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .form-card {
+      padding: 1rem;
+    }
+
+    .consent-content {
+      padding: 0 0.25rem;
+    }
+
+    .typo-title {
+      font-size: 1.5rem;
+      margin-bottom: 2rem;
     }
   }
 </style>

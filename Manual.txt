@@ -72,6 +72,21 @@ Access Code
 
  A 6-digit code given to an employee to open their screening tool. It may be generated automatically when a referral is created or tied to a reusable client code.
 
+**Types of Access Codes:**
+
+1. **Individual Referral Codes**: Unique 6-digit codes generated for each employee referral
+2. **Company-Wide Access Codes**: Reusable codes that allow employees to self-register and complete assessments
+
+**Company-Wide Access Code Process:**
+- Companies can be configured with reusable access codes (e.g., "THIESS-2043")
+- Employees enter the code on the public home page
+- System validates the code and shows a form for employee details
+- Employee fills out personal information (name, DOB, role, email)
+- System creates a referral record and redirects to consent page
+- After consent, employee completes the medication assessment
+- Report is generated and sent to the company referrer
+- Site information can be added later by administrators if needed
+
 
 Admin
 
@@ -110,6 +125,44 @@ Step 3 — Complete Two-Factor Authentication (if enabled)
 3.	Click Verify to continue.
 
 Upon successful login, you will be redirected to your user dashboard based on your assigned role.
+
+1.1.3.	Accessing via Company-Wide Access Code
+1.1.3.1.	Purpose
+This section describes how employees can access the ReadyMedGo screening tool using a company-wide access code without needing a user account.
+
+1.1.3.2.	Prerequisites
+- You must have a valid company-wide access code from your employer
+- The code should be provided by your site contact, safety officer, or HR representative
+
+1.1.3.3.	Steps
+Step 1 — Access the Public Home Page
+1.	Open a supported web browser
+2.	Navigate to the ReadyMedGo home page: https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/
+3.	You will see the ReadyMedGo home page with options for "Portal Login" and an access code entry field
+
+Step 2 — Enter Company Access Code
+1.	Locate the "Enter Access Code" field on the home page
+2.	Enter your company's access code (e.g., "THIESS-2043")
+3.	Click "Submit Access Code"
+
+Step 3 — Complete Employee Details Form
+1.	If the access code is valid, a form will appear asking for your personal information
+2.	Fill in the required fields:
+   - First Name
+   - Last Name
+   - Email Address
+   - Role (job title)
+   - Date of Birth
+3.	Click "Access Tool" to proceed
+
+Step 4 — Consent and Assessment
+1.	You will be redirected to a consent page
+2.	Read and agree to the medical consent terms
+3.	Click "I Agree - Proceed to Assessment"
+4.	Complete the medication assessment form
+5.	Submit your responses
+
+**Note:** Company-wide access codes are reusable and allow multiple employees to complete assessments. Each employee creates their own referral record when they submit the form.
 
 1.2.	User Roles
 1.2.1.	Purpose
@@ -211,6 +264,76 @@ When using parent company functionality:
 -	Branding can be configured at the parent level and inherited by child companies
 -	Individual subsidiaries can override parent branding if needed
 -	Consolidated branding helps maintain brand consistency across organizational structures
+
+1.3.6.	Testing Branding Settings
+1.3.6.1.	Purpose
+To provide administrators with a comprehensive way to preview and test their branding configuration before applying it to the live system. The test page allows you to see exactly how your branding will appear across different UI elements.
+
+1.3.6.2.	Accessing the Test Page
+1.	Navigate to Admin → Branding Settings
+2.	Configure your desired branding settings (colors, logo, etc.)
+3.	Click the "Test Page" button located in the button group at the bottom of the page
+4.	The test page will open in a new tab/window with your current branding applied
+
+1.3.6.3.	Test Page Features
+The branding test page provides comprehensive testing capabilities:
+
+**Debug Information Panel:**
+- Shows whether branding data was successfully loaded
+- Displays the current client ID and branding configuration
+- Lists any errors that occurred during branding application
+- Shows CSS variables that were applied to the page
+- Includes a "Refresh Branding" button to reapply settings
+
+**Visual Branding Tests:**
+- **Primary Color Test**: Demonstrates your primary color in buttons and text
+- **Secondary Background Test**: Shows how secondary background colors appear
+- **Color Palette Test**: Displays all your configured colors in swatch format
+- **Logo Color Preview**: Shows logo colors with shadow effects
+- **Form Elements Test**: Demonstrates branding on input fields and dropdowns
+- **CSS Variables Test**: Shows how CSS custom properties are applied
+
+1.3.6.4.	Testing Different Client Branding
+If you have access to multiple clients:
+1.	Use the client dropdown in Branding Settings to select different clients
+2.	Click "Test Page" to see how each client's branding appears
+3.	The test page automatically loads the selected client's branding
+4.	Compare different branding configurations side-by-side
+
+1.3.6.5.	Troubleshooting Branding Issues
+If branding is not displaying correctly on the test page:
+
+**Check Debug Information:**
+- Verify that "Branding Loaded" shows "✅ Yes"
+- Confirm that "CSS Applied" shows "✅ Yes"
+- Review any error messages in the Errors section
+
+**Common Issues and Solutions:**
+- **No branding data**: Ensure branding settings are saved for the selected client
+- **Colors not applying**: Check that color values are valid hex codes
+- **CSS not loading**: Use the "Refresh Branding" button to reapply settings
+- **Browser caching**: Perform a hard refresh (Ctrl + Shift + R) to clear cache
+
+1.3.6.6.	Real-Time Branding Updates
+The test page automatically reflects changes made in the branding settings:
+1.	Make changes to your branding configuration
+2.	Save the changes
+3.	Return to the test page and click "Refresh Branding"
+4.	New branding will be applied immediately
+
+1.3.6.7.	Testing Report Branding
+To test how your branding appears in generated reports:
+1.	In the Branding Settings page, click "Test Report" button
+2.	A sample report will be generated using your current branding
+3.	Download and review the report to see logo and color application
+4.	Use this to verify that report branding matches your expectations
+
+1.3.6.8.	Best Practices for Branding Testing
+- Test branding across different browsers and devices
+- Verify that colors provide sufficient contrast for accessibility
+- Check that logo colors work well with your chosen background colors
+- Test branding with both light and dark content areas
+- Use the test page to fine-tune color combinations before finalizing
 
 2.	Account Management
 2.1.	Logging in
@@ -541,11 +664,23 @@ Step 4 — Submit the Referral
 1.	Click Create Referral or Submit.
 2.	A confirmation message will appear. The referral will be added to the referrals dashboard.
 
-Reusable Client Codes (if enabled)
--	Some organisations use reusable access codes (e.g. THIESS-2043) instead of individual referrals.
--	These codes are pre-generated by Admins and linked to a client.
+**Company-Wide Access Codes (Reusable Client Codes)**
+Some organisations use reusable access codes (e.g., "THIESS-2043") instead of creating individual referrals for each employee. This approach allows for streamlined employee access and self-registration.
 
-When entered on the public access page, employees are asked to self-fill their information.
+**How It Works:**
+1. **Admin Setup**: Administrators configure a company with a reusable access code
+2. **Employee Access**: Employees enter the code on the public home page
+3. **Self-Registration**: Employees fill out their own details (name, DOB, role, email)
+4. **Automatic Referral Creation**: System creates a referral record when the form is submitted
+5. **Assessment Completion**: Employee completes the medication assessment and consent process
+6. **Report Generation**: Report is automatically generated and sent to company referrers
+
+**Benefits:**
+- No need to create individual referrals for each employee
+- Employees can access the tool at their convenience
+- Streamlined onboarding process for large workforces
+- Automatic referral record creation and tracking
+- Site information can be added later by administrators if needed
 
 4.2.	Viewing and Managing Referrals
 4.2.1.	Purpose
@@ -607,6 +742,56 @@ Resending or Refilling Access
 5.	Confirm in the popup modal.
 
 The referral can now be used again.
+
+4.2.5.	Referral Deletion and Cascade Behavior
+4.2.5.1.	Purpose
+To explain how referrals are deleted from the system and the cascade effects on related data, ensuring data integrity while maintaining audit trails.
+
+4.2.5.2.	Soft Delete Process
+When a referral is deleted from the system:
+-	The referral record is marked as archived (soft-deleted)
+-	The referral is hidden from active dashboards and searches
+-	The referral ID and basic metadata are preserved for audit purposes
+-	Access codes associated with the referral are permanently disabled
+
+4.2.5.3.	Cascade Delete Behavior
+**History Records:**
+-	All history records linked to the deleted referral are automatically cascade deleted
+-	This includes assessment submissions, drug selections, and severity calculations
+-	History records are permanently removed from the database
+-	No recovery is possible once cascade deletion occurs
+
+**Generated Reports:**
+-	Report files (.docx and .pdf) are permanently deleted from storage
+-	Report metadata and generation logs are removed from the audit trail
+-	Email delivery records for the reports are also deleted
+
+**Approval Records:**
+-	Any pending or completed approval records for the referral are cascade deleted
+-	Approval notifications and workflow history are permanently removed
+
+4.2.5.4.	Data Preservation
+The following data is preserved even after referral deletion:
+-	Audit log entries showing the deletion action itself
+-	User activity logs for the deletion event
+-	Basic referral metadata (ID, creation date, deletion date) for compliance purposes
+
+4.2.5.5.	Deletion Confirmation
+Before a referral is deleted, the system displays a confirmation dialog:
+-	Shows the number of history records that will be cascade deleted
+-	Lists any pending approvals that will be removed
+-	Warns that the action is irreversible
+-	Requires explicit confirmation to proceed
+
+4.2.5.6.	Recovery Limitations
+After cascade deletion:
+-	History records cannot be restored
+-	Generated reports cannot be recovered
+-	Assessment data is permanently lost
+-	Only the deletion audit trail remains
+
+**Note:** Due to the permanent nature of cascade deletion, administrators should carefully consider the implications before deleting referrals, especially those with completed assessments or pending approvals.
+
 5.	Employee Self-Submission
 5.1.	Purpose
 To guide employees through accessing and completing their medication declaration form after receiving a referral.
@@ -618,11 +803,19 @@ To guide employees through accessing and completing their medication declaration
 4.	The link will open in your web browser and take you directly to your declaration form.
 
 5.2.2.	Access Method B — Via Access Code
-1.	Go to the public access page: https://portal.readymedgo.com/access
-2.	Enter the 6-digit Access Code provided by your site contact or employer.
-3.	Click Access My Form.
+1.	Go to the ReadyMedGo home page: https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/
+2.	Enter the access code provided by your site contact or employer.
+3.	Click "Submit Access Code".
 
-If a reusable client access code is used (e.g. RESILE-1023), you may be asked to enter your name, date of birth, and site.
+**For Individual Referral Codes (6-digit):**
+- Enter the 6-digit code and click "Submit Access Code"
+- You will be taken directly to your medication assessment form
+
+**For Company-Wide Access Codes (e.g., "THIESS-2043"):**
+- Enter the company code and click "Submit Access Code"
+- A form will appear asking for your personal details (name, DOB, role, email)
+- Fill out the form and click "Access Tool"
+- You will be redirected to the consent page, then to your assessment
 
 5.2.3.	Branding
 -	The form is branded to match your employer or medical provider’s colours and logo.
@@ -1056,6 +1249,218 @@ For production deployment:
 3.	Consider encrypting client secrets in the database
 4.	Set up monitoring for the integration
 
+8.1.9.	Best Practices
+-	Use dedicated Xero apps for production vs development
+-	Regularly review and update client billing rates
+-	Monitor invoice generation success rates
+-	Keep Xero app credentials secure and rotate regularly
+-	Test invoice generation with small date ranges first
+-	Maintain backup billing processes during integration setup
+
+8.2.	Practical Implementation Guide for All Admin Systems
+
+**8.2.1. Overview**
+This section provides a comprehensive guide to implementing and managing the three core admin systems: Email Settings, Xero Integration, and Branding Settings. These systems work together to provide a complete white-label solution for providers.
+
+**8.2.2. System Interdependencies**
+-	**Email Settings** provide the communication infrastructure
+-	**Branding Settings** control the visual appearance
+-	**Xero Integration** handles billing and invoicing
+-	All systems respect provider isolation and client hierarchies
+
+**8.2.3. Implementation Priority Order**
+1.	**Branding Settings** (Foundation)
+2.	**Email Settings** (Communication)
+3.	**Xero Integration** (Billing)
+
+**8.2.4. Pre-Implementation Checklist**
+
+**8.2.4.1. Branding System Prerequisites**
+-	Provider company created in the system
+-	Admin user account with provider access
+-	Logo files ready (PNG/JPG format, under 1MB)
+-	Color scheme defined (hex codes)
+-	Test environment for previewing changes
+
+**8.2.4.2. Email System Prerequisites**
+-	Email provider account (Gmail, Microsoft 365, or SMTP)
+-	OAuth2 app credentials (if using OAuth)
+-	SMTP credentials (if using basic authentication)
+-	Domain verification for production use
+-	Email sending limits and quotas understood
+
+**8.2.4.3. Xero Integration Prerequisites**
+-	Xero account with appropriate permissions
+-	Xero developer account access
+-	OAuth2 app created in Xero developer portal
+-	Client contact list prepared in Xero
+-	Billing rates defined for each client
+
+**8.2.5. Step-by-Step Implementation**
+
+**8.2.5.1. Phase 1: Branding Setup (Week 1)**
+1.	**Day 1-2: Logo and Colors**
+   -	Upload company logo
+   -	Configure primary and secondary colors
+   -	Set logo colors and shadow effects
+   -	Test branding on preview page
+
+2.	**Day 3-4: Visual Testing**
+   -	Use test page to verify all branding elements
+   -	Test across different browsers and devices
+   -	Generate test reports to verify branding
+   -	Adjust colors and settings as needed
+
+3.	**Day 5-7: Finalization**
+   -	Fine-tune color combinations
+   -	Test accessibility and contrast
+   -	Document branding guidelines
+   -	Train team on branding management
+
+**8.2.5.2. Phase 2: Email System Setup (Week 2)**
+1.	**Day 1-2: OAuth App Creation**
+   -	Create OAuth2 apps in Azure/Google Cloud
+   -	Configure required permissions and scopes
+   -	Set redirect URIs for production
+   -	Document app credentials securely
+
+2.	**Day 3-4: Email Configuration**
+   -	Configure SMTP settings in ReadyMedGo
+   -	Set up OAuth2 authentication
+   -	Test email delivery
+   -	Configure fallback settings
+
+3.	**Day 5-7: Testing and Validation**
+   -	Test all email types (reports, notifications, etc.)
+   -	Verify OAuth token refresh works
+   -	Test fallback mechanisms
+   -	Monitor email delivery success rates
+
+**8.2.5.3. Phase 3: Xero Integration (Week 3)**
+1.	**Day 1-2: Xero App Setup**
+   -	Create Xero developer app
+   -	Configure OAuth2 settings
+   -	Set required scopes and permissions
+   -	Test OAuth flow
+
+2.	**Day 3-4: Client Mapping**
+   -	Map ReadyMedGo clients to Xero contacts
+   -	Set billing rates for each client
+   -	Test contact synchronization
+   -	Verify billing rate calculations
+
+3.	**Day 5-7: Invoice Generation**
+   -	Test invoice preview functionality
+   -	Generate test invoices in Xero
+   -	Verify invoice data accuracy
+   -	Test different invoice types (bulk vs itemized)
+
+**8.2.6. Testing and Quality Assurance**
+
+**8.2.6.1. Branding Testing**
+-	**Visual Elements**: Test all UI components display correctly
+-	**Color Consistency**: Verify colors apply across all pages
+-	**Logo Display**: Check logo appears in reports and interfaces
+-	**Responsive Design**: Test on different screen sizes
+-	**Browser Compatibility**: Test across major browsers
+
+**8.2.6.2. Email System Testing**
+-	**Authentication**: Test OAuth2 flow and token refresh
+-	**Delivery**: Verify emails reach recipients
+-	**Fallback**: Test system behavior when primary email fails
+-	**Rate Limits**: Monitor email sending quotas
+-	**Security**: Verify credentials are stored securely
+
+**8.2.6.3. Xero Integration Testing**
+-	**OAuth Flow**: Test authentication and authorization
+-	**Data Sync**: Verify client mapping accuracy
+-	**Invoice Generation**: Test invoice creation and data
+-	**Error Handling**: Test system behavior with invalid data
+-	**Performance**: Monitor integration response times
+
+**8.2.7. Production Deployment Checklist**
+
+**8.2.7.1. Environment Preparation**
+-	[ ] Production domain configured with SSL
+-	[ ] Database migrations completed
+-	[ ] Environment variables set
+-	[ ] OAuth redirect URIs updated to production
+-	[ ] Email provider settings configured for production
+
+**8.2.7.2. Security Verification**
+-	[ ] OAuth credentials encrypted in database
+-	[ ] API endpoints secured with authentication
+-	[ ] CORS settings configured correctly
+-	[ ] Rate limiting implemented
+-	[ ] Audit logging enabled
+
+**8.2.7.3. Monitoring Setup**
+-	[ ] Email delivery monitoring configured
+-	[ ] OAuth token refresh monitoring
+-	[ ] Invoice generation success tracking
+-	[ ] Error alerting configured
+-	[ ] Performance metrics collection
+
+**8.2.8. Maintenance and Support**
+
+**8.2.8.1. Regular Maintenance Tasks**
+-	**Weekly**: Review email delivery success rates
+-	**Monthly**: Check OAuth token validity
+-	**Quarterly**: Review and update billing rates
+-	**Annually**: Rotate OAuth credentials
+
+**8.2.8.2. Troubleshooting Common Issues**
+-	**OAuth Token Expiry**: Check token refresh mechanisms
+-	**Email Delivery Failures**: Verify SMTP settings and quotas
+-	**Xero Sync Issues**: Check OAuth connection and permissions
+-	**Branding Display Problems**: Clear browser cache and test
+
+**8.2.8.3. Support Resources**
+-	**Documentation**: This manual and system help pages
+-	**Technical Support**: ReadyMedGo support team
+-	**Provider Resources**: OAuth provider documentation
+-	**Community**: User forums and knowledge base
+
+**8.2.9. Advanced Configuration**
+
+**8.2.9.1. Multi-Provider Setup**
+-	Configure separate OAuth apps for each provider
+-	Set up provider-specific branding
+-	Configure isolated email settings
+-	Manage provider-specific Xero configurations
+
+**8.2.9.2. Client Hierarchy Management**
+-	Configure parent-child company relationships
+-	Set up inherited branding settings
+-	Manage shared email configurations
+-	Configure consolidated billing structures
+
+**8.2.9.3. Custom Integrations**
+-	Extend OAuth flows for additional providers
+-	Customize email templates and branding
+-	Integrate with additional accounting systems
+-	Develop custom reporting and analytics
+
+**8.2.10. Performance Optimization**
+
+**8.2.10.1. Email System Optimization**
+-	Implement email queuing for high-volume sending
+-	Configure connection pooling for SMTP
+-	Optimize OAuth token caching
+-	Monitor and optimize email delivery rates
+
+**8.2.10.2. Xero Integration Optimization**
+-	Implement batch processing for invoice generation
+-	Optimize API call frequency and caching
+-	Monitor Xero API rate limits
+-	Implement retry mechanisms for failed operations
+
+**8.2.10.3. Branding System Optimization**
+-	Implement CSS and asset caching
+-	Optimize image compression and delivery
+-	Minimize CSS and JavaScript bundle sizes
+-	Implement progressive loading for branding assets
+
 8.2.	Salesforce Integration (Roadmap)
 8.2.1.	Overview
 Support for Salesforce integration is planned via configurable webhooks and optional API credentials.
@@ -1239,6 +1644,55 @@ When approvals are required:
 4. Upon approval: System proceeds with the next workflow step
 5. All approval actions are logged in the audit trail
 
+2.3.8.	Managing Company-Wide Access Codes
+2.3.8.1.	Purpose
+To describe how administrators can configure and manage reusable access codes for companies, allowing employees to self-register and complete assessments without individual referral creation.
+
+2.3.8.2.	Access Code Configuration
+Companies can be configured with reusable access codes that allow multiple employees to access the screening tool:
+
+**Setting Up Access Codes:**
+1. From the admin dashboard, navigate to Company Management
+2. Select the company you want to configure
+3. Locate the Access Code field in the company settings
+4. Enter a unique, memorable code (e.g., "THIESS-2043", "RESILE-1023")
+5. Save the company configuration
+
+**Access Code Requirements:**
+- Codes should be unique across the system
+- Use alphanumeric characters for better memorability
+- Avoid common patterns or easily guessable codes
+- Consider using company abbreviations or project codes
+
+2.3.8.3.	Employee Self-Registration Process
+When employees use a company-wide access code:
+
+1. **Code Entry**: Employee enters the code on the public home page
+2. **Validation**: System validates the code and identifies the company
+3. **Details Form**: Employee fills out personal information form
+4. **Referral Creation**: System automatically creates a referral record
+5. **Assessment Flow**: Employee proceeds through consent and assessment
+6. **Report Generation**: Report is generated and sent to company referrers
+
+**Benefits of Company-Wide Access Codes:**
+- Streamlined employee onboarding
+- No need to create individual referrals
+- Employees can access the tool at their convenience
+- Automatic referral record creation and tracking
+- Reduced administrative overhead for large workforces
+
+2.3.8.4.	Monitoring and Management
+**Tracking Usage:**
+- All assessments completed via access codes are tracked in the referral history
+- Referrals show the access code used for creation
+- Site information can be added later by administrators if needed
+
+**Security Considerations:**
+- Access codes should be shared securely with employees
+- Consider rotating codes periodically for security
+- Monitor for unusual usage patterns
+- Archive or deactivate codes for terminated employees if needed
+
 9.	Security Model
 Purpose
 To outline how ReadyMedGo secures user access, authentication, and data storage, and how the platform ensures appropriate separation of data across clients and providers.
@@ -1346,6 +1800,128 @@ Users, referrals, and clients can be soft-deleted (archived), which hides them f
 
 Archived records are excluded from user access but remain in the database for compliance tracking.
 
+## 12.	Quick Reference Guide
+
+**12.1.	Admin System Quick Reference**
+
+**12.1.1.	Branding Settings**
+-	**Location**: Admin → Branding Settings
+-	**Purpose**: Configure company logo, colors, and visual identity
+-	**Key Features**: Logo upload, color scheme, test page, report generation
+-	**Test Function**: Use "Test Page" button to preview branding
+-	**File Types**: PNG/JPG logos, under 1MB
+-	**Scope**: Provider-specific, inherited by client companies
+
+**12.1.2.	Email Settings**
+-	**Location**: Admin → Email Settings
+-	**Purpose**: Configure SMTP and OAuth2 email delivery
+-	**Authentication Types**: Basic SMTP, Microsoft 365 OAuth, Gmail OAuth
+-	**Priority Order**: OAuth2 → Basic SMTP → Platform Default
+-	**Test Function**: Use "Test Email" button for each configuration
+-	**Scope**: Provider-specific, client-level override
+
+**12.1.3.	Xero Integration**
+-	**Location**: Admin → Xero Settings
+-	**Purpose**: Automated invoice generation and billing
+-	**Setup Steps**: Create app → Configure → Connect → Map clients
+-	**Invoice Types**: Bulk (single line) or Itemized (per-client)
+-	**Scope**: Provider-specific, isolated configurations
+
+**12.2.	Common Configuration Values**
+
+**12.2.1.	SMTP Settings**
+-	**Gmail**: smtp.gmail.com:587, OAuth2 recommended
+-	**Microsoft 365**: smtp.office365.com:587, OAuth2 recommended
+-	**Generic SMTP**: Varies by provider, check with email host
+
+**12.2.2.	OAuth2 Redirect URIs**
+-	**Microsoft 365**: `/api/oauth/ms365/callback`
+-	**Gmail**: `/api/oauth/google/callback`
+-	**Xero**: `/api/xero/callback`
+
+**12.2.3.	Required OAuth Scopes**
+-	**Microsoft 365**: `SMTP.Send`, `offline_access`
+-	**Gmail**: `https://mail.google.com/`
+-	**Xero**: `offline_access`, `accounting.transactions`, `accounting.contacts`
+
+**12.3.	Troubleshooting Quick Reference**
+
+**12.3.1.	Branding Issues**
+-	**Colors not showing**: Clear browser cache, check hex codes
+-	**Logo not displaying**: Verify file format, check file size
+-	**Test page errors**: Check debug information, refresh branding
+
+**12.3.2.	Email Issues**
+-	**OAuth not working**: Check app credentials, verify redirect URIs
+-	**SMTP failing**: Verify credentials, check firewall settings
+-	**Emails not sending**: Check OAuth status, test fallback SMTP
+
+**12.3.3.	Xero Issues**
+-	**Connection failed**: Re-authenticate OAuth, check app settings
+-	**Invoice errors**: Verify client mappings, check billing rates
+-	**Sync problems**: Check OAuth tokens, verify permissions
+
+**12.4.	Security Best Practices**
+
+**12.4.1.	OAuth Security**
+-	Use dedicated OAuth apps for production
+-	Regularly rotate client secrets
+-	Monitor OAuth token usage
+-	Implement proper error handling
+
+**12.4.2.	Credential Management**
+-	Encrypt all stored credentials
+-	Use app passwords instead of account passwords
+-	Implement credential rotation policies
+-	Monitor credential access logs
+
+**12.4.3.	Access Control**
+-	Restrict admin access to authorized users
+-	Implement role-based permissions
+-	Monitor admin actions in audit logs
+-	Regularly review user access levels
+
+**12.5.	Performance Optimization**
+
+**12.5.1.	Email System**
+-	Implement connection pooling
+-	Use OAuth2 for better performance
+-	Monitor email delivery rates
+-	Implement retry mechanisms
+
+**12.5.2.	Branding System**
+-	Optimize image compression
+-	Implement CSS caching
+-	Minimize asset bundle sizes
+-	Use progressive loading
+
+**12.5.3.	Xero Integration**
+-	Batch invoice generation
+-	Implement API caching
+-	Monitor rate limits
+-	Optimize client mapping queries
+
+**12.6.	Support and Maintenance**
+
+**12.6.1.	Regular Tasks**
+-	**Daily**: Monitor system health and error logs
+-	**Weekly**: Review email delivery and OAuth status
+-	**Monthly**: Check OAuth token validity and update credentials
+-	**Quarterly**: Review and update billing rates and client mappings
+-	**Annually**: Rotate OAuth credentials and security certificates
+
+**12.6.2.	Emergency Procedures**
+-	**OAuth Failure**: Switch to basic SMTP fallback
+-	**Email System Down**: Use platform default sender
+-	**Xero Integration Down**: Manual invoice generation
+-	**Branding Issues**: Clear cache and reapply settings
+
+**12.6.3.	Contact Information**
+-	**Technical Support**: support@readymedgo.com
+-	**Documentation**: This manual and online help
+-	**Community**: User forums and knowledge base
+-	**Emergency**: System administrator contact details
+
 11.	Troubleshooting
 11.1.	Purpose
 To help users resolve common issues related to referral creation, submission, email delivery, and report generation.
@@ -1365,6 +1941,36 @@ To help users resolve common issues related to referral creation, submission, em
 -	Branding updates apply instantly but may be cached by the browser.
 -	Clear your browser cache or perform a hard refresh (Ctrl + Shift + R).
 -	Check that branding fields (logo URL, colour values) are saved correctly in Settings > Branding.
+-	Use the "Test Page" feature in Admin → Branding Settings to preview and troubleshoot branding issues.
+-	The test page provides real-time debugging information and visual confirmation of your branding settings.
+
+11.2.6.	OAuth Authentication Issues
+-	**Microsoft 365 OAuth**: Verify Azure app has correct permissions (SMTP.Send, offline_access)
+-	**Gmail OAuth**: Ensure Gmail API is enabled in Google Cloud Console
+-	**Redirect URI Mismatch**: Check that redirect URIs match exactly between app and ReadyMedGo
+-	**Token Expiry**: OAuth tokens automatically refresh, but check connection status
+-	**App Blocking**: Verify OAuth apps are not blocked by admin policies
+
+11.2.7.	Xero Integration Problems
+-	**Connection Failed**: Check Xero app credentials and OAuth flow completion
+-	**Client Mapping Errors**: Verify Xero contact names match exactly
+-	**Invoice Generation Fails**: Check billing rates are set for all clients
+-	**OAuth Token Issues**: Re-authenticate with Xero if tokens expire
+-	**API Rate Limits**: Monitor Xero API usage and respect rate limits
+
+11.2.8.	Email System Issues
+-	**OAuth Email Not Sending**: Check OAuth connection status and token validity
+-	**SMTP Fallback Not Working**: Verify platform default SMTP settings
+-	**Email Delivery Failures**: Check spam filters, sender reputation, and quotas
+-	**Authentication Errors**: Verify OAuth credentials and app permissions
+-	**Rate Limiting**: Monitor email sending quotas and implement queuing if needed
+
+11.2.9.	Multi-System Integration Issues
+-	**Branding Not in Emails**: Check that branding is applied before email generation
+-	**Xero Invoices Missing Branding**: Verify logo upload and branding settings
+-	**Provider Isolation Problems**: Check user permissions and company associations
+-	**Client Hierarchy Issues**: Verify parent-child company relationships
+-	**Cross-System Data Sync**: Monitor data consistency between systems
 
 11.2.4.	Report Not Downloading
 -	Confirm that the referral has been submitted and a report generated.

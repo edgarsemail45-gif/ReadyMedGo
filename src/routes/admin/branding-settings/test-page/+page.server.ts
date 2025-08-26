@@ -12,11 +12,46 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   
   if (!clientId || isNaN(clientId)) throw error(400, 'Missing or invalid client_id');
 
-  const result = await getBranding(clientId, client);
-  
-  return {
-    branding: result?.branding ?? {},
-    // CSS is now handled by the layout
-    css: null
-  };
+  try {
+    const result = await getBranding(clientId, client);
+    
+    if (!result) {
+      // If no branding found, return default values
+      return {
+        branding: {
+          client_id: clientId,
+          primary_colour: '#ff6f00',
+          primary_colour_hover: '#ffa040',
+          primary_colour_dark: '#cc5600',
+          primary_colour_light: '#e1e1e1',
+          brand_bg: '#ffffff',
+          secondary_bg: '#f8f8f8',
+          logo_primary_color: '#777777',
+          logo_secondary_color: '#777777',
+          logo_shadow_color: '#000000'
+        }
+      };
+    }
+    
+    return {
+      branding: result.branding
+    };
+  } catch (err) {
+    console.error('Error loading branding:', err);
+    // Return default branding on error
+    return {
+      branding: {
+        client_id: clientId,
+        primary_colour: '#ff6f00',
+        primary_colour_hover: '#ffa040',
+        primary_colour_dark: '#cc5600',
+        primary_colour_light: '#e1e1e1',
+        brand_bg: '#ffffff',
+        secondary_bg: '#f8f8f8',
+        logo_primary_color: '#777777',
+        logo_secondary_color: '#777777',
+        logo_shadow_color: '#000000'
+      }
+    };
+  }
 };

@@ -6,6 +6,17 @@
   let accessCode: string | null = null;
   
   onMount(() => {
+    // Only run on client side
+    if (typeof window === 'undefined') return;
+    
+    // Check if user has completed the questionnaire - if not, redirect to home
+    const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
+    if (hasCompletedQuestionnaire !== 'true') {
+      // User hasn't completed questionnaire - redirect to home
+      window.location.href = '/';
+      return;
+    }
+    
     // Check if there's an access code in session storage
     accessCode = sessionStorage.getItem('accessCode');
   });

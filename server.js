@@ -53,8 +53,9 @@ if (!JWT_SECRET) {
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const MAIN_COMPANY_EMAIL = process.env.MAIN_COMPANY_EMAIL || 'edgarsemail45@gmail.com';
-const CONSULT_REPORTS = [1, 4, 7, 10, 11, 12, 13]; // "Red" severity reports
+
+const CONSULT_REPORTS = [1, 4, 7, 10, 13]; // Reports requiring consultation
+const RETEST_REPORTS = [1, 3, 4, 6, 7, 9, 10, 11, 12, 13]; // Reports requiring retest
 
 const VALID_TABLES = new Set([
     'brands', 'drugs', 'drugs_not_found', 'generics',
@@ -953,41 +954,23 @@ app.get('/api/history', async (req, res) => {
           h.case_status,
           h.is_active,
           h.previous_history_id,
-          CASE 
-            WHEN h.user_id < 0 THEN ABS(h.user_id)
-            ELSE NULL
-          END as referral_id,
-          CASE 
-            WHEN h.user_id < 0 THEN r.first_name || ' ' || r.last_name
-            ELSE NULL
-          END as referral_name,
-          CASE 
-            WHEN h.user_id < 0 THEN u.company
-            ELSE NULL
-          END as company,
-          CASE 
-            WHEN h.user_id < 0 THEN r.role
-            ELSE NULL
-          END as role,
-          CASE 
-            WHEN h.user_id < 0 THEN s.name
-            ELSE NULL
-          END as site,
-          CASE 
-            WHEN h.user_id < 0 THEN r.email
-            ELSE NULL
-          END as email,
-          CASE 
-            WHEN h.user_id < 0 THEN r.date_of_birth
-            ELSE NULL
-          END as date_of_birth,
+          COALESCE(h.referral_id, 
+            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
+          ) as referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          u.company as company,
+          r.role as role,
+          s.name as site,
+          r.email as email,
+          r.date_of_birth as date_of_birth,
           h.case_status AS phase_status,
           h.case_type,
           h.retest_date
       FROM history h
-        LEFT JOIN referrals r ON r.id = ABS(h.user_id)
+        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
+        WHERE (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.timestamp DESC
       `;
       params = [decoded.userId];
@@ -1003,42 +986,23 @@ app.get('/api/history', async (req, res) => {
           h.case_status,
           h.is_active,
           h.previous_history_id,
-          CASE 
-            WHEN h.user_id < 0 THEN ABS(h.user_id)
-            ELSE NULL
-          END as referral_id,
-          CASE 
-            WHEN h.user_id < 0 THEN r.first_name || ' ' || r.last_name
-            ELSE NULL
-          END as referral_name,
-          CASE 
-            WHEN h.user_id < 0 THEN u.company
-            ELSE NULL
-          END as company,
-          CASE 
-            WHEN h.user_id < 0 THEN r.role
-            ELSE NULL
-          END as role,
-          CASE 
-            WHEN h.user_id < 0 THEN s.name
-            ELSE NULL
-          END as site,
-          CASE 
-            WHEN h.user_id < 0 THEN r.email
-            ELSE NULL
-          END as email,
-          CASE 
-            WHEN h.user_id < 0 THEN r.date_of_birth
-            ELSE NULL
-          END as date_of_birth,
+          COALESCE(h.referral_id, 
+            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
+          ) as referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          u.company as company,
+          r.role as role,
+          s.name as site,
+          r.email as email,
+          r.date_of_birth as date_of_birth,
           h.case_status AS phase_status,
           h.case_type,
           h.retest_date
         FROM history h
-        LEFT JOIN referrals r ON r.id = ABS(h.user_id)
+        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
-        WHERE r.employer_id = $1
+        WHERE r.employer_id = $1 AND (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.timestamp DESC
       `;
       params = [decoded.userId, decoded.userId];
@@ -1054,44 +1018,25 @@ app.get('/api/history', async (req, res) => {
           h.case_status,
           h.is_active,
           h.previous_history_id,
-          CASE 
-            WHEN h.user_id < 0 THEN ABS(h.user_id)
-            ELSE NULL
-          END as referral_id,
-          CASE 
-            WHEN h.user_id < 0 THEN r.first_name || ' ' || r.last_name
-            ELSE NULL
-          END as referral_name,
-          CASE 
-            WHEN h.user_id < 0 THEN u.company
-            ELSE NULL
-          END as company,
-          CASE 
-            WHEN h.user_id < 0 THEN r.role
-            ELSE NULL
-          END as role,
-          CASE 
-            WHEN h.user_id < 0 THEN s.name
-            ELSE NULL
-          END as site,
-          CASE 
-            WHEN h.user_id < 0 THEN r.email
-            ELSE NULL
-          END as email,
-          CASE 
-            WHEN h.user_id < 0 THEN r.date_of_birth
-            ELSE NULL
-          END as date_of_birth,
+          COALESCE(h.referral_id, 
+            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
+          ) as referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          u.company as company,
+          r.role as role,
+          s.name as site,
+          r.email as email,
+          r.date_of_birth as date_of_birth,
           h.case_status AS phase_status,
           h.case_type,
           h.retest_date
         FROM history h
-        LEFT JOIN referrals r ON r.id = ABS(h.user_id)
+        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE r.employer_id IN (
           SELECT client_id FROM provider_clients WHERE provider_id = $1
-        )
+        ) AND (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.timestamp DESC
       `;
       params = [decoded.client_id, decoded.userId];
@@ -1361,11 +1306,23 @@ app.post('/api/createReferral', async (req, res) => {
       clientId = userResult.rows[0].client_id;
     }
 
+    // Look up site_id if site name is provided
+    let siteId = null;
+    if (site) {
+      const siteResult = await client.query(
+        'SELECT id FROM sites WHERE name ILIKE $1 AND client_id = $2 LIMIT 1',
+        [site, clientId]
+      );
+      if (siteResult.rows.length > 0) {
+        siteId = siteResult.rows[0].id;
+      }
+    }
+
     const existing = await client.query(
       `SELECT id, token FROM referrals
        WHERE employer_id = $1 AND email ILIKE $2
          AND first_name ILIKE $3 AND last_name ILIKE $4
-         AND role ILIKE $5 AND site ILIKE $6
+         AND role ILIKE $5 AND site_id = $6
          AND date_of_birth = $7 AND can_submit = true
        ORDER BY created_at DESC
        LIMIT 1`,
@@ -1375,7 +1332,7 @@ app.post('/api/createReferral', async (req, res) => {
         firstName || '',
         lastName || '',
         role || '',
-        site || '',
+        siteId,
         normalizedDOB
       ]
     );
@@ -1407,21 +1364,21 @@ app.post('/api/createReferral', async (req, res) => {
 
       const result = await client.query(
         `INSERT INTO referrals
-         (employer_id, client_id, token, access_code, first_name, last_name,
-          email, role, site, date_of_birth)
+         (employer_id, token, access_code, first_name, last_name,
+          email, role, site_id, date_of_birth, client_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          RETURNING id`,
         [
           employerId,
-          clientId,
           token,
           accessCode,
           firstName || null,
           lastName || null,
           email,
           role || null,
-          site || null,
-          normalizedDOB
+          siteId,
+          normalizedDOB,
+          clientId
         ]
       );
 
@@ -1445,7 +1402,7 @@ app.post('/api/createReferral', async (req, res) => {
     }
 
     const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const link = `${FRONTEND}/tool?ref=${token}`;
+    const link = `${FRONTEND}/consent?ref=${token}`;
 
     // 🔍 Determine the provider of the client
     let providerId = 1;
@@ -1536,27 +1493,30 @@ app.post('/api/resendReferralLink', async (req, res) => {
       referral = result.rows[0];
 
     } else if (decoded.category === 'provider' && decoded.is_admin) {
-      const userClientRes = await client.query('SELECT client_id FROM users WHERE id = $1', [decoded.userId]);
-      const providerId = userClientRes.rows[0]?.client_id;
-      if (!providerId) return res.status(403).json({ error: 'Invalid provider context' });
-
+      // Provider admins can resend referrals from any company they're linked to
       const result = await client.query(`
         SELECT r.*, u.client_id
         FROM referrals r
         JOIN users u ON r.employer_id = u.id
-        JOIN provider_clients pc ON pc.client_id = u.client_id
-        WHERE r.id = $1 AND pc.provider_id = $2
-      `, [referralId, providerId]);
+        JOIN provider_clients pc ON pc.client_id = r.client_id
+        WHERE r.id = $1 AND pc.provider_id = (
+          SELECT client_id FROM users WHERE id = $2
+        )
+      `, [referralId, decoded.userId]);
 
       if (!result.rows.length) return res.status(404).json({ error: 'Referral not found or not under your clients' });
       referral = result.rows[0];
 
     } else {
+      // Regular referrers can resend referrals they created OR referrals from their company
       const result = await client.query(`
         SELECT r.*, u.client_id
         FROM referrals r
         JOIN users u ON r.employer_id = u.id
-        WHERE r.id = $1 AND r.employer_id = $2
+        WHERE r.id = $1 AND (
+          r.employer_id = $2 OR 
+          u.client_id = (SELECT client_id FROM users WHERE id = $2)
+        )
       `, [referralId, decoded.userId]);
 
       if (!result.rows.length) return res.status(404).json({ error: 'Referral not found' });
@@ -1570,7 +1530,7 @@ app.post('/api/resendReferralLink', async (req, res) => {
     `, [accessCode, referralId]);
 
     const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const link = `${FRONTEND}/tool?ref=${referral.token}`;
+    const link = `${FRONTEND}/consent?ref=${referral.token}`;
 
     // Lookup provider_id via provider_clients (or fallback to ReadyMedGo)
     let providerId = 1;
@@ -1770,6 +1730,7 @@ app.get('/api/companies', async (req, res) => {
         c.category,
         parent.company_name AS parent_company_name,
         c.approval_required_for_retest,
+        c.approval_required_for_consult,
         COUNT(DISTINCT h.id)::int AS usage,
         COUNT(DISTINCT u.id)::int AS user_count,
         COUNT(DISTINCT r.id)::int AS referral_count
@@ -1779,7 +1740,7 @@ app.get('/api/companies', async (req, res) => {
       LEFT JOIN referrals r ON r.employer_id = u.id
       LEFT JOIN history h ON h.user_id = -r.id
       WHERE c.is_archived IS NOT TRUE
-      GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, c.access_code, c.category, parent.company_name, c.approval_required_for_retest
+      GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, c.access_code, c.category, parent.company_name, c.approval_required_for_retest, c.approval_required_for_consult
       ORDER BY c.company_name;
     `);
 
@@ -1799,14 +1760,14 @@ app.post('/api/updateCompany', async (req, res) => {
   if (!decoded) return;
   if (!decoded.is_admin) return res.status(403).json({ error: 'Admins only' });
 
-  const { oldName, newName, parentCompanyId, approvalRequiredForRetest } = req.body;
+  const { oldName, newName, parentCompanyId, approvalRequiredForRetest, approvalRequiredForConsult } = req.body;
   if (!oldName || !newName) return res.status(400).json({ error: 'Missing fields' });
 
   try {
-    // Update clients table company_name, parent_company_id, and approval_required_for_retest
+    // Update clients table company_name, parent_company_id, approval_required_for_retest, and approval_required_for_consult
     await client.query(
-      'UPDATE clients SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3 WHERE company_name = $4', 
-      [newName, parentCompanyId || null, approvalRequiredForRetest || false, oldName]
+      'UPDATE clients SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4 WHERE company_name = $5', 
+      [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, oldName]
     );
 
     await logAudit(client, {
@@ -1922,6 +1883,8 @@ app.post('/api/drugsNotFound', async (req, res) => {
         clientId = userRes.rows[0].client_id;
       }
     }
+
+
 
     // ✉️ Use SMTP override if applicable
     let transporter;
@@ -2101,16 +2064,27 @@ function registerSendReportRoute(app) {
       referralId: rawReferralId
     } = req.body;
 
-    const levelValues = pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n));
-    const hadSymptoms = Object.values(responses).includes('Yes');
-    const anyRecent = pickedDrugs.some(d => d.recentUse);
+    const levelValues = pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n)) : [];
+    const hadSymptoms = responses && Object.values(responses).includes('Yes');
+    const anyRecent = pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.some(d => d.recentUse) : false;
     const reportType = pickReportTemplate(levelValues, hadSymptoms, anyRecent);
+    
+    console.log('🔍 Report generation debug:', {
+      pickedDrugs: pickedDrugs || [],
+      levelValues,
+      hadSymptoms,
+      anyRecent,
+      reportType,
+      responses: responses || {}
+    });
+    
     if (reportType < 0 || reportType > 15) {
       return res.status(400).json({ error: 'Invalid reportType' });
     }
 
     let email, first_name, last_name, date_of_birth, role, site, company = '', referrer = '';
     let referralId = null, userId = null, clientId = null, providerId = 1, providerName = 'ReadyMedGo';
+    let employerEmail = null;
 
     try {
       if (token) {
@@ -2126,21 +2100,43 @@ function registerSendReportRoute(app) {
 
       if (referralToken) {
         const r = await client.query(
-          `SELECT id, first_name, last_name, date_of_birth, role, site_id, employer_id
+          `SELECT id, first_name, last_name, date_of_birth, role, site_id, employer_id, email as referral_email
            FROM referrals WHERE token = $1`, [referralToken]
         );
         if (!r.rows.length) return res.status(404).json({ error: 'Referral not found' });
 
         referralId = r.rows[0].id;
-        ({ first_name, last_name, date_of_birth, role, site_id: site } = r.rows[0]);
+        
+        // Debug: log what we got from the database
+        console.log('🔍 Referral data from DB:', r.rows[0]);
+        
+        // Destructure with fallbacks to prevent errors
+        first_name = r.rows[0].first_name;
+        last_name = r.rows[0].last_name;
+        date_of_birth = r.rows[0].date_of_birth;
+        role = r.rows[0].role;
+        site = r.rows[0].site_id;
+        const referral_email = r.rows[0].email; // Get email directly
+        
+        console.log('🔍 Extracted referral_email:', referral_email);
 
+        // Use referral's email if available, otherwise try to get from employer
+        email = referral_email;
+        
         const emp = await client.query(
           `SELECT email, company, client_id, first_name, last_name
            FROM users WHERE id = $1`, [r.rows[0].employer_id]
         );
         if (emp.rows.length) {
-          ({ email, company, client_id: clientId } = emp.rows[0]);
+          // Only use employer email if referral doesn't have one
+          if (!email) {
+            ({ email } = emp.rows[0]);
+          }
+          ({ company, client_id: clientId } = emp.rows[0]);
           referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
+          
+          // Store employer email for later use in sending referrer copy
+          employerEmail = emp.rows[0].email;
         }
       }
 
@@ -2172,40 +2168,67 @@ function registerSendReportRoute(app) {
       
       const zip = new PizZip(templateBuffer);
 
-      const logoRes = await client.query(
-        `SELECT logo_url FROM provider_logos WHERE client_id = $1 LIMIT 1`, [providerId]
-      );
-      const logoPath = logoRes.rows[0]?.logo_url
-        ? path.join(__dirname, logoRes.rows[0].logo_url)
-        : null;
+      // Try to find logo - first by providerId, then by clientId if no provider relationship
+      let logoPath = null;
+      let logoRes = null;
+      
+      if (providerId) {
+        // Try to find logo by provider ID first
+        logoRes = await client.query(
+          `SELECT logo_url FROM provider_logos WHERE client_id = $1 LIMIT 1`, [providerId]
+        );
+        if (logoRes.rows[0]?.logo_url) {
+          logoPath = path.join(__dirname, logoRes.rows[0].logo_url);
+        }
+      }
+      
+      // If no logo found by providerId, try by clientId
+      if (!logoPath) {
+        logoRes = await client.query(
+          `SELECT logo_url FROM provider_logos WHERE client_id = $1 LIMIT 1`, [clientId]
+        );
+        if (logoRes.rows[0]?.logo_url) {
+          logoPath = path.join(__dirname, logoRes.rows[0].logo_url);
+        }
+      }
 
       console.log('🔎 clientId:', clientId, 'providerId:', providerId);
       console.log('🔍 Looking for logo at:', logoPath);
-      console.log('⛳ Exists on disk?', fs.existsSync(logoPath));
+      console.log('⛳ Exists on disk?', logoPath ? fs.existsSync(logoPath) : 'No logo path');
       console.log('⛳ logoPath value:', JSON.stringify(logoPath));
 
+      // If no logo found, continue without logo instead of throwing error
       if (!logoPath || !fs.existsSync(logoPath)) {
-        return res.status(500).json({ error: 'Logo file not found for provider' });
+        console.log('⚠️ No logo found - continuing without logo');
+        logoPath = null;
       }
 
-      const imageOpts = {
-        centered: false,
-        getImage: () => fs.readFileSync(logoPath),
-        getSize: () => [113, 38],
-        fileType: mime.lookup(logoPath) || 'image/png'
-      };
-      const ImageModule = imageModulePkg.default || imageModulePkg;
-      const imageModule = new ImageModule(imageOpts);
+      // Only create image module if we have a valid logo
+      let imageModule = null;
+      if (logoPath && fs.existsSync(logoPath)) {
+        const imageOpts = {
+          centered: false,
+          getImage: () => fs.readFileSync(logoPath),
+          getSize: () => [113, 38],
+          fileType: mime.lookup(logoPath) || 'image/png'
+        };
+        const ImageModule = imageModulePkg.default || imageModulePkg;
+        imageModule = new ImageModule(imageOpts);
+      }
 
       const doc = new Docxtemplater(zip, {
         paragraphLoop: true,
         linebreaks: true,
-        modules: [imageModule],
-        xmlParser: DOMParser
+        modules: imageModule ? [imageModule] : [],
+        xmlParser: DOMParser,
+        delimiters: {
+          start: '[[',
+          end: ']]'
+        }
       });
 
       // Determine if any drugs appear on standard panel
-      const hasStandardPanelDrugs = pickedDrugs.some(d => d.appears_on_standard_panel === true);
+      const hasStandardPanelDrugs = pickedDrugs && pickedDrugs.length > 0 && pickedDrugs.some(d => d.appears_on_standard_panel === true);
       
       // Ensure all required fields have fallback values to prevent template errors
       const reportData = {
@@ -2219,10 +2242,22 @@ function registerSendReportRoute(app) {
         date: new Date().toLocaleDateString('en-AU'),
         responses: responses || {},
         reportType: reportType || 0,
+        // Ensure responses are properly formatted for templates
+        ...Object.fromEntries(
+          Object.entries(responses || {}).map(([key, value]) => [
+            key.replace(/[^a-zA-Z0-9_]/g, '_'),
+            value
+          ])
+        ),
         drug_test_snippet: hasStandardPanelDrugs 
           ? 'One or more of these medications may be detected on a standard workplace drug test.'
           : 'None of these medications are typically detected on a standard workplace drug test.',
-        image: 'ignored'
+        image: 'ignored',
+        // Add drug-specific merge fields
+        picked_drugs: pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs : [],
+        drug_names: pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.map(d => d.name).join(', ') : 'No medications selected',
+        drug_count: pickedDrugs ? pickedDrugs.length : 0,
+        has_drugs: pickedDrugs && pickedDrugs.length > 0 ? 'Yes' : 'No'
       };
 
       // Also try alternative field names in case template uses different syntax
@@ -2232,6 +2267,11 @@ function registerSendReportRoute(app) {
         drugTestSnippet: reportData.drug_test_snippet,
         drug_test_snippet_text: reportData.drug_test_snippet,
         drug_test_info: reportData.drug_test_snippet,
+        // Alternative drug field names
+        pickedDrugs: reportData.picked_drugs,
+        drugNames: reportData.drug_names,
+        drugCount: reportData.drug_count,
+        hasDrugs: reportData.has_drugs,
         // Handle responses as individual fields if needed
         ...Object.fromEntries(
           Object.entries(responses || {}).map(([key, value]) => [
@@ -2241,7 +2281,7 @@ function registerSendReportRoute(app) {
         )
       };
 
-      // Debug logging to see what data is being sent to the template
+                    // Debug logging to see what data is being sent to the template
       console.log('🔍 Report data being sent to template:', {
         first_name,
         last_name,
@@ -2254,22 +2294,59 @@ function registerSendReportRoute(app) {
         reportType,
         hasStandardPanelDrugs,
         drug_test_snippet: reportData.drug_test_snippet,
-        pickedDrugsCount: pickedDrugs.length,
-        samplePickedDrug: pickedDrugs[0] ? {
+        pickedDrugsCount: pickedDrugs ? pickedDrugs.length : 0,
+        samplePickedDrug: pickedDrugs && pickedDrugs.length > 0 ? {
           name: pickedDrugs[0].name,
           appears_on_standard_panel: pickedDrugs[0].appears_on_standard_panel
-        } : null
+        } : null,
+        // New drug merge fields
+        drug_names: reportData.drug_names,
+        drug_count: reportData.drug_count,
+        has_drugs: reportData.has_drugs,
+        picked_drugs: reportData.picked_drugs
       });
+
+      // Add detailed merge field debugging
+      console.log('🔍 FINAL MERGE FIELD DATA:', JSON.stringify(reportData, null, 2));
+      console.log('🔍 TEMPLATE PATH:', templatePath);
+      
+      // Check if template file exists and log its size
+      if (fs.existsSync(templatePath)) {
+        const templateStats = fs.statSync(templatePath);
+        console.log('🔍 Template file exists, size:', templateStats.size, 'bytes');
+        console.log('🔍 Template file path:', templatePath);
+        
+        // Try to extract merge field names from template for debugging
+        try {
+          const templateContent = fs.readFileSync(templatePath, 'binary');
+          const templateZip = new PizZip(templateContent);
+          const templateDoc = new Docxtemplater(templateZip);
+          
+          // Get all tags from the template - using the correct delimiter format
+          const templateTags = templateDoc.getFullText().match(/\[\[[^\]]+\]\]/g) || [];
+          console.log('🔍 Template merge fields found:', templateTags);
+          console.log('🔍 Total merge fields in template:', templateTags.length);
+        } catch (templateError) {
+          console.log('⚠️ Could not extract template merge fields:', templateError.message);
+        }
+      } else {
+        console.error('❌ Template file not found at:', templatePath);
+      }
 
       try {
         // Try with main data first
+        console.log('🔄 Attempting to render template with main data...');
         doc.render(reportData);
         console.log('✅ Template rendered successfully with main data');
+        console.log('📄 Template rendered, checking for merge field population...');
       } catch (renderError) {
         console.log('⚠️ Main data render failed, trying with alternative field names...');
+        console.error('🔍 Main data render error:', renderError.message);
         try {
+          console.log('🔄 Attempting to render template with alternative data...');
           doc.render(alternativeData);
           console.log('✅ Template rendered successfully with alternative data');
+          console.log('📄 Template rendered with alternative data, checking for merge field population...');
         } catch (altRenderError) {
           console.error('❌ Both template rendering attempts failed');
           console.error('🔍 Main data error:', renderError.message);
@@ -2287,60 +2364,179 @@ function registerSendReportRoute(app) {
       const docPath = path.join(genDir, filename);
       const tmpDocx = doc.getZip().generate({ type: 'nodebuffer' });
       const tempPath = path.join(genDir, `temp_${Date.now()}.docx`);
+      
+      console.log('📄 Generated DOCX buffer size:', tmpDocx.length, 'bytes');
+      console.log('📄 Saving DOCX to:', tempPath);
       fs.writeFileSync(tempPath, tmpDocx);
-
-      let attachmentPath = tempPath;
-      try {
-        // Use libreoffice-convert for reliable PDF conversion with proper merge field support
-        const pdfPath = tempPath.replace(/\.docx$/, '.pdf');
-        const convertAsync = promisify(libre.convert);
-        
-        const pdfBuffer = await convertAsync(fs.readFileSync(tempPath), '.pdf', undefined);
-        fs.writeFileSync(pdfPath, pdfBuffer);
-        
-        if (fs.existsSync(pdfPath)) {
-          fs.unlinkSync(tempPath); // delete DOCX after conversion
-          attachmentPath = pdfPath;
-          console.log('✅ PDF conversion completed successfully with libreoffice-convert');
+      
+      // Verify the file was written and has content
+      if (fs.existsSync(tempPath)) {
+        const stats = fs.statSync(tempPath);
+        console.log('📄 DOCX file saved successfully, size:', stats.size, 'bytes');
+        if (stats.size === 0) {
+          console.error('❌ DOCX file is empty after rendering!');
+        } else {
+          console.log('✅ DOCX file has content and is ready for delivery');
         }
-      } catch (err) {
-        console.warn('PDF conversion failed, fallback to DOCX:', err);
-        console.error('Conversion error details:', err);
       }
+
+      // PDF conversion temporarily disabled for speed and merge field testing
+      let attachmentPath = tempPath;
+      console.log('📄 PDF conversion disabled - using DOCX output for merge field testing');
+      console.log('📄 DOCX file saved at:', tempPath);
 
 
       const transporter = await getSmtpTransporter(providerId);
       const fromAddress = transporter.options?.auth?.user || process.env.SMTP_FROM || 'noreply@readymedgo.com';
 
+      // Send report to the referral (person who took the test)
       await transporter.sendMail({
         from: fromAddress,
         to: email,
         subject: `Medication Assessment – Report ${reportType}`,
-        text: `Hi,\n\nPlease find attached ${first_name} ${last_name}'s report.\n\nRegards,\n${providerName}`,
+        text: `Hi,\n\nPlease find attached your medication assessment report.\n\nRegards,\n${providerName}`,
         attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
       });
 
+      // Also send a copy to the referrer (person who created the referral)
+      if (referralId && referrer && employerEmail) {
+        await transporter.sendMail({
+          from: fromAddress,
+          to: employerEmail,
+          subject: `Medication Assessment Report Copy – ${first_name} ${last_name}`,
+          text: `Hi,\n\nPlease find attached a copy of ${first_name} ${last_name}'s medication assessment report.\n\nRegards,\n${providerName}`,
+          attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
+        });
+      }
+
       if (referralId) {
+        // Update the referral table
         await client.query(
           `UPDATE referrals SET submission_count = submission_count + 1, can_submit = false, used_at = NOW() WHERE id = $1`,
           [referralId]
         );
+        
+        // Get company settings for approval requirements
+        const companySettingsRes = await client.query(
+          `SELECT c.approval_required_for_retest, c.approval_required_for_consult 
+           FROM referrals r 
+           JOIN users u ON r.employer_id = u.id 
+           JOIN clients c ON u.client_id = c.id 
+           WHERE r.id = $1`,
+          [referralId]
+        );
+        
+        const companySettings = companySettingsRes.rows[0] || {};
+        const approvalRequiredForRetest = companySettings.approval_required_for_retest || false;
+        const approvalRequiredForConsult = companySettings.approval_required_for_consult || false;
+        
+        // Determine the appropriate status based on report type
+        let newStatus = 'report-sent';
+        let isActive = false;
+        let shouldCreateRetestRecord = false;
+        let shouldCreateConsultRecord = false;
+        
+        // Green cases (0, 2, 5, 8): straight submissions
+        if ([0, 2, 5, 8].includes(reportType)) {
+          newStatus = 'report-sent';
+          isActive = false;
+        }
+        // Red cases (1, 4, 7, 10, 13): consult required
+        else if ([1, 4, 7, 10, 13].includes(reportType)) {
+          if (approvalRequiredForConsult) {
+            newStatus = 'awaiting-employer-ok';
+            isActive = true;
+          } else {
+            newStatus = 'consult-approved';
+            isActive = false;
+            shouldCreateConsultRecord = true;
+          }
+        }
+        // Yellow cases (3, 6, 9, 11, 12): retest required
+        else if ([3, 6, 9, 11, 12].includes(reportType)) {
+          if (approvalRequiredForRetest) {
+            newStatus = 'awaiting-employer-ok';
+            isActive = true;
+          } else {
+            newStatus = 'retest-approved';
+            isActive = false;
+            shouldCreateRetestRecord = true;
+          }
+        }
+        
+        // Update the history record with submitted data and appropriate status
+        await client.query(
+          `UPDATE history SET 
+            selected_drugs = $1, 
+            severity = $2, 
+            case_status = $3,
+            is_active = $4,
+            extra_json = $5
+           WHERE referral_id = $6 AND case_status = 'awaiting-submission'`,
+          [
+            JSON.stringify(pickedDrugs || []),
+            Math.max(...(levelValues || [0])),
+            newStatus,
+            isActive,
+            JSON.stringify({
+              responses,
+              reportType,
+              drug_test_snippet: hasStandardPanelDrugs 
+                ? 'One or more of these medications may be detected on a standard workplace drug test.'
+                : 'None of these medications are typically detected on a standard workplace drug test.'
+            }),
+            referralId
+          ]
+        );
+        
+        // If retest is approved (no approval needed or already approved), create new retest record
+        if (shouldCreateRetestRecord) {
+          const retestDate = new Date();
+          retestDate.setDate(retestDate.getDate() + 14); // 14 days from now
+          
+          await client.query(
+            `INSERT INTO history (
+              user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type, retest_date
+            ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'retest', $4)`,
+            [
+              null, // user_id is null for referrals
+              referralId,
+              '[]', // Empty drug data for new retest
+              retestDate
+            ]
+          );
+        }
+        
+        // If consult is approved (no approval needed), NO new history record created
+        // Consult cases just update the existing record status
+        
+        // Create approval records when approval is required
+        if (newStatus === 'awaiting-employer-ok') {
+          // Get the history record ID that was just updated
+          const historyRes = await client.query(
+            `SELECT id FROM history WHERE referral_id = $1 AND case_status = 'awaiting-employer-ok' ORDER BY timestamp DESC LIMIT 1`,
+            [referralId]
+          );
+          
+          if (historyRes.rows.length > 0) {
+            const historyId = historyRes.rows[0].id;
+            const approvalType = CONSULT_REPORTS.includes(reportType) ? 'consult' : 'retest';
+            
+            await client.query(
+              `INSERT INTO approvals (
+                referral_id, history_id, approval_type, status, created_date
+              ) VALUES ($1, $2, $3, 'open', NOW())`,
+              [referralId, historyId, approvalType]
+            );
+          }
+        }
+        
         await logAudit(client, {
           userId: userId ?? null,
           action: 'send_report',
           targetTable: 'referrals',
           targetId: referralId,
           metadata: { reportType, filename, providerId }
-        });
-      }
-
-      if (CONSULT_REPORTS.includes(reportType)) {
-        await transporter.sendMail({
-          from: fromAddress,
-          to: MAIN_COMPANY_EMAIL,
-          subject: 'New Medication Assessment Consultation – Action Required',
-          text: `A new consultation report has been generated.`,
-          attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
         });
       }
 
@@ -2357,6 +2553,11 @@ function registerSendReportRoute(app) {
 
 
 registerSendReportRoute(app);
+
+
+
+
+
 
 /**************************************************************************************************************************************************************************
  * /api/generateTestReport
@@ -2445,8 +2646,10 @@ app.post('/api/generateTestReport', async (req, res) => {
     console.log('📊 Logo query result:', logoRes.rows);
     console.log('🎯 Logo lookup ID being searched:', logoLookupId);
 
+    // If no logo found, continue without logo instead of throwing error
     if (!logoPath || !fs.existsSync(logoPath)) {
-      return res.status(500).json({ error: 'Logo file not found for provider' });
+      console.log('⚠️ No logo found - continuing without logo');
+      logoPath = null;
     }
 
     // Use test-report.docx template
@@ -2457,21 +2660,29 @@ app.post('/api/generateTestReport', async (req, res) => {
 
     const zip = new PizZip(fs.readFileSync(templatePath, 'binary'));
 
-    const imageOpts = {
-      centered: false,
-      getImage: () => fs.readFileSync(logoPath),
-      getSize: () => [113, 38],
-      fileType: mime.lookup(logoPath) || 'image/png'
-    };
-    
-    const ImageModule = imageModulePkg.default || imageModulePkg;
-    const imageModule = new ImageModule(imageOpts);
+    // Only create image module if we have a valid logo
+    let imageModule = null;
+    if (logoPath && fs.existsSync(logoPath)) {
+      const imageOpts = {
+        centered: false,
+        getImage: () => fs.readFileSync(logoPath),
+        getSize: () => [113, 38],
+        fileType: mime.lookup(logoPath) || 'image/png'
+      };
+      
+      const ImageModule = imageModulePkg.default || imageModulePkg;
+      imageModule = new ImageModule(imageOpts);
+    }
 
     const doc = new Docxtemplater(zip, {
       paragraphLoop: true,
       linebreaks: true,
-      modules: [imageModule],
-      xmlParser: DOMParser
+      modules: imageModule ? [imageModule] : [],
+      xmlParser: DOMParser,
+      delimiters: {
+        start: '[[',
+        end: ']]'
+      }
     });
 
     // Test data for the report
@@ -2498,75 +2709,27 @@ app.post('/api/generateTestReport', async (req, res) => {
     const docPath = path.join(genDir, filename);
     const tmpDocx = doc.getZip().generate({ type: 'nodebuffer' });
     const tempPath = path.join(genDir, `temp_${Date.now()}.docx`);
-    fs.writeFileSync(tempPath, tmpDocx);
-
-    let attachmentPath = tempPath;
-    let isPdf = false;
     
-    try {
-      // Use libreoffice-convert for reliable PDF conversion
-      const pdfPath = tempPath.replace(/\.docx$/, '.pdf');
-      
-      console.log('🔄 Attempting PDF conversion...');
-      
-      // Convert to Promise-based approach since libre.convert expects a callback
-      const pdfBuffer = await new Promise((resolve, reject) => {
-        libre.convert(fs.readFileSync(tempPath), '.pdf', undefined, (err, result) => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve(result);
-          }
-        });
-      });
-      
-      // Validate that we got a proper buffer
-      if (!pdfBuffer || pdfBuffer.length === 0) {
-        throw new Error('PDF conversion returned empty or invalid buffer');
-      }
-      
-      console.log('📊 PDF buffer size:', pdfBuffer.length, 'bytes');
-      
-      // Write the PDF file
-      fs.writeFileSync(pdfPath, pdfBuffer);
-      
-      // Verify the file was written correctly
-      if (fs.existsSync(pdfPath)) {
-        const stats = fs.statSync(pdfPath);
-        console.log('📄 PDF file written, size:', stats.size, 'bytes');
-        
-        if (stats.size === 0) {
-          throw new Error('PDF file was written but is empty');
-        }
-        
-        // Basic validation - check if file contains PDF-like content
-        if (stats.size < 100) {
-          throw new Error('PDF file is too small to be valid');
-        }
-        
-        console.log('✅ PDF file validation passed');
-        
-        fs.unlinkSync(tempPath); // delete DOCX after conversion
-        attachmentPath = pdfPath;
-        isPdf = true;
-        console.log('✅ Test report PDF conversion completed successfully with libreoffice-convert');
-      }
-    } catch (err) {
-      console.warn('⚠️ PDF conversion failed, fallback to DOCX:', err.message);
-      // Keep the DOCX file as attachmentPath
-      console.log('📄 Using DOCX format as fallback');
-      
-      // Ensure the DOCX file is valid before proceeding
-      if (fs.existsSync(tempPath)) {
-        const stats = fs.statSync(tempPath);
-        console.log('📄 DOCX file size:', stats.size, 'bytes');
-        
-        if (stats.size === 0) {
-          console.error('❌ DOCX file is empty, cannot proceed');
-          return res.status(500).json({ error: 'Generated document is empty' });
-        }
+    console.log('📄 Test report DOCX buffer size:', tmpDocx.length, 'bytes');
+    console.log('📄 Saving test DOCX to:', tempPath);
+    fs.writeFileSync(tempPath, tmpDocx);
+    
+    // Verify the test file was written and has content
+    if (fs.existsSync(tempPath)) {
+      const stats = fs.statSync(tempPath);
+      console.log('📄 Test DOCX file saved successfully, size:', stats.size, 'bytes');
+      if (stats.size === 0) {
+        console.error('❌ Test DOCX file is empty after rendering!');
+      } else {
+        console.log('✅ Test DOCX file has content and is ready for delivery');
       }
     }
+
+    // PDF conversion temporarily disabled for speed and merge field testing
+    let attachmentPath = tempPath;
+    let isPdf = false;
+    console.log('📄 Test report PDF conversion disabled - using DOCX output for merge field testing');
+    console.log('📄 Test DOCX file saved at:', tempPath);
 
     // Return the file for download
     res.download(attachmentPath, path.basename(attachmentPath), (err) => {
@@ -2796,22 +2959,32 @@ app.get('/api/employees', async (req, res) => {
     filterQuery += ' AND r.employer_id = $1';
     filterParams = [user.userId];
   } else if (user.category === 'provider') {
+    // For providers, they should see referrals from:
+    // 1. Referrer users in their linked companies
+    // 2. Referrals they created themselves (if they're also an employer)
+    
     const clientIdsResult = await client.query(
       'SELECT client_id FROM provider_clients WHERE provider_id = $1',
       [user.client_id]
     );
     const clientIds = clientIdsResult.rows.map(r => r.client_id);
+    
     if (clientIds.length === 0) return res.json([]);
 
+    // Get referrer users from linked companies
     const referrersResult = await client.query(
-      'SELECT id FROM users WHERE client_id = ANY($1)',
+      'SELECT id FROM users WHERE client_id = ANY($1) AND category = \'referrer\'',
       [clientIds]
     );
     const referrerIds = referrersResult.rows.map(r => r.id);
-    if (referrerIds.length === 0) return res.json([]);
+    
+    // Also include referrals created by the provider user themselves
+    const allEmployerIds = [...referrerIds, user.userId];
+    
+    if (allEmployerIds.length === 0) return res.json([]);
 
     filterQuery += ' AND r.employer_id = ANY($1)';
-    filterParams = [referrerIds];
+    filterParams = [allEmployerIds];
   } else if (!(user.category === 'admin' && user.is_admin)) {
     return res.status(403).json({ error: 'Access Denied' });
   }
@@ -2844,10 +3017,11 @@ app.get('/api/employees', async (req, res) => {
           r.status
         ) as phase_status,
         convert_to_user_timezone(r.used_at, get_user_timezone($${filterParams.length})) AS last_use_date,
-        u.company,
+        c.company_name as company,
         s.name as site
       FROM referrals r
       LEFT JOIN users u ON u.id = r.employer_id
+      LEFT JOIN clients c ON c.id = r.client_id
       LEFT JOIN sites s ON s.id = r.site_id
       ${filterQuery}
       ORDER BY r.created_at DESC
@@ -2856,6 +3030,19 @@ app.get('/api/employees', async (req, res) => {
     );
 
     console.log(`📊 /api/employees returned ${result.rows.length} rows`);
+    
+    // Debug: Log can_submit values for specific referrals
+    const testUser = result.rows.find(row => row.id === 37);
+    if (testUser) {
+      console.log('🔍 Debug: Test User (ID 37) data:', {
+        id: testUser.id,
+        first_name: testUser.first_name,
+        last_name: testUser.last_name,
+        can_submit: testUser.can_submit,
+        can_submit_type: typeof testUser.can_submit,
+        can_submit_boolean: Boolean(testUser.can_submit)
+      });
+    }
 
     res.json(result.rows);
   } catch (err) {
@@ -2940,19 +3127,52 @@ app.post('/api/reactivateReferral', async (req, res) => {
   console.log(`Reactivating referral: ${token}`);
 
   try {
-    // Get referral ID first
+    // Get referral details first
     const referralResult = await client.query(
-      `SELECT id FROM referrals WHERE token = $1`,
+      `SELECT id, can_submit, used_at FROM referrals WHERE token = $1`,
       [token]
     );
 
     if (!referralResult.rowCount) return res.status(404).json({ error: 'Referral not found' });
 
-    const referralId = referralResult.rows[0].id;
+    const referral = referralResult.rows[0];
+    const referralId = referral.id;
 
-    // Use the new reset_case function to create a new case
-    const newCaseResult = await client.query(
-      `SELECT reset_case($1)`,
+    // Check if user is already available - if so, return early
+    if (referral.can_submit && !referral.used_at) {
+      return res.status(400).json({ 
+        error: 'User is already available for submission. No reset needed.' 
+      });
+    }
+
+    // Reset button SHOULD create new history records for new cases
+    // This only happens when can_submit = false (red button state)
+    let newHistoryResult = null;
+    if (!referral.can_submit || referral.used_at) {
+      console.log('🔄 Creating new history record for reset referral case');
+      
+      // Create new history record for this new case
+      newHistoryResult = await client.query(
+        `INSERT INTO history (
+          user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type
+        ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'retest')`,
+        [
+          -referralId, // Negative user_id indicates this is a referral
+          referralId,
+          '[]' // Empty drug data - will be populated on submission
+        ]
+      );
+
+      console.log('✅ New history record created for reset case:', newHistoryResult.rows[0]);
+    } else {
+      console.log('🔄 Referral already active - no new history record needed');
+    }
+
+    // Reset the referral to allow new submissions
+    await client.query(
+      `UPDATE referrals 
+       SET can_submit = true, used_at = NULL, submission_count = 0 
+       WHERE id = $1`,
       [referralId]
     );
 
@@ -2962,11 +3182,18 @@ app.post('/api/reactivateReferral', async (req, res) => {
       action: 'reactivate_referral',
       targetTable: 'referrals',
       targetId: referralId,
-      metadata: { token }
+      metadata: { 
+        token, 
+        createdNewHistory: (!referral.can_submit || referral.used_at),
+        historyRecordId: newHistoryResult?.rows?.[0]?.id || null
+      }
     });
 
-    console.log('New case created:', newCaseResult.rows[0]);
-    res.json({ message: 'Referral reactivated and new case created' });
+    const message = (!referral.can_submit || referral.used_at) 
+      ? 'Referral reactivated and new case created' 
+      : 'Referral status reset successfully';
+      
+    res.json({ message });
   } catch (err) {
     console.error('/api/reactivateReferral error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -2991,7 +3218,7 @@ app.post('/api/referralLoginByCode', async (req, res) => {
 
   try {
     const result = await client.query(
-      `SELECT id, token, can_submit, used_at FROM referrals WHERE access_code = $1`,
+      `SELECT id, token, can_submit, used_at, submission_count FROM referrals WHERE access_code = $1`,
       [code]
     );
 
@@ -3000,8 +3227,8 @@ app.post('/api/referralLoginByCode', async (req, res) => {
     }
 
     const referral = result.rows[0];
-    if (!referral.can_submit || referral.used_at) {
-      return res.status(403).json({ error: 'Access code has already been used or is expired' });
+    if (!referral.can_submit) {
+      return res.status(403).json({ error: 'Access code is not available for submission' });
     }
 
     // ✅ Audit
@@ -3013,6 +3240,27 @@ app.post('/api/referralLoginByCode', async (req, res) => {
       metadata: { accessCode: code }
     });
 
+    // Create history record for this referral case (if it doesn't exist)
+    const existingHistoryResult = await client.query(
+      `SELECT id FROM history WHERE referral_id = $1 AND is_active = true`,
+      [referral.id]
+    );
+
+    if (existingHistoryResult.rowCount === 0) {
+      // Create new history record with referral data
+      // Use ON CONFLICT to prevent duplicates if this referral already has a history record
+      await client.query(
+        `INSERT INTO history (
+          user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type
+        ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'initial')
+        ON CONFLICT (referral_id, case_status, case_type) DO NOTHING`,
+        [
+          -referral.id, // Negative user_id indicates this is a referral
+          referral.id,
+          '[]' // Empty drug data - will be populated on submission
+        ]
+      );
+    }
 
     res.json({ token: referral.token });
   } catch (err) {
@@ -3042,7 +3290,7 @@ app.get('/api/referralAuth', async (req, res) => {
 
   try {
     const refResult = await client.query(
-      `SELECT id, employer_id, first_name, last_name, email, role, site_id, date_of_birth, used_at, can_submit
+      `SELECT id, employer_id, first_name, last_name, email, role, site_id, date_of_birth, used_at, can_submit, submission_count
        FROM referrals
        WHERE token = $1`,
       [token]
@@ -3053,9 +3301,9 @@ app.get('/api/referralAuth', async (req, res) => {
 
     const refRow = refResult.rows[0];
     
-    // Check if referral has already been used
-    if (!refRow.can_submit || refRow.used_at) {
-      return res.status(403).json({ error: 'This referral link has already been used or is expired' });
+    // Check if referral is available for submission
+    if (!refRow.can_submit) {
+      return res.status(403).json({ error: 'This referral link is not available for submission' });
     }
     
     res.json({
@@ -3088,12 +3336,11 @@ app.get('/api/referralCompany', async (req, res) => {
       `SELECT 
         r.id as referral_id,
         r.employer_id,
-        u.client_id,
+        r.client_id,
         c.company_name,
         c.category as company_category
        FROM referrals r
-       JOIN users u ON r.employer_id = u.id
-       JOIN clients c ON u.client_id = c.id
+       JOIN clients c ON r.client_id = c.id
        WHERE r.access_code = $1`,
       [accessCode]
     );
@@ -3986,25 +4233,65 @@ app.post('/api/accessCodeLogin', async (req, res) => {
 
     const employer_id = employerRes.rows[0].id;
 
-    const { rows: refRows } = await client.query(
-      `INSERT INTO referrals (
-         employer_id, first_name, last_name, email, role, site, date_of_birth, token, can_submit
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, gen_random_uuid()::text, true)
-       RETURNING id, token`,
-      [
-        employer_id,
-        first_name.trim(),
-        last_name.trim(),
-        email.trim().toLowerCase(),
-        role || null,
-        site || null,
-        date_of_birth || null
-      ]
-    );
+    // Look up site_id if site name is provided
+    let siteId = null;
+    if (site) {
+      const siteResult = await client.query(
+        'SELECT id FROM sites WHERE name ILIKE $1 AND client_id = $2 LIMIT 1',
+        [site, client_id]
+      );
+      if (siteResult.rows.length > 0) {
+        siteId = siteResult.rows[0].id;
+      }
+    }
 
-    const referralId = refRows[0].id;
-    const token = refRows[0].token;
+    // Generate a unique 6-digit access code for this referral
+    let accessCodeGenerated = false;
+    let referralAccessCode = '';
+    let referralId = null;
+    let token = '';
+
+    // Try to generate a unique access code (max 10 attempts to avoid infinite loop)
+    for (let attempt = 0; attempt < 10; attempt++) {
+      referralAccessCode = Math.floor(100000 + Math.random() * 900000).toString();
+      
+      // Check if this access code already exists
+      const existingCode = await client.query(
+        'SELECT id FROM referrals WHERE access_code = $1',
+        [referralAccessCode]
+      );
+      
+      if (existingCode.rows.length === 0) {
+        // Access code is unique, create the referral
+        const { rows: refRows } = await client.query(
+          `INSERT INTO referrals (
+             employer_id, first_name, last_name, email, role, site_id, date_of_birth, token, can_submit, client_id, access_code
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, gen_random_uuid()::text, true, $8, $9)
+           RETURNING id, token`,
+          [
+            employer_id,
+            first_name.trim(),
+            last_name.trim(),
+            email.trim().toLowerCase(),
+            role || null,
+            siteId,
+            date_of_birth || null,
+            client_id,
+            referralAccessCode
+          ]
+        );
+        
+        referralId = refRows[0].id;
+        token = refRows[0].token;
+        accessCodeGenerated = true;
+        break;
+      }
+    }
+
+    if (!accessCodeGenerated) {
+      throw new Error('Failed to generate unique access code after 10 attempts');
+    }
 
     // ✅ Audit
     await logAudit(client, {
@@ -4018,10 +4305,24 @@ app.post('/api/accessCodeLogin', async (req, res) => {
         last_name,
         email,
         role,
-        site,
+        site: site || null,
         date_of_birth
       }
     });
+
+    // Create history record for this referral case immediately
+    // Use ON CONFLICT to prevent duplicates if this referral already has a history record
+    await client.query(
+      `INSERT INTO history (
+        user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type
+      ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'initial')
+      ON CONFLICT (referral_id, case_status, case_type) DO NOTHING`,
+      [
+        -referralId, // Negative user_id indicates this is a referral
+        referralId,
+        '[]' // Empty drug data - will be populated on submission
+      ]
+    );
 
 
     // Get company information for the access code
@@ -4033,6 +4334,7 @@ app.post('/api/accessCodeLogin', async (req, res) => {
 
     res.json({ 
       token, 
+      access_code: referralAccessCode,
       company_id: companyInfo.id,
       company_name: companyInfo.company_name 
     });
@@ -4063,7 +4365,7 @@ app.post('/api/checkClientCode', async (req, res) => {
 
   try {
     const result = await client.query(
-      `SELECT id FROM clients WHERE access_code = $1`,
+      `SELECT id, company_name FROM clients WHERE access_code = $1`,
       [code.trim()]
     );
 
@@ -4071,7 +4373,12 @@ app.post('/api/checkClientCode', async (req, res) => {
       return res.status(404).json({ error: 'Access code not found.' });
     }
 
-    res.status(200).json({ valid: true });
+    const clientData = result.rows[0];
+    res.status(200).json({ 
+      valid: true, 
+      company_id: clientData.id,
+      company_name: clientData.company_name
+    });
   } catch (err) {
     console.error('/api/checkClientCode error:', err);
     res.status(500).json({ error: 'Server error validating code.' });
@@ -4820,12 +5127,19 @@ app.get('/api/clients', async (req, res) => {
  * /api/sites - Sites management endpoints
  **************************************************************************************************************************************************************************/
 
+
+
 // GET /api/sites - Get all sites (optionally filtered by company_id)
 app.get('/api/sites', async (req, res) => {
-  const user = verifyToken(req, res);
-  if (!user) return;
-
   const { company_id } = req.query;
+  
+  let user = null;
+  
+  // Special case: Allow access without authentication when company_id is provided (for access code flow)
+  if (!company_id) {
+    user = verifyToken(req, res);
+    if (!user) return;
+  }
 
   try {
     let query = `
@@ -4841,16 +5155,16 @@ app.get('/api/sites', async (req, res) => {
       query += ` AND s.client_id = $1`;
       params.push(company_id);
       
-      // For non-admin users, ensure they can only access sites for their own company
-      if (!user.is_admin) {
+      // If user is authenticated, apply additional restrictions
+      if (user && !user.is_admin) {
         query += ` AND s.client_id = $2`;
         params.push(user.client_id);
       }
-    } else if (!user.is_admin) {
+    } else if (user && !user.is_admin) {
       // Non-admin users can only see sites for their own company
       query += ` AND s.client_id = $1`;
       params.push(user.client_id);
-    } else if (user.category === 'provider') {
+    } else if (user && user.category === 'provider') {
       // Provider admins can only see sites for companies linked to their provider
       query += ` AND s.client_id IN (
         SELECT client_id FROM provider_clients WHERE provider_id = $1
@@ -5906,13 +6220,14 @@ app.post('/api/updateUser', async (req, res) => {
     username,
     date_of_birth,
     company,
+    email,
     two_factor_enabled,
     timezone,
     is_approver,
     notify_of_approvals
   } = req.body;
 
-  console.log('Received updateUser request:', { id, first_name, last_name, username, date_of_birth, company, two_factor_enabled, timezone });
+  console.log('Received updateUser request:', { id, first_name, last_name, username, date_of_birth, company, email, two_factor_enabled, timezone });
 
   try {
     const { rows } = await client.query(
@@ -5947,12 +6262,13 @@ app.post('/api/updateUser', async (req, res) => {
            username = $3,
            date_of_birth = $4,
            company = $5,
-           two_factor_enabled = $6,
-           timezone = $7,
-           is_approver = $8,
-           notify_of_approvals = $9
-       WHERE id = $10`,
-      [first_name, last_name, username, date_of_birth, company, two_factor_enabled, timezone || 'UTC', is_approver || false, notify_of_approvals || false, id]
+           email = $6,
+           two_factor_enabled = $7,
+           timezone = $8,
+           is_approver = $9,
+           notify_of_approvals = $10
+       WHERE id = $11`,
+      [first_name, last_name, username, date_of_birth, company, email, two_factor_enabled, timezone || 'UTC', is_approver || false, notify_of_approvals || false, id]
     );
 
     if (!target.two_factor_enabled && two_factor_enabled) {
@@ -6035,7 +6351,19 @@ app.post('/api/updateReferral', async (req, res) => {
       }
     }
 
-    // Update the referral - only update fields that exist in the referrals table
+    // Get the client_id for the new company
+    let newClientId = null;
+    if (company) {
+      const companyResult = await client.query(
+        'SELECT id FROM clients WHERE company_name = $1',
+        [company]
+      );
+      if (companyResult.rows.length > 0) {
+        newClientId = companyResult.rows[0].id;
+      }
+    }
+
+    // Update the referral - now including client_id
     await client.query(
       `UPDATE referrals
        SET first_name = $1,
@@ -6043,9 +6371,10 @@ app.post('/api/updateReferral', async (req, res) => {
            role = $3,
            site_id = $4,
            email = $5,
-           date_of_birth = $6
-       WHERE id = $7`,
-      [first_name, last_name, role, siteId, email, date_of_birth, referralId]
+           date_of_birth = $6,
+           client_id = $7
+       WHERE id = $8`,
+      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, referralId]
     );
 
     // Log the audit trail
@@ -6296,11 +6625,87 @@ app.post('/api/approve', async (req, res) => {
       return res.status(403).json({ error: 'User is not designated as an approver' });
     }
 
-    // Process the approval
+    // Get approval details to update history record
+    const approvalRes = await client.query(
+      `SELECT a.history_id, a.approval_type, a.referral_id, h.extra_json->>'reportType' as report_type
+       FROM approvals a
+       JOIN history h ON h.id = a.history_id
+       WHERE a.id = $1`,
+      [approvalId]
+    );
+
+    if (approvalRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Approval not found' });
+    }
+
+    const approval = approvalRes.rows[0];
+    const historyId = approval.history_id;
+    const referralId = approval.referral_id;
+    const approvalType = approval.approval_type;
+    const reportType = parseInt(approval.report_type || '0');
+
+    // Process the approval using database function
     await client.query(
       'SELECT process_approval($1, $2, $3)',
       [approvalId, user.userId, approved]
     );
+
+    if (approved) {
+      // Update history record based on approval type
+      if (approvalType === 'consult') {
+        // Consult case approved - mark as consult-approved (NO new history record created)
+        await client.query(
+          `UPDATE history SET 
+            case_status = 'consult-approved',
+            is_active = false
+           WHERE id = $1`,
+          [historyId]
+        );
+      } else {
+        // Retest case approved - mark as retest-approved and create new retest record
+        await client.query(
+          `UPDATE history SET 
+            case_status = 'retest-approved',
+            is_active = false
+           WHERE id = $1`,
+          [historyId]
+        );
+
+        // Create new retest record with 14-day retest date
+        const retestDate = new Date();
+        retestDate.setDate(retestDate.getDate() + 14);
+        
+        await client.query(
+          `INSERT INTO history (
+            user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type, retest_date
+          ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'retest', $4)`,
+          [
+            null, // user_id is null for referrals
+            referralId,
+            '[]', // Empty drug data for new retest
+            retestDate
+          ]
+        );
+
+        // Update referral to allow new submission
+        await client.query(
+          `UPDATE referrals SET 
+            can_submit = true, 
+            used_at = NULL 
+           WHERE id = $1`,
+          [referralId]
+        );
+      }
+    } else {
+      // Request rejected - mark as report-sent and inactive
+      await client.query(
+        `UPDATE history SET 
+          case_status = 'report-sent',
+          is_active = false
+         WHERE id = $1`,
+        [historyId]
+      );
+    }
 
     res.json({ 
       message: `Approval ${action} successfully`,
@@ -6427,4 +6832,33 @@ async function notify_approval_users(referral_id, approval_id) {
     console.error('Error in notify_approval_users:', err);
   }
 }
+
+/**************************************************************************************************************************************************************************
+ * /api/testReferralValidation - Test endpoint to verify referral validation logic
+ **************************************************************************************************************************************************************************/
+app.get('/api/testReferralValidation', async (req, res) => {
+  try {
+    const result = await client.query(
+      `SELECT id, token, access_code, first_name, last_name, can_submit, used_at, submission_count FROM referrals WHERE access_code = '843837'`
+    );
+    
+    if (result.rows.length === 0) {
+      return res.json({ error: 'Referral not found' });
+    }
+    
+    const referral = result.rows[0];
+    const validationResult = {
+      referral: referral,
+      canSubmit: referral.can_submit,
+      usedAt: referral.used_at,
+      submissionCount: referral.submission_count,
+      wouldPassValidation: referral.can_submit === true
+    };
+    
+    res.json(validationResult);
+  } catch (err) {
+    console.error('testReferralValidation error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 

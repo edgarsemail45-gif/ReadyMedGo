@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -50,9 +51,22 @@
   let companyAccessCodeCompanyId: string | null = null;
   let companyAccessCodeCompanyName: string | null = null;
 
+  // Modal state
+  let showAlertModal = false;
+  let alertMessage = '';
+  
+  // Loading state
+  let isCreatingReferral = false;
+
   // Dummy fallback if not imported elsewhere
   function getDashboardLink(): string {
     return '/dashboard';
+  }
+
+  // Show alert modal
+  function showAlert(message: string) {
+    alertMessage = message;
+    showAlertModal = true;
   }
 
   // Fetch current user info
@@ -81,7 +95,10 @@
         }
         
         const res = await fetch(`${BASE_URL}/api/me`, { credentials: 'include' });
-        if (!res.ok) throw new Error('Failed to fetch user info');
+        if (!res.ok) {
+          showAlert('Failed to fetch user info. Please refresh the page.');
+          return;
+        }
         const data = await res.json();
 
         isAdmin = data?.is_admin ?? false;
@@ -128,6 +145,7 @@
       siteSuggestions = sitesData.map((s: any) => s.name);
     } catch (err) {
       console.error('Error fetching company sites:', err);
+      showAlert('Failed to load company sites. Please refresh the page.');
     }
   }
 
@@ -142,7 +160,10 @@
       const res = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(clientSearch)}`, {
         credentials: 'include'
       });
-      if (!res.ok) throw new Error('Client search failed');
+      if (!res.ok) {
+        showAlert('Client search failed. Please try again.');
+        return;
+      }
       const data = await res.json();
       const matches = Array.isArray(data)
         ? data.map((c: { company_name: string }) => c.company_name)
@@ -273,13 +294,13 @@
 
   async function createReferral() {
     if (!email) {
-      alert('Please enter an email.');
+      showAlert('Please enter an email.');
       return;
     }
 
     // Validate that site is selected from existing sites (not free text)
     if (!site || site.trim() === '') {
-      alert('Please select a site from the dropdown.');
+      showAlert('Please select a site from the dropdown.');
       return;
     }
 
@@ -291,10 +312,13 @@
       );
       
       if (!siteExists) {
-        alert('Please select a valid site from the dropdown. You cannot enter custom site names.');
+        showAlert('Please select a valid site from dropdown. You cannot enter custom site names.');
         return;
       }
     }
+
+    // Set loading state
+    isCreatingReferral = true;
 
     const payload: Record<string, any> = {
       firstName,
@@ -321,15 +345,18 @@
       const resData = await res.json();
 
       if (!res.ok) {
-        alert(resData?.error ?? 'Error creating referral');
+        showAlert(resData?.error ?? 'Error creating referral');
         return;
       }
 
-      alert(emailReferral ? 'Referral created and email sent.' : 'Referral created (no email sent).');
+      showAlert(emailReferral ? 'Referral created and email sent.' : 'Referral created (no email sent).');
       window.location.href = getDashboardLink();
     } catch (err) {
       console.error('Error creating referral:', err);
-      alert('A server error occurred while creating referral.');
+      showAlert('A server error occurred while creating referral.');
+    } finally {
+      // Reset loading state
+      isCreatingReferral = false;
     }
   }
 
@@ -399,6 +426,56 @@
       </div>
 
       <div class="form-group">
+        <label class="typo-body input-label" for="dateOfBirth">Date of Birth</label>
+        <input id="dateOfBirth" class="input-base typo-body" type="date" bind:value={dateOfBirth} required />
+      </div>
+
+<div class="form-group">
+  <label class="typo-body input-label" for="company">Company</label>
+
+  {#if isAdmin && !companyAccessCodeMode}
+    <div class="company-input-wrapper">
+      <input
+        id="company"
+        class="input-base typo-body"
+        placeholder="Type to search or enter new"
+        bind:value={clientSearch}
+        on:input={fetchClientSuggestions}
+        required
+        disabled={!!clientName}
+      />
+      {#if clientName}
+                  <span 
+            class="remove-company-btn" 
+            on:click={() => { clientName = ''; clientSearch = ''; }}
+            title="Remove selected company"
+          >
+            ×
+          </span>
+      {/if}
+    </div>
+    
+    {#if clientSuggestions.length > 0}
+      <div class="suggestions" use:clickOutside={() => clientSuggestions = []}>
+        {#each clientSuggestions as suggestion}
+          <div 
+            class="suggestion-item typo-body" 
+            on:click={() => selectClient(suggestion)}
+            on:keydown={(e) => e.key === 'Enter' && selectClient(suggestion)}
+            tabindex="0"
+            role="button"
+          >
+            {suggestion}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  {:else}
+    <input id="company" class="input-base typo-body" value={userCompany} readonly required />
+  {/if}
+</div>
+
+      <div class="form-group">
         <label class="typo-body input-label" for="site">Site</label>
         
         {#if companyAccessCodeMode && siteSuggestions.length > 0}
@@ -455,56 +532,6 @@
         {/if}
       </div>
 
-      <div class="form-group">
-        <label class="typo-body input-label" for="dateOfBirth">Date of Birth</label>
-        <input id="dateOfBirth" class="input-base typo-body" type="date" bind:value={dateOfBirth} required />
-      </div>
-
-<div class="form-group">
-  <label class="typo-body input-label" for="company">Company</label>
-
-  {#if isAdmin && !companyAccessCodeMode}
-    <div class="company-input-wrapper">
-      <input
-        id="company"
-        class="input-base typo-body"
-        placeholder="Type to search or enter new"
-        bind:value={clientSearch}
-        on:input={fetchClientSuggestions}
-        required
-        disabled={!!clientName}
-      />
-      {#if clientName}
-                  <span 
-            class="remove-company-btn" 
-            on:click={() => { clientName = ''; clientSearch = ''; }}
-            title="Remove selected company"
-          >
-            ×
-          </span>
-      {/if}
-    </div>
-    
-    {#if clientSuggestions.length > 0}
-      <div class="suggestions" use:clickOutside={() => clientSuggestions = []}>
-        {#each clientSuggestions as suggestion}
-          <div 
-            class="suggestion-item typo-body" 
-            on:click={() => selectClient(suggestion)}
-            on:keydown={(e) => e.key === 'Enter' && selectClient(suggestion)}
-            tabindex="0"
-            role="button"
-          >
-            {suggestion}
-          </div>
-        {/each}
-      </div>
-    {/if}
-  {:else}
-    <input id="company" class="input-base typo-body" value={userCompany} readonly required />
-  {/if}
-</div>
-
 <div class="form-group">
   <label class="input-label">Email Options</label>
   <div class="checkbox-field">
@@ -516,10 +543,38 @@
 </div>
 
 
-      <button class="button small typo-button center-button" type="submit">Create Referral</button>
+      <button 
+        class="button small typo-button center-button" 
+        type="submit" 
+        disabled={isCreatingReferral}
+        class:loading={isCreatingReferral}
+      >
+        {#if isCreatingReferral}
+          Creating Referral...
+        {:else}
+          Create Referral
+        {/if}
+      </button>
     </form>
   </div>
 </div>
+
+<!-- Alert Modal -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header">
+        <h3>Notification</h3>
+      </div>
+      <div class="modal-content">
+        <p>{alertMessage}</p>
+      </div>
+      <div class="modal-footer">
+        <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <style>
   .company-input-wrapper {
@@ -686,6 +741,73 @@
   /* Remove extra top margin so centering is precise */
   .form-screen.referral-screen .form-card {
     margin-top: 0;
+  }
+
+  /* Modal styling */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+
+  .modal-window {
+    max-width: 500px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal-header {
+    border-bottom: 1px solid #ddd;
+    padding: 1rem;
+    margin: -1rem -1rem 1rem -1rem;
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    color: #333;
+  }
+
+  .modal-content {
+    margin-bottom: 1rem;
+  }
+
+  .modal-content p {
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .modal-footer {
+    border-top: 1px solid #ddd;
+    padding: 1rem;
+    margin: 1rem -1rem -1rem -1rem;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  /* Loading button styles */
+  .button.loading {
+    background-color: #6c757d;
+    cursor: not-allowed;
+    opacity: 0.8;
+  }
+
+  .button.loading:hover {
+    background-color: #6c757d;
+  }
+
+  .button:disabled {
+    background-color: #6c757d;
+    cursor: not-allowed;
+    opacity: 0.8;
   }
 
 </style>

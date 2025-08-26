@@ -74,6 +74,7 @@ let editingUserForCompany: any = null;
     access_code: string;
     category: string;
     approval_required_for_retest: boolean;
+    approval_required_for_consult: boolean;
   }
   let companies: CompanyRow[] = [];
   let providerClients: string[] = [];
@@ -86,6 +87,7 @@ let editingUserForCompany: any = null;
   let editCompanyParentSearch = '';
   let editCompanyParentSuggestions: string[] = [];
   let editCompanyApprovalRequired = false;
+  let editCompanyConsultApprovalRequired = false;
 
   // Filter state
   let showCompanyFilterModal = false;
@@ -494,7 +496,8 @@ async function fetchCompanies() {
       parent_company_name: row.parent_company_name,
       access_code: row.access_code,
       category: row.category,
-      approval_required_for_retest: row.approval_required_for_retest
+      approval_required_for_retest: row.approval_required_for_retest,
+      approval_required_for_consult: row.approval_required_for_consult
     }));
   } catch (err) {
     console.error('Error fetching companies:', err);
@@ -1459,7 +1462,8 @@ async function fetchCompanies() {
               <th on:click={() => sortCompaniesBy('parent_company')} class="sortable typo-body" data-sort={companySortColumn === 'parent_company' ? (companySortAscending ? 'asc' : 'desc') : ''}>
                 Parent Company
               </th>
-              <th class="typo-body">Approval Required</th>
+              <th class="typo-body">Retest Approval</th>
+              <th class="typo-body">Consult Approval</th>
                                <th class="typo-body button-cell"></th>
             </tr>
           </thead>
@@ -1480,6 +1484,9 @@ async function fetchCompanies() {
                 </td>
                 <td class="typo-body">
                   {comp.approval_required_for_retest ? 'Yes' : 'No'}
+                </td>
+                <td class="typo-body">
+                  {comp.approval_required_for_consult ? 'Yes' : 'No'}
                 </td>
                                <td class="button-cell">
                   <button class="button small" on:click={() => activeCompany = comp}>Actions</button>
@@ -1786,6 +1793,7 @@ async function fetchCompanies() {
           editCompanyParentId = activeCompany.parent_company_id;
           editCompanyParentSearch = activeCompany.parent_company_name || '';
           editCompanyApprovalRequired = activeCompany.approval_required_for_retest || false;
+          editCompanyConsultApprovalRequired = activeCompany.approval_required_for_consult || false;
           showEditCompanyModal = true; 
         }}>Edit Company</button>
         <button class="button small danger" on:click={() => { if (!activeCompany) return; confirmDeleteCompany(activeCompany.company); activeCompany = null; }}>Delete Company</button>
@@ -1855,6 +1863,16 @@ async function fetchCompanies() {
            </label>
          </div>
        </div>
+       
+       <div class="form-group">
+         <label class="input-label" for="edit-company-consult-approval">Approval Required for Consult</label>
+         <div class="checkbox-field">
+           <label class="checkbox-label">
+             <input id="edit-company-consult-approval" type="checkbox" bind:checked={editCompanyConsultApprovalRequired} />
+             <span class="checkbox-text">Require employer approval before consult</span>
+           </label>
+         </div>
+       </div>
       <div class="modal-buttons">
                  <button class="button small" disabled={isUpdatingCompany} on:click={async () => {
            // Prevent double-clicking
@@ -1871,7 +1889,8 @@ async function fetchCompanies() {
                  oldName: companyOldNameForEdit, 
                  newName: editCompanyName,
                  parentCompanyId: editCompanyParentId,
-                 approvalRequiredForRetest: editCompanyApprovalRequired
+                 approvalRequiredForRetest: editCompanyApprovalRequired,
+                 approvalRequiredForConsult: editCompanyConsultApprovalRequired
                })
              });
              if (!res.ok) {
@@ -1885,7 +1904,8 @@ async function fetchCompanies() {
                ...c, 
                company: editCompanyName, 
                parent_company_id: editCompanyParentId,
-               approval_required_for_retest: editCompanyApprovalRequired
+               approval_required_for_retest: editCompanyApprovalRequired,
+               approval_required_for_consult: editCompanyConsultApprovalRequired
              } : c);
              
              // Also update filteredCompanies if it exists
@@ -1893,7 +1913,8 @@ async function fetchCompanies() {
                ...c, 
                company: editCompanyName, 
                parent_company_id: editCompanyParentId,
-               approval_required_for_retest: editCompanyApprovalRequired
+               approval_required_for_retest: editCompanyApprovalRequired,
+               approval_required_for_consult: editCompanyConsultApprovalRequired
              } : c);
              
              showEditCompanyModal = false;

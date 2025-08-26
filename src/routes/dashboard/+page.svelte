@@ -37,6 +37,9 @@
 
   let isEmployee: boolean | null = null;
   let userData: any = null;
+  
+  // Loading state for referral editing
+  let isSavingReferral = false;
 
   interface HistoryRow {
     id: number;
@@ -76,7 +79,7 @@
   // Approval-related fields
   case_type?: string;
   approval_required_for_retest?: boolean;
-  require_approval_for_clinical_cases?: boolean;
+  approval_required_for_consult?: boolean;
   pending_approval?: boolean;
   approval_type?: string;
 }
@@ -186,7 +189,12 @@ async function deleteReferral() {
       const err = await res.json();
       showAlert(err.error || 'Failed to delete referral');
     } else {
+      // Remove from both arrays and refresh data from server
+      employees = employees.filter(e => e.token !== referralToDeleteToken);
       filteredEmployees = filteredEmployees.filter(e => e.token !== referralToDeleteToken);
+      
+      // Refresh data from server to ensure consistency
+      await fetchEmployeesAndAllInteractions();
     }
   } catch (err) {
     console.error(err);
@@ -271,6 +279,9 @@ async function loadAccessCode() {
   }
 
   async function saveReferral() {
+    // Prevent double-clicking
+    if (isSavingReferral) return;
+    
     // Validate required fields
     if (!editReferralBuffer.first_name?.trim()) {
       showAlert('First name is required');
@@ -284,10 +295,7 @@ async function loadAccessCode() {
       showAlert('Company is required');
       return;
     }
-    if (!editReferralBuffer.role?.trim()) {
-      showAlert('Role is required');
-      return;
-    }
+
     if (!editReferralBuffer.email?.trim()) {
       showAlert('Email is required');
       return;
@@ -303,6 +311,9 @@ async function loadAccessCode() {
       showAlert('Please enter a valid email address');
       return;
     }
+
+    // Set loading state
+    isSavingReferral = true;
 
     try {
       const res = await fetch(`${BASE_URL}/api/updateReferral`, {
@@ -325,7 +336,14 @@ async function loadAccessCode() {
       const idx = employees.findIndex(e => e.id === editingReferralId);
       if (idx !== -1) {
         employees[idx] = { ...employees[idx], ...editReferralBuffer };
-        employees = [...employees]; // Trigger reactivity
+        // Also update filteredEmployees if it exists
+        const filteredIdx = filteredEmployees.findIndex(e => e.id === editingReferralId);
+        if (filteredIdx !== -1) {
+          filteredEmployees[filteredIdx] = { ...filteredEmployees[filteredIdx], ...editReferralBuffer };
+        }
+        // Trigger reactivity for both arrays
+        employees = [...employees];
+        filteredEmployees = [...filteredEmployees];
       }
 
       editingReferralId = null;
@@ -336,6 +354,8 @@ async function loadAccessCode() {
     } catch (err) {
       console.error('Error updating referral:', err);
       showAlert('Server error updating referral');
+    } finally {
+      isSavingReferral = false;
     }
   }
 
@@ -665,6 +685,12 @@ async function fetchEmployeesAndAllInteractions() {
       return;
     }
     const data: Employee[] = await res.json();
+    
+    // Debug: Log the raw API response
+    console.log('🔍 Debug: Raw API response for /api/employees:');
+    data.forEach(emp => {
+      console.log(`Raw: ${emp.first_name} ${emp.last_name} (ID: ${emp.id}): can_submit = ${emp.can_submit}, type: ${typeof emp.can_submit}`);
+    });
 
     // 2) For each employee, fetch interactions and most recent history record
     const fetches = data.map(async (emp) => {
@@ -704,6 +730,13 @@ async function fetchEmployeesAndAllInteractions() {
 
     // Wait for all fetches to complete
     await Promise.all(fetches);
+    
+    // Debug: Log the can_submit values
+    console.log('🔍 Debug: can_submit values after data processing:');
+    data.forEach(emp => {
+      console.log(`Employee ${emp.first_name} ${emp.last_name} (ID: ${emp.id}): can_submit = ${emp.can_submit}, type: ${typeof emp.can_submit}`);
+    });
+    
     employees = data;
     filteredEmployees = [...employees]; // Initialize filtered employees
   } catch (err) {
@@ -985,6 +1018,17 @@ async function fetchEmployeesAndAllInteractions() {
     return s ? s.text : '';
   }
 
+  function getStatusIcon(emp: Employee): string {
+    const s = getStatusForMostRecentDate(emp);
+    if (!s) return '—';
+    switch (s.cssClass) {
+      case 'fit-for-duty': return '✓';
+      case 'fit-with-precautions': return '—';
+      case 'unfit-for-duty': return '✕';
+      default: return '✓';
+    }
+  }
+
   // Utility for displaying drug pairs
   function drugA(itx: Interaction) {
     if (!itx.selected_drugs) return '';
@@ -1123,44 +1167,11 @@ async function fetchEmployeesAndAllInteractions() {
 
   // Get journey steps for a referral
   function getJourneySteps(emp: Employee) {
-    // Format status for display
-    const formatStatus = (status: string) => {
-      return status.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-    };
+    // Determine the current status and build appropriate journey steps
+    const status = emp.status || 'awaiting-submission';
 
-    // Map the actual phase status to the correct journey step
-    let currentStep = 0;
-    let completedSteps = 0;
-
-    // Step 1: Referral Created (always completed)
-    currentStep = 1;
-    completedSteps = 1;
-
-    // Step 2: Active & Available (completed if can_submit is true)
-    if (emp.can_submit) {
-      currentStep = 2;
-      completedSteps = 2;
-    }
-
-    // Step 3: Awaiting Submission (completed if status is not awaiting-submission)
-    if (emp.status !== 'awaiting-submission') {
-      currentStep = 3;
-      completedSteps = 3;
-    }
-
-    // Step 4: Drug Check Submitted (completed if there's a last_use_date or if status indicates a report was sent)
-    if (emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok') {
-      currentStep = 4;
-      completedSteps = 4;
-    }
-
-    // Step 5: Report Sent (completed if status indicates report was sent)
-    if (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok') {
-      currentStep = 5;
-      completedSteps = 5;
-    }
-
-    const steps = [
+    // Build steps based on status
+    let steps = [
       { 
         id: 'created', 
         label: 'Referral Created', 
@@ -1169,44 +1180,135 @@ async function fetchEmployeesAndAllInteractions() {
         description: 'Referral has been created and is ready for use'
       },
       { 
-        id: 'active', 
-        label: 'Active & Available', 
-        status: completedSteps >= 2 ? 'completed' : (currentStep === 2 ? 'current' : 'pending'), 
-        date: emp.created_at,
-        description: 'Referral is active and can be used for drug checks'
-      },
-      { 
         id: 'awaiting', 
         label: 'Awaiting Submission', 
-        status: completedSteps >= 3 ? 'completed' : (currentStep === 3 ? 'current' : 'pending'), 
+        status: status !== 'awaiting-submission' ? 'completed' : 'current', 
         date: emp.created_at,
-        description: 'Referral is waiting for user to submit a drug interaction check'
+        description: 'Referral is waiting for user to submit the medication assessment tool'
       },
       { 
         id: 'submitted', 
-        label: 'Drug Check Submitted', 
-        status: completedSteps >= 4 ? 'completed' : (currentStep === 4 ? 'current' : 'pending'), 
-        date: emp.last_use_date || (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? emp.created_at : null),
-        description: 'User has submitted a drug interaction check'
-      },
-      { 
-        id: 'report', 
-        label: 'Report Sent', 
-        status: completedSteps >= 5 ? 'completed' : (currentStep === 5 ? 'current' : 'pending'), 
-        date: emp.last_use_date || (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? emp.created_at : null),
-        description: getStatusDescription(emp.status)
-      },
-      // Add approval step if needed
-      ...(emp.pending_approval ? [{
-        id: 'approval',
-        label: 'Approval Required',
-        status: 'current',
-        date: null,
-        description: emp.approval_type === 'retest' ? 'Retest approval required from employer' : 'Clinical case approval required from employer'
-      }] : [])
+        label: 'Tool Submitted', 
+        status: emp.last_use_date ? 'completed' : 'pending', 
+        date: emp.last_use_date,
+        description: 'User has submitted the medication assessment tool'
+      }
     ];
+
+    // Add status-specific steps
+    if (status === 'report-sent') {
+      // Standard report case (no approval needed)
+      steps.push({
+        id: 'report',
+        label: 'Report Sent',
+        status: 'completed',
+        date: emp.last_use_date,
+        description: 'Standard report has been generated and sent to the user'
+      });
+    } else if (status === 'awaiting-employer-ok') {
+      // Case awaiting approval (consult or retest)
+      const isRetest = emp.case_type === 'retest';
+      const isConsult = emp.case_type === 'clinical';
+      
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: isRetest 
+            ? 'Retest report has been generated and sent' 
+            : 'Consultation report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'current',
+          date: undefined,
+          description: isRetest 
+            ? 'Retest approval required from employer' 
+            : 'Clinical case approval required from employer'
+        }
+      );
+    } else if (status === 'consult-approved') {
+      // Consult case that was approved (either instantly or manually)
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Consultation report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Approval has been completed'
+        },
+        {
+          id: 'consult-approved',
+          label: 'Consult Approved',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Consultation case has been approved and completed'
+        }
+      );
+    } else if (status === 'retest-approved') {
+      // Retest case that was approved (either instantly or manually)
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Retest report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Approval has been completed'
+        },
+        {
+          id: 'retest-approved',
+          label: 'Retest Approved',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Retest case has been approved and completed'
+        }
+      );
+      
+      // Check if there's a new retest record created after approval
+      if (emp.phase_status === 'awaiting-submission' && emp.case_type === 'retest') {
+        steps.push({
+          id: 'new-retest',
+          label: 'New Retest Created',
+          status: 'current',
+          date: undefined,
+          description: 'New retest case has been created and is awaiting submission'
+        });
+      }
+    } else if (emp.last_use_date) {
+      // Generic case - add basic "Report Sent" step
+      steps.push({
+        id: 'report',
+        label: 'Report Sent',
+        status: 'completed',
+        date: emp.last_use_date,
+        description: 'Report has been generated and sent'
+      });
+    }
     
     return steps;
+  }
+
+  // Get the current active stage for a referral
+  function getCurrentStage(emp: Employee) {
+    const steps = getJourneySteps(emp);
+    return steps.find(step => step.status === 'current');
   }
 
   // Get description for each status
@@ -1215,7 +1317,7 @@ async function fetchEmployeesAndAllInteractions() {
     
     switch (status) {
       case 'awaiting-submission':
-        return 'Referral is waiting for user to submit a drug interaction check';
+        return 'Referral is waiting for user to submit the medication assessment tool';
       case 'report-sent':
         return 'Standard report has been generated and sent to the user';
       case 'consult-sent':
@@ -1406,7 +1508,12 @@ async function fetchEmployeesAndAllInteractions() {
                   on:mouseleave={hideCurrentStatus}
                   title="{emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? statusText(emp) : '—'}">
                 {#if emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok'}
-                  <span class="severity-pill {statusClass(emp)} typo-body">{statusText(emp)}</span>
+                  <div class="status-icon-container">
+                    <div class="status-icon-pill {statusClass(emp)}"></div>
+                    <div class="status-icon {statusClass(emp)}">
+                      {getStatusIcon(emp)}
+                    </div>
+                  </div>
                 {:else}
                   —
                 {/if}
@@ -1624,7 +1731,7 @@ async function fetchEmployeesAndAllInteractions() {
 
       <div class="form-group">
         <label class="input-label" for="r-role">Role</label>
-        <input id="r-role" class="input-base typo-body" bind:value={editReferralBuffer.role} required />
+        <input id="r-role" class="input-base typo-body" bind:value={editReferralBuffer.role} />
       </div>
 
       <div class="form-group">
@@ -1683,8 +1790,10 @@ async function fetchEmployeesAndAllInteractions() {
       </div>
 
       <div class="modal-buttons">
-        <button class="button small" on:click={saveReferral}>Save</button>
-        <button class="button small" on:click={cancelEditReferral}>Cancel</button>
+        <button class="button small" disabled={isSavingReferral} on:click={saveReferral}>
+          {isSavingReferral ? 'Saving...' : 'Save'}
+        </button>
+        <button class="button small" disabled={isSavingReferral} on:click={cancelEditReferral}>Cancel</button>
       </div>
     </div>
   </div>
@@ -1817,6 +1926,14 @@ async function fetchEmployeesAndAllInteractions() {
     <div class="journey-header">
       <h4>Referral Journey</h4>
       <p class="journey-subtitle">{activeJourneyEmployee.first_name} {activeJourneyEmployee.last_name}</p>
+      
+      <!-- Current Stage Indicator -->
+      {#if getCurrentStage(activeJourneyEmployee)}
+        <div class="current-stage-indicator">
+          <span class="current-stage-label">Current Stage:</span>
+          <span class="current-stage-name">{getCurrentStage(activeJourneyEmployee)?.label}</span>
+        </div>
+      {/if}
     </div>
     
     <div class="journey-timeline">
@@ -2272,7 +2389,7 @@ async function fetchEmployeesAndAllInteractions() {
 
   .employer-table th:nth-child(9),
   .employer-table td:nth-child(9) {
-    width: 80px !important; /* Status - wide enough for status pills + sorting */
+    width: 60px !important; /* Status - wide enough for status icons + sorting */
   }
 
   .employer-table th:nth-child(10),
@@ -2426,6 +2543,30 @@ async function fetchEmployeesAndAllInteractions() {
     font-size: 0.9rem;
   }
 
+  .current-stage-indicator {
+    margin-top: 12px;
+    padding: 8px 12px;
+    background: #e3f2fd;
+    border: 1px solid #2196f3;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .current-stage-label {
+    font-size: 0.8rem;
+    color: #1976d2;
+    font-weight: 500;
+  }
+
+  .current-stage-name {
+    font-size: 0.9rem;
+    color: #1565c0;
+    font-weight: 600;
+  }
+
   .journey-timeline {
     position: relative;
   }
@@ -2466,6 +2607,20 @@ async function fetchEmployeesAndAllInteractions() {
   .journey-step.current .step-indicator {
     background: #007bff;
     color: white;
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.3);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0% {
+      box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.3);
+    }
+    50% {
+      box-shadow: 0 0 0 6px rgba(0, 123, 255, 0.1);
+    }
+    100% {
+      box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.3);
+    }
   }
 
   .journey-step.pending .step-indicator {
@@ -2482,6 +2637,11 @@ async function fetchEmployeesAndAllInteractions() {
     font-weight: 500;
     color: #333;
     margin-bottom: 4px;
+  }
+
+  .journey-step.current .step-label {
+    color: #007bff;
+    font-weight: 600;
   }
 
   .step-description {
@@ -2632,13 +2792,15 @@ async function fetchEmployeesAndAllInteractions() {
     align-items: center;
     justify-content: center;
     margin-bottom: 8px;
+    width: 32px;
+    height: 32px;
   }
 
   .status-icon-pill {
     position: absolute;
-    width: 40px;
-    height: 40px;
-    border-radius: 20px;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
     z-index: 1;
   }
 
@@ -2655,7 +2817,7 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   .status-icon {
-    font-size: 1.5rem;
+    font-size: 1.2rem;
     font-weight: bold;
     z-index: 2;
     position: relative;
@@ -2737,5 +2899,18 @@ async function fetchEmployeesAndAllInteractions() {
     text-decoration: underline;
   }
 
+  /* Disabled button states for referral edit modal */
+  .button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background-color: #ccc !important;
+    color: #666 !important;
+  }
+
+  .button:disabled:hover {
+    background-color: #ccc !important;
+    color: #666 !important;
+    transform: none !important;
+  }
 
 </style>

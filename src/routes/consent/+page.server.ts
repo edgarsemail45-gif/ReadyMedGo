@@ -1,6 +1,7 @@
-import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
 
-export const load: PageServerLoad = async () => {
-  // Consent page is publicly accessible - no authentication required
+export function load() {
+  // This page should only be accessed with proper session data
+  // Server-side validation will happen in the client component
   return {};
-};
+}

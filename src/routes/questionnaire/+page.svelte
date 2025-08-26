@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
-  import { BASE_URL } from '$lib/constants';
   import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
   import ReferralBranding from '$lib/components/ReferralBranding.svelte';
+
+  const BASE_URL = import.meta.env.VITE_API_URL?.trim() || 'http://localhost:3000';
 
   const screeningQuestions = [
     "Dizziness or nausea?",
@@ -18,6 +19,7 @@
   let referralToken = '';
   let severityScore = 0;
   let answers: (boolean|null)[] = Array(screeningQuestions.length).fill(null);
+  let isClient = false;
 
   interface DrugPicked {
     name: string;
@@ -42,32 +44,48 @@
   }
 
   onMount(() => {
-    // Check if user has consented - redirect to consent page if not
-    const hasConsented = sessionStorage.getItem('hasConsented');
-    if (hasConsented !== 'true') {
-      window.location.href = '/consent';
-      return;
-    }
+    // Only run on client side
+    if (typeof window === 'undefined') return;
+    
+    isClient = true;
+    
+    try {
+      // Check if user has proper session data - if not, redirect to home
+      const toolCompleted = sessionStorage.getItem('toolCompleted');
+      const severityScoreStored = sessionStorage.getItem('severityScore');
+      const referralTokenStored = sessionStorage.getItem('referralToken');
+      const pickedDrugsStored = sessionStorage.getItem('pickedDrugs');
+      
+      if (toolCompleted !== 'true' || !severityScoreStored || !referralTokenStored || !pickedDrugsStored) {
+        // Missing required session data - redirect to home
+        window.location.href = '/';
+        return;
+      }
 
-    // Check if user has already completed questionnaire - prevent back navigation
-    const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
-    if (hasCompletedQuestionnaire === 'true') {
-      showAlert('You have already completed the questionnaire. You cannot return to this page.');
-      window.location.href = '/thankyou';
-      return;
-    }
+      // Check if user has already completed questionnaire - prevent back navigation
+      const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
+      if (hasCompletedQuestionnaire === 'true') {
+        showAlert('You have already completed the questionnaire. You cannot return to this page.');
+        window.location.href = '/thankyou';
+        return;
+      }
 
-    severityScore = Number(sessionStorage.getItem('severityScore') || '0');
-    referralToken = sessionStorage.getItem('referralToken') || '';
+      severityScore = Number(severityScoreStored);
+      referralToken = referralTokenStored;
 
-    const raw = sessionStorage.getItem('pickedDrugs');
-    if (raw) {
-      pickedDrugs = JSON.parse(raw);
-      anyRecentUse = pickedDrugs.some(d => d.recentUse);
-    }
-
-    if (!referralToken) {
-      showAlert('Missing referral session. Please restart.');
+      try {
+        pickedDrugs = JSON.parse(pickedDrugsStored);
+        anyRecentUse = pickedDrugs.some(d => d.recentUse);
+      } catch (parseError) {
+        console.error('Error parsing pickedDrugs:', parseError);
+        pickedDrugs = [];
+        // If we can't parse the drugs, redirect to home
+        window.location.href = '/';
+        return;
+      }
+    } catch (error) {
+      console.error('Error in questionnaire onMount:', error);
+      // Redirect to home on any error
       window.location.href = '/';
     }
   });
@@ -103,6 +121,8 @@
         return;
       }
 
+      // Mark questionnaire as completed
+      sessionStorage.setItem('hasCompletedQuestionnaire', 'true');
       window.location.href = '/thankyou';
     } catch (err) {
       showAlert('Failed to send questionnaire.');
@@ -138,46 +158,54 @@
   }
 </style>
 
-<div class="form-screen">
-  <!-- Apply referral branding if available -->
-  <ReferralBranding accessCode={sessionStorage.getItem('accessCode')} baseUrl={BASE_URL} />
-  
-  <div class="card form-card">
-    <h2 class="typo-title">Questionnaire</h2>
-    <h2 class="subtitle typo-subtitle">
-      In the past two weeks, have you experienced:
-    </h2>
-
-{#each screeningQuestions as q, i}
-  <div class="question-row">
-    <span class="typo-body">{q}</span>
-
-    <label class="typo-body radio-align">
-      <input type="radio" bind:group={answers[i]} value={true} /> Yes
-    </label>
-
-    <label class="typo-body radio-align">
-      <input type="radio" bind:group={answers[i]} value={false} /> No
-    </label>
-  </div>
-{/each}
-
-
-    <button
-      class="button typo-button center-button"
-      disabled={!canSubmit || isSubmitting}
-      on:click={submitQ}
-    >
-      {isSubmitting ? 'Submitting…' : 'Submit'}
-    </button>
+{#if isClient}
+  <div class="form-screen">
+    <!-- Apply referral branding if available -->
+    <ReferralBranding accessCode={sessionStorage.getItem('accessCode')} baseUrl={BASE_URL} />
     
-    {#if isSubmitting}
-      <p class="submitting-note typo-body">
-        ⏳ Please wait while we generate your report. This typically takes 25-30 seconds.
-      </p>
-    {/if}
+    <div class="card form-card">
+      <h2 class="typo-title">Questionnaire</h2>
+      <h2 class="subtitle typo-subtitle">
+        In the past two weeks, have you experienced:
+      </h2>
+
+      {#each screeningQuestions as q, i}
+        <div class="question-row">
+          <span class="typo-body">{q}</span>
+
+          <label class="typo-body radio-align">
+            <input type="radio" bind:group={answers[i]} value={true} /> Yes
+          </label>
+
+          <label class="typo-body radio-align">
+            <input type="radio" bind:group={answers[i]} value={false} /> No
+          </label>
+        </div>
+      {/each}
+
+      <button
+        class="button typo-button center-button"
+        disabled={!canSubmit || isSubmitting}
+        on:click={submitQ}
+      >
+        {isSubmitting ? 'Submitting…' : 'Submit'}
+      </button>
+      
+      {#if isSubmitting}
+        <p class="submitting-note typo-body">
+          ⏳ Please wait while we generate your report. This typically takes 25-30 seconds.
+        </p>
+      {/if}
+    </div>
   </div>
-</div>
+{:else}
+  <div class="form-screen">
+    <div class="card form-card">
+      <h2 class="typo-title">Loading...</h2>
+      <p>Please wait while we load the questionnaire.</p>
+    </div>
+  </div>
+{/if}
 
 <!-- Standardized Alert Modal -->
 {#if showAlertModal}

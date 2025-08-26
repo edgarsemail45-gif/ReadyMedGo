@@ -25,6 +25,8 @@
     severity: string;
     case_status: string;
     referral_id: number;
+    selected_drugs: any[];
+    is_complete: boolean;
   }
 
   let clinicalCases: ClinicalCase[] = [];
@@ -39,6 +41,10 @@
     severity: '',
     case_status: ''
   };
+
+  // Drugs modal state
+  let showDrugsModal = false;
+  let selectedDrugsData: any[] = [];
 
   // Sorting
   let sortColumn: string | null = null;
@@ -65,12 +71,48 @@
       }
 
       const data = await res.json();
-      // Filter to only show clinical cases (Major severity)
-      clinicalCases = data.filter((record: any) => 
-        record.severity === 'Major' && 
-        (record.case_status === 'awaiting-employer-ok' || record.case_status === 'report-sent')
-      );
-      filteredCases = [...clinicalCases];
+      console.log('Raw history data received:', data);
+      
+      // Filter to only show clinical cases (Major severity = level 3)
+      const filteredData = data.filter((record: any) => {
+        const isMajorSeverity = record.severity === 'Major' || record.severity === 3 || record.severity === '3';
+        const isClinicalCase = record.case_status === 'awaiting-employer-ok' || record.case_status === 'report-sent' || record.case_status === 'consult-approved';
+        
+        return isMajorSeverity && isClinicalCase;
+      });
+      
+      // Transform the data to match the expected interface
+      clinicalCases = filteredData.map((record: any) => {
+        
+        // Parse selected_drugs if it's a JSON string
+        let selectedDrugs = [];
+        if (record.selected_drugs) {
+          try {
+            if (typeof record.selected_drugs === 'string') {
+              selectedDrugs = JSON.parse(record.selected_drugs);
+            } else if (Array.isArray(record.selected_drugs)) {
+              selectedDrugs = record.selected_drugs;
+            }
+          } catch (e) {
+            console.error('Error parsing selected_drugs:', e);
+            selectedDrugs = [];
+          }
+        }
+        
+        return {
+          id: record.id,
+          referral_name: record.referral_name || 'Unknown',
+          company: record.company || 'Unknown',
+          timestamp: record.timestamp,
+          severity: record.severity === 3 ? 'Major' : record.severity,
+          case_status: record.case_status,
+          referral_id: record.referral_id,
+          selected_drugs: selectedDrugs,
+          is_complete: record.case_status === 'assessment-complete'
+        };
+      });
+      
+              filteredCases = [...clinicalCases];
       
     } catch (err) {
       console.error('Error fetching clinical cases:', err);
@@ -192,10 +234,29 @@
     window.location.href = '/dashboard';
   }
 
+  function viewDrugs(drugs: any[]) {
+    selectedDrugsData = drugs;
+    showDrugsModal = true;
+  }
+
   function markCaseComplete(caseId: number) {
-    // TODO: Implement case completion logic
-    console.log('Marking case complete:', caseId);
-    showAlert('Case completion functionality will be implemented soon.');
+    const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
+    if (caseIndex !== -1) {
+      clinicalCases[caseIndex].is_complete = true;
+      clinicalCases[caseIndex].case_status = 'assessment-complete';
+      filteredCases = [...clinicalCases];
+
+    }
+  }
+
+  function markCaseIncomplete(caseId: number) {
+    const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
+    if (caseIndex !== -1) {
+      clinicalCases[caseIndex].is_complete = false;
+      clinicalCases[caseIndex].case_status = 'consult-approved';
+      filteredCases = [...clinicalCases];
+
+    }
   }
 
   // Apply branding CSS if available
@@ -289,6 +350,7 @@
                 <th on:click={() => sortBy('case_status')} class="sortable typo-body" data-sort={sortColumn === 'case_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Status
                 </th>
+                <th>Drugs</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -323,9 +385,20 @@
                     {/if}
                   </td>
                   <td class="typo-body">
-                    <button class="button small" on:click={() => markCaseComplete(record.id)}>
-                      Mark Complete
+                    <button class="button small" on:click={() => viewDrugs(record.selected_drugs)}>
+                      View Drugs ({record.selected_drugs?.length || 0})
                     </button>
+                  </td>
+                  <td class="typo-body">
+                    {#if record.is_complete}
+                      <button class="button small secondary" on:click={() => markCaseIncomplete(record.id)}>
+                        Mark Incomplete
+                      </button>
+                    {:else}
+                      <button class="button small" on:click={() => markCaseComplete(record.id)}>
+                        Mark Complete
+                      </button>
+                    {/if}
                   </td>
                 </tr>
               {/each}
@@ -397,6 +470,45 @@
            <button class="button secondary" on:click={clearFilters}>Clear All</button>
            <button class="button secondary" on:click={() => showFilterModal = false}>Cancel</button>
          </div>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Drugs Modal -->
+{#if showDrugsModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header">
+        <h3>Selected Drugs</h3>
+        <button class="close-button" on:click={() => showDrugsModal = false}>×</button>
+      </div>
+      
+      <div class="modal-content">
+                         {#if selectedDrugsData && selectedDrugsData.length > 0}
+          <div class="drugs-list">
+            {#each selectedDrugsData as drug, index}
+               <div class="drug-item">
+                 <div class="drug-name">{drug.name || `Drug ${index + 1}`}</div>
+                 <div class="drug-details">
+                   <span class="drug-level">Level: {drug.level_value || 'Unknown'}</span>
+                   {#if drug.recentUse !== undefined}
+                     <span class="drug-recent">Recent Use: {drug.recentUse ? 'Yes' : 'No'}</span>
+                   {/if}
+                   {#if drug.appears_on_standard_panel !== undefined}
+                     <span class="drug-panel">Standard Panel: {drug.appears_on_standard_panel ? 'Yes' : 'No'}</span>
+                   {/if}
+                 </div>
+               </div>
+             {/each}
+           </div>
+                 {:else}
+          <p>No drugs selected for this case.</p>
+        {/if}
+        
+        <div class="form-actions">
+          <button class="button secondary" on:click={() => showDrugsModal = false}>Close</button>
+        </div>
       </div>
     </div>
   </div>
@@ -836,4 +948,53 @@
     border-color: var(--color-primary);
     box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
   }
+
+  /* Drugs modal styling */
+  .drugs-list {
+    max-height: 300px;
+    overflow-y: auto;
+  }
+
+  .drug-item {
+    border: 1px solid #e9ecef;
+    border-radius: 6px;
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+    background: #f8f9fa;
+  }
+
+  .drug-name {
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--color-primary);
+    margin-bottom: 0.5rem;
+  }
+
+  .drug-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  .drug-level, .drug-recent, .drug-panel {
+    background: white;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    border: 1px solid #dee2e6;
+  }
+
+  .drug-level {
+    color: #495057;
+  }
+
+  .drug-recent {
+    color: #dc3545;
+    font-weight: 500;
+  }
+
+  .drug-panel {
+    color: #6c757d;
+  }
+
 </style>

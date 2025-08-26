@@ -39,6 +39,7 @@
     severity: string;
     case_status: string;
     case_type: string;
+    referral_id: string;
     referral_name: string;
     company: string;
     role: string;
@@ -59,6 +60,7 @@
     severity: '',
     case_status: '',
     case_type: '',
+    referral_id: '',
     referral_name: '',
     company: '',
     role: '',
@@ -126,6 +128,7 @@
         (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
         (!filterCriteria.case_status || record.case_status?.toLowerCase().includes(filterCriteria.case_status.toLowerCase())) &&
         (!filterCriteria.case_type || record.case_type?.toLowerCase().includes(filterCriteria.case_type.toLowerCase())) &&
+        (!filterCriteria.referral_id || record.referral_id?.toString().includes(filterCriteria.referral_id)) &&
         (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
         (!filterCriteria.role || record.role?.toLowerCase().includes(filterCriteria.role.toLowerCase())) &&
@@ -144,6 +147,7 @@
       severity: '',
       case_status: '',
       case_type: '',
+      referral_id: '',
       referral_name: '',
       company: '',
       role: '',
@@ -157,6 +161,7 @@
   }
 
   function sortBy(column: string) {
+    console.log('Sorting by column:', column);
     if (sortColumn === column) {
       sortAscending = !sortAscending;
     } else {
@@ -164,9 +169,12 @@
       sortAscending = true;
     }
 
-    filteredHistoryRecords.sort((a, b) => {
-      let aVal = a[column as keyof HistoryRecord];
-      let bVal = b[column as keyof HistoryRecord];
+    // Create a new array to trigger Svelte reactivity
+    filteredHistoryRecords = [...filteredHistoryRecords].sort((a, b) => {
+      let aVal: any = (a as any)[column];
+      let bVal: any = (b as any)[column];
+      
+      console.log(`Sorting ${column}: aVal =`, aVal, 'bVal =', bVal);
 
       // Handle boolean fields (like is_active)
       if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
@@ -198,6 +206,9 @@
       if (aVal > bVal) return sortAscending ? 1 : -1;
       return 0;
     });
+    
+    console.log(`Sorted ${filteredHistoryRecords.length} records by ${column} (${sortAscending ? 'asc' : 'desc'})`);
+    console.log('First few records:', filteredHistoryRecords.slice(0, 3));
   }
 
   function filterEmployees() {
@@ -206,6 +217,7 @@
     } else {
       const term = searchTerm.toLowerCase();
       filteredHistoryRecords = historyRecords.filter(record => 
+        record.referral_id?.toString().includes(term) ||
         record.referral_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
         record.role?.toLowerCase().includes(term) ||
@@ -250,11 +262,33 @@
   function getFFDStatus(severity: string | undefined): string {
     if (!severity) return '—';
     switch (severity.toLowerCase()) {
+      case 'minor': return '✓';
+      case 'moderate': return '—';
+      case 'major': return '✕';
+      case 'none': return '✓';
+      default: return '✓'; // Default to Fit for Duty for any unexpected values
+    }
+  }
+
+  function getFFDStatusClass(severity: string | undefined): string {
+    if (!severity) return '';
+    switch (severity.toLowerCase()) {
+      case 'minor': return 'fit-for-duty';
+      case 'moderate': return 'fit-with-precautions';
+      case 'major': return 'unfit-for-duty';
+      case 'none': return 'fit-for-duty';
+      default: return 'fit-for-duty';
+    }
+  }
+
+  function getFFDStatusText(severity: string | undefined): string {
+    if (!severity) return 'No Status';
+    switch (severity.toLowerCase()) {
       case 'minor': return 'Fit for Duty';
       case 'moderate': return 'Fit with Precautions';
       case 'major': return 'Unfit for Duty';
       case 'none': return 'Fit for Duty';
-      default: return 'Fit for Duty'; // Default to Fit for Duty for any unexpected values
+      default: return 'Fit for Duty';
     }
   }
 
@@ -343,7 +377,10 @@
             <thead>
               <tr>
                 <th on:click={() => sortBy('timestamp')} class="sortable typo-body" data-sort={sortColumn === 'timestamp' ? (sortAscending ? 'asc' : 'desc') : ''}>
-                  Timestamp
+                  Created Date
+                </th>
+                <th on:click={() => sortBy('referral_id')} class="sortable typo-body referral-id-column" data-sort={sortColumn === 'referral_id' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Referral ID
                 </th>
                 <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Referral Name
@@ -357,7 +394,7 @@
                 <th on:click={() => sortBy('site')} class="sortable typo-body" data-sort={sortColumn === 'site' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Site
                 </th>
-                        <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                        <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''} title="✓ Fit for Duty | — Fit with Precautions | ✕ Unfit for Duty">
           Status
         </th>
         <th on:click={() => sortBy('case_status')} class="sortable typo-body" data-sort={sortColumn === 'case_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
@@ -366,9 +403,9 @@
         <th on:click={() => sortBy('case_type')} class="sortable typo-body" data-sort={sortColumn === 'case_type' ? (sortAscending ? 'asc' : 'desc') : ''}>
           Type
         </th>
-        <th on:click={() => sortBy('retest_date')} class="sortable typo-body" data-sort={sortColumn === 'retest_date' ? (sortAscending ? 'asc' : 'desc') : ''}>
-          Retest Date
-        </th>
+                        <th on:click={() => sortBy('retest_date')} class="sortable typo-body retest-date-column" data-sort={sortColumn === 'retest_date' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Retest Date
+                </th>
         <th on:click={() => sortBy('is_active')} class="sortable typo-body" data-sort={sortColumn === 'is_active' ? (sortAscending ? 'asc' : 'desc') : ''}>
           Active
         </th>
@@ -380,6 +417,9 @@
                 <tr>
                   <td class="typo-body" title={formatDateTime(record.timestamp)}>
                     {formatDateTime(record.timestamp)}
+                  </td>
+                  <td class="typo-body referral-id-column" title={record.referral_id?.toString() || '—'}>
+                    {record.referral_id || '—'}
                   </td>
                   <td class="typo-body" title={record.referral_name || '—'}>
                     {record.referral_name || '—'}
@@ -395,9 +435,12 @@
                   </td>
                   <td class="typo-body">
                     {#if record.severity}
-                      <span class="severity-pill {getSeverityClass(record.severity)}">
-                        {getFFDStatus(record.severity)}
-                      </span>
+                      <div class="status-icon-container" title={getFFDStatusText(record.severity)}>
+                        <div class="status-icon-pill {getFFDStatusClass(record.severity)}"></div>
+                        <div class="status-icon {getFFDStatusClass(record.severity)}">
+                          {getFFDStatus(record.severity)}
+                        </div>
+                      </div>
                     {:else}
                       —
                     {/if}
@@ -408,7 +451,7 @@
                   <td class="typo-body" title={record.case_type || '—'}>
                     {record.case_type || '—'}
                   </td>
-                  <td class="typo-body" title={record.retest_date || '—'}>
+                  <td class="typo-body retest-date-column" title={record.retest_date || '—'}>
                     {record.retest_date ? formatDate(record.retest_date) : '—'}
                   </td>
                   <td class="typo-body">
@@ -446,7 +489,7 @@
             type="text"
             class="input-base"
             bind:value={filterCriteria.severity}
-            placeholder="Filter by FFD status..."
+            placeholder="Filter by status: Minor (✓), Moderate (—), Major (✕)..."
           />
         </div>
 
@@ -469,6 +512,17 @@
             class="input-base"
             bind:value={filterCriteria.case_type}
             placeholder="Filter by type..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label class="filter-label">Referral ID</label>
+          <input
+            id="filter-referral-id"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.referral_id}
+            placeholder="Filter by referral ID..."
           />
         </div>
 
@@ -578,7 +632,7 @@
 
   /* Content container styling */
   .content-container {
-    max-width: 1700px !important; /* Increase from 1200px to accommodate 1620px table */
+    max-width: 1750px !important; /* Increase to accommodate wider table with referral ID column */
   }
 
   /* Table section styling */
@@ -597,7 +651,7 @@
     align-items: center;
     width: 100%;
     margin: 0 0 0.55rem 0;
-    max-width: 1620px; /* Match table width */
+    max-width: 1700px; /* Match table width */
     margin-left: auto;
     margin-right: auto; /* Center the header bar */
   }
@@ -643,7 +697,7 @@
     max-height: 60vh;
     overflow-y: auto;
     overflow-x: hidden; /* Hide horizontal scroll since table will fit */
-    width: 1620px; /* Increased width to accommodate wider table */
+    width: 1700px; /* Increased width to accommodate wider table with referral ID column */
     margin: 0 auto; /* Center the table */
   }
 
@@ -669,6 +723,19 @@
 
   /* Firefox scrollbar styling */
   .table-container {
+    
+  /* Column width styling */
+  .referral-id-column {
+    width: 80px; /* Narrow column for referral ID */
+    min-width: 80px;
+    max-width: 80px;
+  }
+  
+  .retest-date-column {
+    width: 100px; /* Make retest date column narrower */
+    min-width: 100px;
+    max-width: 100px;
+  }
     scrollbar-width: thin;
     scrollbar-color: #c1c1c1 #f1f1f1;
   }
@@ -860,5 +927,54 @@
     .employer-panel {
       padding: 1rem;
     }
+  }
+
+  /* Status Icon Styling */
+  .status-icon-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+  }
+
+  .status-icon-pill {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    z-index: 1;
+  }
+
+  .status-icon-pill.fit-for-duty {
+    background-color: #d4edda;
+  }
+
+  .status-icon-pill.fit-with-precautions {
+    background-color: #fff3cd;
+  }
+
+  .status-icon-pill.unfit-for-duty {
+    background-color: #f8d7da;
+  }
+
+  .status-icon {
+    font-size: 1.2rem;
+    font-weight: bold;
+    z-index: 2;
+    position: relative;
+  }
+
+  .status-icon.fit-for-duty {
+    color: #28a745;
+  }
+
+  .status-icon.fit-with-precautions {
+    color: #ffc107;
+  }
+
+  .status-icon.unfit-for-duty {
+    color: #dc3545;
   }
 </style>

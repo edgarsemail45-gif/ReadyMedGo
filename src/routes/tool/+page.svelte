@@ -223,7 +223,10 @@
     sessionStorage.setItem('severityScore', String(level));
     sessionStorage.setItem('referralToken', referralToken);
     sessionStorage.setItem('pickedDrugs', JSON.stringify(pickedDrugs));
-    window.location.href = '/questionnaire';
+    // Mark that user has completed the tool phase and is proceeding to questionnaire
+    sessionStorage.setItem('toolCompleted', 'true');
+    sessionStorage.setItem('hasConsented', 'true'); // Ensure consent is maintained
+    goto('/questionnaire');
   }
 
   async function fetchAllDrugs() {
@@ -258,6 +261,11 @@
     if (selectedDrugs.some(x => x.id === d.id)) {
       showAlert('Already selected'); return;
     }
+    // Check if maximum drugs already selected (limit is 5)
+    if (selectedDrugs.length >= 5) {
+      showAlert('Maximum of 5 drugs can be selected. Please remove a drug before adding another.');
+      return;
+    }
     const levelMap = await fetchDrugLevels([d.id]);
     const level = levelMap[d.id] ?? 0;
     selectedDrugs = [...selectedDrugs, { ...d, level_value: level, recentUse: null }];
@@ -278,6 +286,14 @@
     
     // Clear the consent token immediately - it's single-use
     sessionStorage.removeItem('tempConsentToken');
+    
+    // Check if user has already completed the tool - if so, redirect to home
+    const toolCompleted = sessionStorage.getItem('toolCompleted');
+    if (toolCompleted === 'true') {
+      // User has already completed tool - redirect to home
+      window.location.href = '/';
+      return;
+    }
 
     // Check if user has already completed questionnaire - prevent back navigation
     const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
@@ -310,6 +326,7 @@
       accessCode = accessCodeParam;
       sessionStorage.setItem('accessCode', accessCode);
       // The user can now proceed with the tool using this access code
+      // No need to fetch drugs or set referral context for access code users
     } else {
       // Check if there's a stored referral token from a previous session
       const storedToken = sessionStorage.getItem('referralToken');
@@ -327,7 +344,9 @@
           return;
         }
       } else {
-        goto('/thankyou');
+        // No referral token and no access code - this shouldn't happen if coming from consent
+        // But let's redirect to home instead of thankyou for better UX
+        goto('/');
         return;
       }
     }

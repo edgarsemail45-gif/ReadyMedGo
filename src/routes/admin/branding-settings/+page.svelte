@@ -287,6 +287,46 @@ async function uploadLogo() {
     gap: 0.5rem;
     flex-wrap: wrap;
   }
+
+  /* Client dropdown styling to ensure white background and black text */
+  .client-dropdown {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    border: 1px solid #000000 !important;
+  }
+
+  .client-dropdown option {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Ensure dropdown options maintain styling when opened */
+  .client-dropdown:focus option:checked {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .client-dropdown:focus option:hover {
+    background-color: #f0f0f0 !important;
+    color: #000000 !important;
+  }
+
+  /* Override any browser default styling */
+  .client-dropdown::-ms-expand {
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  .client-dropdown option::-ms-expand {
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  /* Individual option styling */
+  .client-dropdown-option {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
 </style>
 
 <!-- TOP BAR -->
@@ -315,10 +355,9 @@ async function uploadLogo() {
       selectedClient = value; // Ensure selectedClient is updated
       loadBranding(value);
     }}
-    class="input-base input-narrow"
-    style="color: #000000 !important; background-color: #ffffff !important; border: 1px solid #000000 !important;">
+    class="input-base input-narrow client-dropdown">
     {#each clients as c}
-      <option value={c.id} style="color: #000000; background-color: #ffffff;">{c.company_name} ({c.category || 'unknown'})</option>
+      <option value={c.id} class="client-dropdown-option">{c.company_name} ({c.category || 'unknown'})</option>
     {/each}
   </select>
 {/if}
@@ -456,3 +495,4 @@ async function uploadLogo() {
       </div>
     </div>
   {/if}
+
