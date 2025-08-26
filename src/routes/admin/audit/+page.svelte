@@ -268,7 +268,7 @@
   .table-container {
     max-height: 60vh;
     overflow-y: auto;
-    overflow-x: hidden;
+    overflow-x: auto;
     border: 1px solid #ddd;
     border-radius: 8px;
   }
@@ -331,5 +331,17 @@
 
   .sortable:hover {
     background-color: #f5f5f5;
+  }
+
+  /* Make the time field wider to accommodate date time values */
+  .employer-table th:first-child,
+  .employer-table td:first-child {
+    min-width: 180px;
+    width: 180px;
+  }
+
+  /* Ensure table has minimum width for horizontal scroll */
+  .employer-table {
+    min-width: 1200px;
   }
 </style>

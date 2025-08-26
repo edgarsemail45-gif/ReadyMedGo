@@ -4993,6 +4993,80 @@ app.post('/api/archiveReferral', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
+ // /api/archiveCompany - Archive (soft delete) a company
+ **************************************************************************************************************************************************************************/
+app.post('/api/archiveCompany', authenticateAdmin, async (req, res) => {
+  const { company } = req.body;
+  if (!company) return res.status(400).json({ error: 'Missing company name' });
+
+  try {
+    // Check if company exists and get its ID
+    const companyResult = await client.query(
+      `SELECT id, company_name FROM clients WHERE company_name = $1 AND is_archived = false`,
+      [company]
+    );
+    
+    if (companyResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Company not found' });
+    }
+
+    const companyId = companyResult.rows[0].id;
+
+    // Archive the company (soft delete)
+    const result = await client.query(
+      `UPDATE clients SET is_archived = true WHERE id = $1`,
+      [companyId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Company not found' });
+    }
+
+    res.json({ success: true, message: `Company "${company}" archived successfully` });
+  } catch (err) {
+    console.error('Error archiving company:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ // /api/archiveUser - Archive (soft delete) a user
+ **************************************************************************************************************************************************************************/
+app.post('/api/archiveUser', authenticateAdmin, async (req, res) => {
+  const { userId } = req.body;
+  if (!userId) return res.status(400).json({ error: 'Missing user ID' });
+
+  try {
+    // Check if user exists and get their details
+    const userResult = await client.query(
+      `SELECT id, username, first_name, last_name FROM users WHERE id = $1`,
+      [userId]
+    );
+    
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = userResult.rows[0];
+
+    // Archive the user (soft delete)
+    const result = await client.query(
+      `UPDATE users SET is_archived = true WHERE id = $1`,
+      [userId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({ success: true, message: `User "${user.first_name} ${user.last_name}" archived successfully` });
+  } catch (err) {
+    console.error('Error archiving user:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
  // /api/email setting endpoints
  **************************************************************************************************************************************************************************/
 app.get('/api/tables/smtp_settings', authenticateAdmin, async (req, res) => {

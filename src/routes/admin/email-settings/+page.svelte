@@ -346,7 +346,7 @@ async function deleteRowConfirmed() {
   <div class="employer-panel">
     <h2 class="typo-subtitle pb-5">
       {#if data.userCategory === 'provider' && data.isAdmin}
-        Email configuration for {data.userClientName}
+        Email Settings for {data.userClientName}
       {:else}
         Email Settings
       {/if}
@@ -356,9 +356,7 @@ async function deleteRowConfirmed() {
 
     <!-- Provider Selection Section -->
     {#if data.userCategory === 'provider' && data.isAdmin}
-      <p class="typo-body mb-3" style="color: #666;">
-        You are managing email configuration for your company: <strong>{data.userClientName}</strong>
-      </p>
+      <!-- Removed the explanatory text as requested -->
     {:else}
       <p class="typo-body mb-3" style="color: #666;">
         Select a provider company to manage their email configuration
