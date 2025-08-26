@@ -1,13 +1,16 @@
-// See https://svelte.dev/docs/kit/types#app.d.ts
-// for information about these interfaces
-declare global {
-	namespace App {
-		// interface Error {}
-		// interface Locals {}
-		// interface PageData {}
-		// interface PageState {}
-		// interface Platform {}
-	}
+// src/app.d.ts
+declare module '@sveltejs/kit' {
+  interface Locals {
+    user?: {
+      userId: number;
+      username: string;
+      is_admin: boolean;
+      category?: string;
+      role?: string;
+      iat: number;
+      exp: number;
+      client_id: number | null;
+      is_approver?: boolean;
+    } | null;
+  }
 }
-
-export {};

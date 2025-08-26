@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
   import { BASE_URL } from '$lib/constants';
+  import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
+  import ReferralBranding from '$lib/components/ReferralBranding.svelte';
 
   const screeningQuestions = [
     "Dizziness or nausea?",
@@ -27,8 +30,33 @@
   let pickedDrugs: DrugPicked[] = [];
   let anyRecentUse = false;
   let isSubmitting = false;
+  let showLoadingOverlay = false;
+  
+  // Standardized modal system
+  let showAlertModal = false;
+  let alertMessage = '';
+  
+  function showAlert(message: string) {
+    alertMessage = message;
+    showAlertModal = true;
+  }
 
   onMount(() => {
+    // Check if user has consented - redirect to consent page if not
+    const hasConsented = sessionStorage.getItem('hasConsented');
+    if (hasConsented !== 'true') {
+      window.location.href = '/consent';
+      return;
+    }
+
+    // Check if user has already completed questionnaire - prevent back navigation
+    const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
+    if (hasCompletedQuestionnaire === 'true') {
+      showAlert('You have already completed the questionnaire. You cannot return to this page.');
+      window.location.href = '/thankyou';
+      return;
+    }
+
     severityScore = Number(sessionStorage.getItem('severityScore') || '0');
     referralToken = sessionStorage.getItem('referralToken') || '';
 
@@ -39,7 +67,7 @@
     }
 
     if (!referralToken) {
-      alert('Missing referral session. Please restart.');
+      showAlert('Missing referral session. Please restart.');
       window.location.href = '/';
     }
   });
@@ -49,6 +77,7 @@
   async function submitQ() {
     if (!canSubmit || isSubmitting) return;
     isSubmitting = true;
+    showLoadingOverlay = true;
 
     const recentUse = pickedDrugs.some(d => d.recentUse);
 
@@ -67,19 +96,20 @@
       if (!res.ok) {
         const { error } = await res.json().catch(() => ({ error: 'Unknown error' }));
         if (res.status === 403 && error?.includes('already been used')) {
-          alert('This link has already been used. Please contact your employer to request a new link.');
+          showAlert('This link has already been used. Please contact your employer to request a new link.');
         } else {
-          alert(error || 'Failed to send questionnaire.');
+          showAlert(error || 'Failed to send questionnaire.');
         }
         return;
       }
 
       window.location.href = '/thankyou';
     } catch (err) {
-      alert('Failed to send questionnaire.');
+      showAlert('Failed to send questionnaire.');
       console.error(err);
     } finally {
       isSubmitting = false;
+      showLoadingOverlay = false;
     }
   }
 
@@ -99,7 +129,19 @@
   }
 </script>
 
+<style>
+  .submitting-note {
+    text-align: center;
+    color: var(--color-text-muted, #6c757d);
+    margin-top: 1rem;
+    font-style: italic;
+  }
+</style>
+
 <div class="form-screen">
+  <!-- Apply referral branding if available -->
+  <ReferralBranding accessCode={sessionStorage.getItem('accessCode')} baseUrl={BASE_URL} />
+  
   <div class="card form-card">
     <h2 class="typo-title">Questionnaire</h2>
     <h2 class="subtitle typo-subtitle">
@@ -128,6 +170,34 @@
     >
       {isSubmitting ? 'Submitting…' : 'Submit'}
     </button>
+    
+    {#if isSubmitting}
+      <p class="submitting-note typo-body">
+        ⏳ Please wait while we generate your report. This typically takes 25-30 seconds.
+      </p>
+    {/if}
   </div>
 </div>
+
+<!-- Standardized Alert Modal -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Notification</h3>
+      <p>{alertMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Loading Overlay for Report Generation -->
+{#if showLoadingOverlay}
+  <LoadingOverlay 
+    message="Generating your medication assessment report..."
+    showProgress={true}
+    estimatedTime={30}
+  />
+{/if}
 

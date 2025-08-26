@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BottomBar from '$lib/components/BottomBar.svelte';
   // You can add any necessary script logic here if needed.
 </script>
 
@@ -21,5 +20,3 @@
     </p>
   </div>
 </div>
-
-<BottomBar />

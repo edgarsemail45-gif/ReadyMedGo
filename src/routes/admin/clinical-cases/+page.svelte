@@ -1,0 +1,839 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { page } from '$app/stores';
+
+  export let data: { 
+    userCategory: string; 
+    isAdmin: boolean;
+    branding: any;
+    brandingCss: string | null;
+    logoUrl: string | null;
+  };
+
+  const userCategory = data.userCategory;
+  const isAdmin = data.isAdmin;
+
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+  // Clinical case data
+  interface ClinicalCase {
+    id: number;
+    referral_name: string;
+    company: string;
+    timestamp: string;
+    severity: string;
+    case_status: string;
+    referral_id: number;
+  }
+
+  let clinicalCases: ClinicalCase[] = [];
+  let filteredCases: ClinicalCase[] = [];
+  let isLoading = false;
+
+  // Filter state
+  let showFilterModal = false;
+  let filterCriteria = {
+    referral_name: '',
+    company: '',
+    severity: '',
+    case_status: ''
+  };
+
+  // Sorting
+  let sortColumn: string | null = null;
+  let sortAscending = true;
+
+  // Search
+  let searchTerm = '';
+
+  onMount(async () => {
+    await fetchClinicalCases();
+  });
+
+  async function fetchClinicalCases() {
+    isLoading = true;
+    try {
+      const res = await fetch(`${BASE_URL}/api/history`, { 
+        credentials: 'include' 
+      });
+      
+      if (!res.ok) {
+        const errorData = await res.json();
+        showAlert(errorData.error || 'Failed to load clinical cases');
+        return;
+      }
+
+      const data = await res.json();
+      // Filter to only show clinical cases (Major severity)
+      clinicalCases = data.filter((record: any) => 
+        record.severity === 'Major' && 
+        (record.case_status === 'awaiting-employer-ok' || record.case_status === 'report-sent')
+      );
+      filteredCases = [...clinicalCases];
+      
+    } catch (err) {
+      console.error('Error fetching clinical cases:', err);
+      showAlert('Server error fetching clinical cases');
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  function applyFilters() {
+    filteredCases = clinicalCases.filter(record => {
+      return (
+        (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
+        (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
+        (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
+        (!filterCriteria.case_status || record.case_status?.toLowerCase().includes(filterCriteria.case_status.toLowerCase()))
+      );
+    });
+  }
+
+  function clearFilters() {
+    filterCriteria = {
+      referral_name: '',
+      company: '',
+      severity: '',
+      case_status: ''
+    };
+    filteredCases = [...clinicalCases];
+  }
+
+  function sortBy(column: string) {
+    if (sortColumn === column) {
+      sortAscending = !sortAscending;
+    } else {
+      sortColumn = column;
+      sortAscending = true;
+    }
+
+    filteredCases.sort((a, b) => {
+      let aVal = a[column as keyof ClinicalCase];
+      let bVal = b[column as keyof ClinicalCase];
+
+      if (aVal === null || aVal === undefined) aVal = '';
+      if (bVal === null || bVal === undefined) bVal = '';
+
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        aVal = aVal.toLowerCase();
+        bVal = bVal.toLowerCase();
+      }
+
+      if (aVal < bVal) return sortAscending ? -1 : 1;
+      if (aVal > bVal) return sortAscending ? 1 : -1;
+      return 0;
+    });
+  }
+
+  function filterCases() {
+    if (!searchTerm.trim()) {
+      filteredCases = [...clinicalCases];
+    } else {
+      const term = searchTerm.toLowerCase();
+      filteredCases = clinicalCases.filter(record => 
+        record.referral_name?.toLowerCase().includes(term) ||
+        record.company?.toLowerCase().includes(term) ||
+        record.case_status?.toLowerCase().includes(term)
+      );
+    }
+  }
+
+  function formatDate(dateString: string) {
+    if (!dateString) return '—';
+    return new Date(dateString).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+  }
+
+  function formatDateTime(dateString: string) {
+    if (!dateString) return '—';
+    return new Date(dateString).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function getSeverityClass(severity: string | undefined) {
+    if (!severity) return '';
+    switch (severity.toLowerCase()) {
+      case 'minor': return 'severity-minor';
+      case 'moderate': return 'severity-moderate';
+      case 'major': return 'severity-major';
+      default: return '';
+    }
+  }
+
+  function getCaseStatusClass(caseStatus: string | undefined) {
+    if (!caseStatus) return '';
+    switch (caseStatus.toLowerCase()) {
+      case 'awaiting-submission': return 'case-status-awaiting';
+      case 'report-sent': return 'case-status-completed';
+      case 'awaiting-employer-ok': return 'case-status-pending';
+      default: return '';
+    }
+  }
+
+  function handleLogout() {
+    window.location.href = '/login';
+  }
+
+  function showAlert(message: string) {
+    alert(message);
+  }
+
+  function goToDashboard() {
+    window.location.href = '/dashboard';
+  }
+
+  function markCaseComplete(caseId: number) {
+    // TODO: Implement case completion logic
+    console.log('Marking case complete:', caseId);
+    showAlert('Case completion functionality will be implemented soon.');
+  }
+
+  // Apply branding CSS if available
+  if (typeof window !== 'undefined' && data.brandingCss) {
+    setTimeout(() => {
+      const style = document.createElement('style');
+      style.textContent = data.brandingCss;
+      style.setAttribute('data-branding-forced', 'true');
+      document.head.appendChild(style);
+    }, 100);
+  }
+</script>
+
+<svelte:head>
+  {#if data.logoUrl}
+    <link rel="preload" as="image" href={data.logoUrl} fetchpriority="high" />
+  {/if}
+  {#if data.brandingCss}
+    <style data-branding="true">{@html data.brandingCss}</style>
+  {/if}
+</svelte:head>
+
+<!-- Top Bar -->
+<div class="top-bar">
+  <!-- Left: Back to Dashboard -->
+  <div class="top-bar-left">
+    <button class="button" on:click={goToDashboard}>
+      ← Back to Dashboard
+    </button>
+  </div>
+
+  <!-- Center: Logo -->
+  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+
+  <!-- Right: Logout -->
+  <div class="top-bar-right">
+    <button class="button" on:click={handleLogout}>Log Out</button>
+  </div>
+</div>
+
+<div class="content-container">
+  <div class="employer-panel">
+         <h2 class="typo-subtitle">Clinical Assessments</h2>
+    
+    <div class="table-section">
+      <div class="table-header-bar">
+        <div class="search-filter-group">
+          <input
+            type="text"
+            placeholder="Search clinical assessments..."
+            class="input-base search-input typo-body"
+            bind:value={searchTerm}
+            on:input={filterCases}
+          />
+          <button
+            class="button small"
+            on:click={() => showFilterModal = true}
+          >
+            Filter
+          </button>
+        </div>
+      </div>
+    
+      <div class="table-container">
+        <div class="table-border">
+        {#if isLoading}
+          <div class="loading">Loading clinical assessments...</div>
+        {:else if filteredCases.length === 0}
+          <div class="no-records">
+            <p>No clinical assessments found.</p>
+            {#if searchTerm || Object.values(filterCriteria).some(v => v)}
+              <button class="button small" on:click={clearFilters}>Clear Filters</button>
+            {/if}
+          </div>
+        {:else}
+          <table class="employer-table">
+            <thead>
+              <tr>
+                <th on:click={() => sortBy('timestamp')} class="sortable typo-body" data-sort={sortColumn === 'timestamp' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Date Triggered
+                </th>
+                <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Referral Name
+                </th>
+                <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Company
+                </th>
+                <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Severity
+                </th>
+                <th on:click={() => sortBy('case_status')} class="sortable typo-body" data-sort={sortColumn === 'case_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Status
+                </th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each filteredCases as record}
+                <tr>
+                  <td class="typo-body" title={formatDateTime(record.timestamp)}>
+                    {formatDateTime(record.timestamp)}
+                  </td>
+                  <td class="typo-body" title={record.referral_name || '—'}>
+                    {record.referral_name || '—'}
+                  </td>
+                  <td class="typo-body" title={record.company || '—'}>
+                    {record.company || '—'}
+                  </td>
+                  <td class="typo-body">
+                    {#if record.severity}
+                      <span class="severity-pill {getSeverityClass(record.severity)}">
+                        {record.severity}
+                      </span>
+                    {:else}
+                      —
+                    {/if}
+                  </td>
+                  <td class="typo-body">
+                    {#if record.case_status}
+                      <span class="case-status-pill {getCaseStatusClass(record.case_status)}">
+                        {record.case_status}
+                      </span>
+                    {:else}
+                      —
+                    {/if}
+                  </td>
+                  <td class="typo-body">
+                    <button class="button small" on:click={() => markCaseComplete(record.id)}>
+                      Mark Complete
+                    </button>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter Modal -->
+{#if showFilterModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header">
+        <h3>Filter Clinical Assessments</h3>
+        <button class="close-button" on:click={() => showFilterModal = false}>×</button>
+      </div>
+      
+      <div class="modal-content">
+        <div class="form-group">
+          <label for="filter-referral">Referral Name</label>
+          <input
+            id="filter-referral"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.referral_name}
+            placeholder="Filter by referral name..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-company">Company</label>
+          <input
+            id="filter-company"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.company}
+            placeholder="Filter by company..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-severity">Severity</label>
+          <input
+            id="filter-severity"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.severity}
+            placeholder="Filter by severity..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-case-status">Case Status</label>
+          <input
+            id="filter-case-status"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.case_status}
+            placeholder="Filter by case status..."
+          />
+        </div>
+
+                 <div class="form-actions">
+           <button class="button" on:click={applyFilters}>Apply Filters</button>
+           <button class="button secondary" on:click={clearFilters}>Clear All</button>
+           <button class="button secondary" on:click={() => showFilterModal = false}>Cancel</button>
+         </div>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  /* Use global styles from static/style.css */
+  /* Content container styling to match dashboard */
+  .content-container {
+    max-width: 1700px !important;
+    padding-top: 8rem; /* Account for fixed top-bar */
+  }
+
+  .employer-panel {
+    padding: 2rem 1rem 1rem 1rem;
+  }
+
+  .typo-subtitle {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 2rem;
+    color: var(--color-primary);
+  }
+
+  .table-section {
+    margin-bottom: 2rem;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    align-items: center;
+  }
+
+  .table-container {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    max-height: 60vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    width: 1620px;
+    margin: 0 auto;
+  }
+
+  /* Custom scrollbar styling to match dashboard */
+  .table-container::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  .table-container::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 6px;
+  }
+
+  .table-container::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 6px;
+    border: 2px solid #f1f1f1;
+  }
+
+  .table-container::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+  }
+
+  /* Firefox scrollbar styling */
+  .table-container {
+    scrollbar-width: thin;
+    scrollbar-color: #c1c1c1 #f1f1f1;
+  }
+
+  /* Table header bar styling to match dashboard */
+  .table-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin: 0 0 0.55rem 0;
+    max-width: 1620px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Search filter group styling */
+  .search-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .search-filter-group .search-input {
+    width: 300px;
+  }
+
+  /* Table styling to match dashboard */
+  .employer-table {
+    width: 1620px !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+  }
+
+  .employer-table th,
+  .employer-table td {
+    padding: .55rem .8rem;
+    font-weight: normal;
+    text-align: left;
+    transition: background-color .2s;
+    border-bottom: 1px solid var(--color-border-divider, #ddd);
+    color: var(--color-company-text, #333);
+  }
+
+  .employer-table th {
+    background: var(--color-border-medium, #e6e6e6);
+    font-weight: 700;
+    letter-spacing: .05em;
+    font-size: 1rem;
+  }
+
+  .employer-table tbody tr:hover {
+    background-color: #e0e0e0;
+  }
+
+  /* Loading and no records styling */
+  .loading, .no-records {
+    text-align: center;
+    padding: 2rem;
+    color: #6c757d;
+  }
+
+  .no-records {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  /* Severity Pills */
+  .severity-pill {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .severity-minor {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .severity-moderate {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  .severity-major {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  /* Case Status Pills */
+  .case-status-pill {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .case-status-awaiting {
+    background: #e2e3e5;
+    color: #383d41;
+  }
+
+  .case-status-completed {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .case-status-pending {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  /* Sortable columns */
+  .sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .sortable:hover {
+    background: #e9ecef;
+  }
+
+  .sortable[data-sort="asc"]::after {
+    content: " ▲";
+    color: #007bff;
+  }
+
+  .sortable[data-sort="desc"]::after {
+    content: " ▼";
+    color: #007bff;
+  }
+
+  /* Modal styles */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+  }
+
+  .modal-window {
+    background: white;
+    border-radius: 8px;
+    max-width: 500px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5rem;
+    border-bottom: 1px solid #e9ecef;
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    color: var(--color-primary);
+  }
+
+  .close-button {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #6c757d;
+  }
+
+  .close-button:hover {
+    color: #343a40;
+  }
+
+  .modal-content {
+    padding: 1.5rem;
+  }
+
+  .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .form-group label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+    color: #495057;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1.5rem;
+    justify-content: flex-end;
+  }
+
+  .input-base {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    font-size: 0.9rem;
+  }
+
+  .input-base:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+  }
+
+  /* Severity Pills */
+  .severity-pill {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .severity-minor {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .severity-moderate {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  .severity-major {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  /* Case Status Pills */
+  .case-status-pill {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .case-status-awaiting {
+    background: #e2e3e5;
+    color: #383d41;
+  }
+
+  .case-status-completed {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .case-status-pending {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  /* Sortable columns */
+  .sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .sortable:hover {
+    background: #e9ecef;
+  }
+
+  .sortable[data-sort="asc"]::after {
+    content: " ▲";
+    color: #007bff;
+  }
+
+  .sortable[data-sort="desc"]::after {
+    content: " ▼";
+    color: #007bff;
+  }
+
+  /* Modal styles */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+  }
+
+  .modal-window {
+    background: white;
+    border-radius: 8px;
+    max-width: 500px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5rem;
+    border-bottom: 1px solid #e9ecef;
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    color: var(--color-primary);
+  }
+
+  .close-button {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #6c757d;
+  }
+
+  .close-button:hover {
+    color: #343a40;
+  }
+
+  .modal-content {
+    padding: 1.5rem;
+  }
+
+  .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .form-group label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+    color: #495057;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1.5rem;
+    justify-content: flex-end;
+  }
+
+  /* Remove custom button styles - use global styles from static/style.css */
+
+  .input-base {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    font-size: 0.9rem;
+  }
+
+  .input-base:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+  }
+</style>

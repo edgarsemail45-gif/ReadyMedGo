@@ -1,12 +1,7 @@
-<svelte:head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-</svelte:head>
-
 <script>
   import { fade } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { goto } from '$app/navigation';
-  import BottomBar from '$lib/components/BottomBar.svelte';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -33,42 +28,56 @@
         credentials: 'include',
         body: JSON.stringify({ username, password })
       });
+
       if (!res.ok) {
         loginFailure = true;
         loading = false;
-      } else {
-        // Parse the response to get is_admin info
-        const data = await res.json();
-        loginSuccess = true;
-        setTimeout(() => {
-          if (data.is_admin) {
-            goto('/dashboard-admin');
-          } else {
-            goto('/dashboard');
-          }
-        }, 1000);
+        return;
       }
+
+      const data = await res.json();
+      loginSuccess = true;
+
+      // ✅ NEW: handle 2FA case
+      if (data.requires2fa) {
+        goto('/2fa');
+        return;
+      }
+
+      // Existing redirect logic
+      setTimeout(() => {
+        if (data.category === 'clinician') {
+          window.location.replace('/dashboard-clinician');
+        } else {
+          window.location.replace('/dashboard');
+        }
+      }, 1000);
     } catch (err) {
       console.error(err);
       loginFailure = true;
       loading = false;
-    }
-  }
+    }}
 
   function goToHome() {
-    goto('/'); // Redirects to the home page (base URL)
+    goto('/');
   }
 </script>
 
 
 
+
 <!-- HEADER BAR -->
 <div class="top-bar">
+  <div class="top-bar-left">   
+    <button class="button" on:click={goToHome}>← Home</button>
+  </div>
 
-<div class="logo centered"><span>Ready</span>Med<span>Go</span></div>
+  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
 
-  <button class="button" on:click={goToHome}>RETURN HOME</button>
+  <div class="top-bar-right">
+  </div>
 </div>
+
 
 
 <!-- MAIN CONTENT -->
@@ -117,6 +126,4 @@
     </div>
   </div>
 </div>
-
-<BottomBar />
 

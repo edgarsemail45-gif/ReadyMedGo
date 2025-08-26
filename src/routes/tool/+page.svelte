@@ -4,8 +4,11 @@
   import { cubicOut } from 'svelte/easing';
   import { getSeveritySummary } from '$lib/severityLogic';
   import { goto } from '$app/navigation';
+  import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
+  import ReferralBranding from '$lib/components/ReferralBranding.svelte';
+  import { referralBrandingStore } from '$lib/stores/brandingStore';
 
-  const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
   let accessCode = '';
   let showCodeEntry = false;
@@ -13,6 +16,7 @@
   let referralContext: any = null;
   let showThanks = false;
   let isSubmitting = false;
+  let showLoadingOverlay = false;
   let idToLevel: Record<number, number> = {};
 
   function levelValuesFromSelected(): number[] {
@@ -68,6 +72,25 @@
   let showDrugNotFoundModal = false;
   let newDrugName = '';
   let showSuccessMessage = false;
+  
+  // Standardized modal system
+  let showAlertModal = false;
+  let showConfirmModal = false;
+  let alertMessage = '';
+  let confirmMessage = '';
+  let confirmCallback: (() => void) | null = null;
+  
+  function showAlert(message: string) {
+    alertMessage = message;
+    showAlertModal = true;
+  }
+  
+  function showConfirm(message: string, callback: () => void) {
+    confirmMessage = message;
+    confirmCallback = callback;
+    showConfirmModal = true;
+  }
+  
   function openDrugNotFoundModal() { showDrugNotFoundModal = true; }
   function closeDrugNotFoundModal() { showDrugNotFoundModal = false; newDrugName = ''; }
 
@@ -78,7 +101,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
       });
       if (!res.ok) {
-        const err = await res.json(); alert(err.error || 'Error submitting drug'); return;
+        const err = await res.json(); showAlert(err.error || 'Error submitting drug'); return;
       }
       showSuccessMessage = true;
       showDrugNotFoundModal = false;
@@ -86,24 +109,35 @@
       setTimeout(() => showSuccessMessage = false, 2000);
     } catch (e) {
       console.error(e);
-      alert('Server error submitting drug');
+      showAlert('Server error submitting drug');
     }
   }
 
   async function tryAccessByCode() {
-    if (!accessCode.trim()) { alert('Enter your access code.'); return; }
+    if (!accessCode.trim()) { showAlert('Enter your access code.'); return; }
     const res = await fetch(`${BASE_URL}/api/referralLoginByCode`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: accessCode.trim() })
     });
-    if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Error validating code'); return; }
+    if (!res.ok) { 
+      const err = await res.json().catch(() => ({})); 
+      if (res.status === 403) {
+        showAlert('This access code has already been used or is expired.');
+        showCodeEntry = false;
+        return;
+      }
+      showAlert(err.error || 'Error validating code'); 
+      return; 
+    }
     referralContext = await res.json();
     if (typeof referralContext.token === 'string') {
       referralToken = referralContext.token;
       sessionStorage.setItem('referralToken', referralToken);
+      // Also store the access code for branding purposes
+      sessionStorage.setItem('accessCode', accessCode.trim());
       await fetchAllDrugs();
       showCodeEntry = false;
     } else {
-      alert('Error: Missing token in response.');
+      showAlert('Error: Missing token in response.');
     }
   }
 
@@ -126,9 +160,9 @@
   }
 
   async function submitReferral() {
-    if (!referralToken) { alert('No referral token.'); return; }
+    if (!referralToken) { showAlert('No referral token.'); return; }
     const anyUnset = selectedDrugs.some(d => d.recentUse == null);
-    if (anyUnset) { alert('Please answer recent use for all drugs.'); return; }
+    if (anyUnset) { showAlert('Please answer recent use for all drugs.'); return; }
 
     const pickedDrugs = selectedDrugs.map(d => ({
       name: d.name,
@@ -146,35 +180,45 @@
     const level = summary.overallLevel;
 
     if (level === 0) {
-  const pickedDrugs = selectedDrugs.map(d => ({
-    name: d.name,
-    level_value: idToLevel[d.id] || 0,
-    recentUse: !!d.recentUse
-  }));
+      const pickedDrugs = selectedDrugs.map(d => ({
+        name: d.name,
+        level_value: idToLevel[d.id] || 0,
+        recentUse: !!d.recentUse,
+        appears_on_standard_panel: d.appears_on_standard_panel ?? false
+      }));
 
-  const payload = {
-    referralToken,
-    pickedDrugs,
-    responses: {} // no symptoms for level 0
-  };
+      const payload = {
+        referralToken,
+        pickedDrugs,
+        responses: {} // no symptoms for level 0
+      };
 
-  const res = await fetch(`${BASE_URL}/api/sendReport`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+      // Show loading overlay for level 0 reports
+      showLoadingOverlay = true;
+      isSubmitting = true;
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    alert(err.error || 'Error sending report');
-    return;
-  }
+      try {
+        const res = await fetch(`${BASE_URL}/api/sendReport`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          credentials: 'omit' // <-- because referral submissions don't use cookies
+        });
 
-  showThanks = true;
-  goto('/thankyou');
-  return;
-}
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showAlert(err.error || 'Error sending report');
+          return;
+        }
 
+        showThanks = true;
+        goto('/thankyou');
+        return;
+      } finally {
+        showLoadingOverlay = false;
+        isSubmitting = false;
+      }
+    }
 
     sessionStorage.setItem('severityScore', String(level));
     sessionStorage.setItem('referralToken', referralToken);
@@ -212,7 +256,7 @@
     const d = drugs.find(x => x.name === name);
     if (!d) return;
     if (selectedDrugs.some(x => x.id === d.id)) {
-      alert('Already selected'); return;
+      showAlert('Already selected'); return;
     }
     const levelMap = await fetchDrugLevels([d.id]);
     const level = levelMap[d.id] ?? 0;
@@ -220,22 +264,66 @@
     drugs = []; showDropdown = false;
   }
 
-  onMount(async () => {
+    onMount(async () => {
+    // Check if user has consented - redirect to consent page if not
+    const hasConsented = sessionStorage.getItem('hasConsented');
+    if (hasConsented !== 'true') {
+      goto('/consent');
+      return;
+    }
+
+    // Check if user has already completed questionnaire - prevent back navigation
+    const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
+    if (hasCompletedQuestionnaire === 'true') {
+      showAlert('You have already completed the questionnaire. You cannot return to the tool page.');
+      goto('/thankyou');
+      return;
+    }
+
     const p = new URLSearchParams(window.location.search);
     const ref = p.get('ref');
+    const accessCodeParam = p.get('accessCode');
 
     if (ref) {
       referralToken = ref;
       sessionStorage.setItem('referralToken', referralToken);
       const r = await fetch(`${BASE_URL}/api/referralAuth?token=${referralToken}`);
       if (!r.ok) {
-        alert('Invalid link'); return;
+        if (r.status === 403) {
+          showAlert('This referral link has already been used or is expired.');
+        } else {
+          showAlert('Invalid link');
+        }
+        goto('/thankyou');
+        return;
       }
       referralContext = await r.json();
       await fetchAllDrugs();
+    } else if (accessCodeParam) {
+      // Handle access code from consent page
+      accessCode = accessCodeParam;
+      sessionStorage.setItem('accessCode', accessCode);
+      // The user can now proceed with the tool using this access code
     } else {
-      goto('/thankyou');
-      return;
+      // Check if there's a stored referral token from a previous session
+      const storedToken = sessionStorage.getItem('referralToken');
+      if (storedToken) {
+        // Verify the stored token is still valid
+        const r = await fetch(`${BASE_URL}/api/referralAuth?token=${storedToken}`);
+        if (r.ok) {
+          referralToken = storedToken;
+          referralContext = await r.json();
+          await fetchAllDrugs();
+        } else {
+          // Clear invalid stored token
+          sessionStorage.removeItem('referralToken');
+          goto('/thankyou');
+          return;
+        }
+      } else {
+        goto('/thankyou');
+        return;
+      }
     }
 
     window.addEventListener('click', (e) => {
@@ -250,6 +338,9 @@
 {#if showThanks}
   {@html `<script>window.location.href = '/thankyou';</script>`}
 {:else}
+  <!-- Apply referral branding if available -->
+  <ReferralBranding accessCode={accessCode} baseUrl={BASE_URL} />
+  
   <div class="container">
     {#if !referralToken && showCodeEntry}
       <div class="code-entry">
@@ -267,10 +358,22 @@
 
     <button class="button absolute-top-left" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
     {#if showSuccessMessage}<div class="success-message"><p>Success!</p></div>{/if}
-    <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+    
+    <!-- Dynamic logo based on referral branding -->
+    {#if $referralBrandingStore.branding?.logoUrl}
+      <div class="logo">
+        <img src={$referralBrandingStore.branding.logoUrl} alt="Company Logo" class="company-logo" />
+      </div>
+    {:else}
+      <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+    {/if}
+    
     {#if referralToken}
-      <p class="typo-body" style="color: var(--color-black);">
+      <p class="typo-body referral-mode-message" style="color: var(--color-black);">
         Referral mode active for {referralContext?.firstName || 'Employee'}.
+        {#if $referralBrandingStore.branding?.companyName}
+          <br><small>Company: {$referralBrandingStore.branding.companyName}</small>
+        {/if}
       </p>
     {/if}
 
@@ -288,11 +391,18 @@
     />
 
     {#if showDropdown && drugs.length}
-      <ul class="dropdown" in:slide out:slide>
+      <div class="dropdown" in:slide out:slide>
         {#each drugs as d}
-          <li on:click={() => selectDrug(d.name)}>{d.name}</li>
+          <button 
+            type="button"
+            class="dropdown-item" 
+            on:click={() => selectDrug(d.name)}
+            on:keydown={(e) => e.key === 'Enter' && selectDrug(d.name)}
+          >
+            {d.name}
+          </button>
         {/each}
-      </ul>
+      </div>
     {/if}
   </div>
 
@@ -341,6 +451,12 @@
       <button on:click={() => {selectedDrugs = []; interactionResults = []; hasFetchedInteractions = false;}}>Clear</button>
       {#if referralToken}<button on:click={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>{/if}
     </div>
+    
+    {#if isSubmitting}
+      <p class="submitting-note typo-body">
+        ⏳ Please wait while we generate your report. This typically takes 25-30 seconds.
+      </p>
+    {/if}
 
     {#if hasFetchedInteractions}
       <div class="interaction-results" in:slide out:slide>
@@ -384,6 +500,77 @@
   </div>
 {/if}
 
+<!-- Standardized Alert Modal -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Notification</h3>
+      <p>{alertMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
 
+<!-- Standardized Confirm Modal -->
+{#if showConfirmModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Confirm Action</h3>
+      <p>{confirmMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small danger" on:click={() => { confirmCallback?.(); showConfirmModal = false; }}>Yes</button>
+        <button class="button small" on:click={() => showConfirmModal = false}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
 
+<!-- Loading Overlay for Report Generation -->
+{#if showLoadingOverlay}
+  <LoadingOverlay 
+    message="Generating your medication assessment report..."
+    showProgress={true}
+    estimatedTime={30}
+  />
+{/if}
 
+<style>
+  .dropdown-item {
+    background: none;
+    border: none;
+    padding: 8px;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    display: block;
+  }
+
+  .dropdown-item:hover {
+    background: #eee;
+  }
+
+  .dropdown-item:focus {
+    background: #eee;
+    outline: 2px solid #007bff;
+    outline-offset: -2px;
+  }
+  
+  .submitting-note {
+    text-align: center;
+    color: var(--color-text-muted, #6c757d);
+    margin-top: 1rem;
+    font-style: italic;
+    grid-column: 1 / -1;
+  }
+  
+  .company-logo {
+    max-height: 60px;
+    max-width: 200px;
+    object-fit: contain;
+  }
+</style>

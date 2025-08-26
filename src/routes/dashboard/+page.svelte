@@ -2,11 +2,41 @@
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import BottomBar from '$lib/components/BottomBar.svelte';
+  import { fade, fly } from 'svelte/transition';
 
-  const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+
+  export let data: { userCategory: string; isAdmin: boolean; isApprover: boolean };
+
+  const userCategory = data.userCategory;
+  const isAdmin = data.isAdmin;
+  const isApprover = data.isApprover;
+  
+  console.log('Dashboard frontend data:', data);
+  console.log('isApprover value:', isApprover);
+
+
+  let companySearchTerm = '';
+  let activeActionEmployee: any = null;
+  let activeReportsEmployee: Employee | null = null;
+  let editingReferralId: number | null = null;
+  let editReferralBuffer: any = {};
+  let companySearch = '';
+  let companySuggestions: string[] = [];
+  let editingCompanyField: number | null = null;
+
+  // Modal state for company editing
+  let showCompanyModal = false;
+  let companyModalSearch = '';
+  let companyModalSuggestions: string[] = [];
+  let editingReferralForCompany: Employee | null = null;
+  let showReferralEditModal = false;
+  let showCreateSiteModal = false;
+  let createSiteData = { name: '', company: '', address: '', city: '', state: '', postal_code: '' };
+
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
   let isEmployee: boolean | null = null;
+  let userData: any = null;
 
   interface HistoryRow {
     id: number;
@@ -16,13 +46,14 @@
   }
   let historyRows: HistoryRow[] = [];
   let accessCode = '';
+  let copyFeedback = false; // Add this line for copy feedback
 
   interface Interaction {
     selected_drugs: string;
     level?: string;
     timestamp?: string; // ISO string
   }
-interface Employee {
+  interface Employee {
   id: number;
   first_name: string;
   last_name: string;
@@ -30,23 +61,68 @@ interface Employee {
   site: string;
   email: string;
   date_of_birth: string;
+  company?: string; // ✅ Add this line
   last_use_date?: string;
   showInteractions?: boolean;
   interactions?: Interaction[];
-  generatedReports?: string[];
+    generatedReports?: Report[];
   phase_status?: string;
   uses?: number; 
   token?: string;
   can_submit?: boolean;
   access_code?: string;
+  created_at?: string;
+  status?: string;
 }
 
+  type Report = {
+    id: number;
+    severity: 'Minor' | 'Moderate' | 'Major';
+    created_at: string;
+    file_name: string;
+  };
+
+  
 
   let employees: Employee[] = [];
+  let filteredEmployees: Employee[] = [];
   let generatedReports: string[] = [];
   let sortColumn: string | null = null;
   let sortAscending = true;
   let searchTerm = '';
+  //let isAdminProvider = false;
+  let showConfirmDelete = false;
+  let referralToDeleteToken: string | null = null;
+  
+  // Modal states
+  let showAlertModal = false;
+  let showConfirmModal = false;
+  let alertMessage = '';
+  let confirmMessage = '';
+  let confirmCallback: (() => void) | null = null;
+  
+  // Phase Status modal state
+  let showJourneyModal = false;
+  let activeJourneyEmployee: Employee | null = null;
+  let journeyModalPosition = { x: 0, y: 0 };
+
+  // Current Status modal state
+  let showCurrentStatusModal = false;
+  let activeCurrentStatusEmployee: Employee | null = null;
+  let currentStatusModalPosition = { x: 0, y: 0 };
+
+  // Filter state
+  let showFilterModal = false;
+  let filterCriteria = {
+    company: '',
+    role: '',
+    site: '',
+    email: '',
+    status: '',
+    phase_status: '',
+    access_code: ''
+  };
+
 
 
   /************************************************
@@ -58,49 +134,82 @@ interface Employee {
 
 onMount(async () => {
   try {
-    const userRes = await fetch(`${BASE_URL}/api/user`, { credentials: 'include' });
-    if (!userRes.ok) {
-      const errData = await userRes.json();
-      alert(errData.error || 'Not logged in');
-      window.location.href = '/login';
-      return;
-    }
-    const userData = await userRes.json();
-    isEmployee = userData.is_employee;
-
     if (isEmployee) {
       await fetchHistory();
     } else {
       await fetchEmployeesAndAllInteractions();
-      await fetchGeneratedReports(); // <-- add this
+      await fetchGeneratedReports();
     }
+
+    // Add click outside listener to hide suggestions
+    document.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.company-input-wrapper') && !target.closest('.site-input-wrapper') && !target.closest('.suggestions')) {
+        hideCompanySuggestions();
+        if (editReferralBuffer.site_suggestions) {
+          editReferralBuffer.site_suggestions = [];
+        }
+      }
+    });
   } catch (err) {
-    console.error('Error fetching user info:', err);
-    alert('Failed to fetch user information');
-    window.location.href = '/login';
+    console.error('Error in onMount:', err);
   }
 });
 
-async function resetUses(token: string) {
-  const confirmReset = confirm('Are you sure you want to reset this referral\'s submission limit?');
-  if (!confirmReset) return;
 
-  const res = await fetch(`${BASE_URL}/api/reactivateReferral`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token })
-  });
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    alert(err.error || 'Error resetting uses');
-    return;
+function confirmDeleteReferral(token: string) {
+  referralToDeleteToken = token;
+  showConfirmDelete = true;
+}
+
+
+
+async function deleteReferral() {
+  if (!referralToDeleteToken) return;
+
+  try {
+    const res = await fetch(`${BASE_URL}/api/archiveReferral`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ token: referralToDeleteToken })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      showAlert(err.error || 'Failed to delete referral');
+    } else {
+      filteredEmployees = filteredEmployees.filter(e => e.token !== referralToDeleteToken);
+    }
+  } catch (err) {
+    console.error(err);
+    showAlert('Server error deleting referral');
+  } finally {
+    showConfirmDelete = false;
+    referralToDeleteToken = null;
   }
+}
 
-  alert('Submission access has been reset.');
-  await fetchEmployeesAndAllInteractions(); // or whatever your refresh method is
+async function resetUses(token: string) {
+  showConfirm('Are you sure you want to reset this referral\'s submission limit?', async () => {
+    const res = await fetch(`${BASE_URL}/api/reactivateReferral`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    });
 
-  await fetchGeneratedReports();
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showAlert(err.error || 'Error resetting uses');
+      return;
+    }
+
+    showAlert('Submission access has been reset.');
+    await fetchEmployeesAndAllInteractions(); // or whatever your refresh method is
+
+    await fetchGeneratedReports();
+  });
 }
 
 async function loadAccessCode() {
@@ -115,6 +224,13 @@ async function loadAccessCode() {
     console.log('Parsed data:', data);
 
     accessCode = data.client_access_code;
+    
+    // Also set userData from the same response
+    userData = data;
+    isEmployee = userData.is_employee;
+    
+    // Debug: log userData to see what's available
+    console.log('userData loaded:', userData);
   } catch (err) {
     console.error('Failed to fetch access code:', err);
   }
@@ -122,24 +238,390 @@ async function loadAccessCode() {
 
   function copyAccessCode() {
     navigator.clipboard.writeText(accessCode);
+    copyFeedback = true; // Set feedback to true on copy
+    setTimeout(() => {
+      copyFeedback = false; // Reset feedback after 2 seconds
+    }, 2000);
+  }
+
+  function startEditReferral(emp: Employee) {
+    editingReferralId = emp.id;
+    editReferralBuffer = { 
+      first_name: emp.first_name,
+      last_name: emp.last_name,
+      role: emp.role,
+      site: emp.site,
+      email: emp.email,
+      date_of_birth: emp.date_of_birth,
+      company: emp.company
+    };
+  }
+
+  function cancelEditReferral() {
+    editingReferralId = null;
+    editReferralBuffer = {};
+    showReferralEditModal = false;
+    editingReferralForCompany = null;
+  }
+
+  async function saveReferral() {
+    // Validate required fields
+    if (!editReferralBuffer.first_name?.trim()) {
+      showAlert('First name is required');
+      return;
+    }
+    if (!editReferralBuffer.last_name?.trim()) {
+      showAlert('Last name is required');
+      return;
+    }
+    if (!editReferralBuffer.company?.trim()) {
+      showAlert('Company is required');
+      return;
+    }
+    if (!editReferralBuffer.role?.trim()) {
+      showAlert('Role is required');
+      return;
+    }
+    if (!editReferralBuffer.email?.trim()) {
+      showAlert('Email is required');
+      return;
+    }
+    if (!editReferralBuffer.date_of_birth) {
+      showAlert('Date of birth is required');
+      return;
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(editReferralBuffer.email.trim())) {
+      showAlert('Please enter a valid email address');
+      return;
+    }
+
+    try {
+      const res = await fetch(`${BASE_URL}/api/updateReferral`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          referralId: editingReferralId,
+          ...editReferralBuffer
+        })
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        showAlert(errorData.error || 'Failed to update referral');
+        return;
+      }
+
+      // Update the employee in the local array
+      const idx = employees.findIndex(e => e.id === editingReferralId);
+      if (idx !== -1) {
+        employees[idx] = { ...employees[idx], ...editReferralBuffer };
+        employees = [...employees]; // Trigger reactivity
+      }
+
+      editingReferralId = null;
+      editReferralBuffer = {};
+      editingCompanyField = null;
+      showReferralEditModal = false;
+      showAlert('Referral updated successfully');
+    } catch (err) {
+      console.error('Error updating referral:', err);
+      showAlert('Server error updating referral');
+    }
+  }
+
+  async function fetchCompanySuggestions() {
+    const raw = companySearch.trim();
+    if (raw.length < 1) {
+      companySuggestions = [];
+      return;
+    }
+
+    try {
+      const query = encodeURIComponent(raw);
+      const url = `${BASE_URL}/api/clients?query=${query}`;
+
+      const res = await fetch(url, { credentials: 'include' });
+      const data = await res.json();
+
+      const matches = Array.isArray(data)
+        ? data.map((c: { company_name: string }) => c.company_name)
+        : [];
+
+      const createOption = `+ Create Company`;
+      companySuggestions = [...matches, createOption];
+    } catch (err) {
+      console.error('Company lookup failed:', err);
+      companySuggestions = [`+ Create Company`];
+    }
+  }
+
+  function selectCompany(name: string) {
+    if (name.startsWith('+ Create Company')) {
+      const raw = companySearch.trim();
+      window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
+    } else {
+      editReferralBuffer.company = name;
+      companySearch = '';
+      companySuggestions = [];
+    }
+  }
+
+  // Modal company search functions
+  async function fetchCompanyModalSuggestions() {
+    const raw = companyModalSearch.trim();
+    
+    if (raw.length < 1) {
+      companyModalSuggestions = [];
+      // If company field is cleared, also clear the editReferralBuffer.company
+      if (editReferralBuffer.company !== raw) {
+        editReferralBuffer.company = raw;
+      }
+      return;
+    }
+
+    try {
+      const query = encodeURIComponent(raw);
+      const res = await fetch(`${BASE_URL}/api/clients?query=${query}`, { credentials: 'include' });
+      const data = await res.json();
+
+      const matches = Array.isArray(data)
+        ? data.map((c: { company_name: string }) => c.company_name)
+        : [];
+
+      const createOption = `+ Create Company`;
+      companyModalSuggestions = [...matches, createOption];
+    } catch (err) {
+      console.error('Company lookup failed:', err);
+      companyModalSuggestions = [`+ Create Company`];
+    }
+  }
+
+  function selectCompanyModal(name: string) {
+    if (name.startsWith('+ Create Company')) {
+      const raw = companyModalSearch.trim();
+      window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
+    } else {
+      editReferralBuffer.company = name;
+      companyModalSearch = name; // Keep the selected company visible
+      companyModalSuggestions = [];
+      showCompanyModal = false;
+      editingReferralForCompany = null;
+    }
+  }
+
+  function openCompanyModal(emp: Employee) {
+    editingReferralForCompany = emp;
+    companyModalSearch = emp.company || '';
+    companyModalSuggestions = [];
+    showCompanyModal = true;
+  }
+
+  function openReferralEditModal(emp: Employee) {
+    editingReferralId = emp.id;
+    
+    // Format date for HTML date input (YYYY-MM-DD)
+    let formattedDate = '';
+    if (emp.date_of_birth) {
+      const date = new Date(emp.date_of_birth);
+      if (!isNaN(date.getTime())) {
+        formattedDate = date.toISOString().split('T')[0];
+      }
+    }
+    
+    editReferralBuffer = {
+      first_name: emp.first_name,
+      last_name: emp.last_name,
+      role: emp.role,
+      site: emp.site,
+      site_search: emp.site,
+      site_suggestions: [],
+      email: emp.email,
+      date_of_birth: formattedDate,
+      company: emp.company
+    };
+    companyModalSearch = emp.company || ''; // Initialize search with current company
+    editingReferralForCompany = emp;
+    showReferralEditModal = true;
+  }
+
+  function selectCompanyInline(name: string) {
+    if (name.startsWith('+ Create Company')) {
+      const raw = companyModalSearch.trim();
+      window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
+    } else {
+      editReferralBuffer.company = name;
+      companyModalSearch = name; // Set the selected company name in the input field
+      companyModalSuggestions = [];
+      // Clear site when company changes
+      editReferralBuffer.site = '';
+      editReferralBuffer.site_search = '';
+      editReferralBuffer.site_suggestions = [];
+    }
+  }
+
+  function hideCompanySuggestions() {
+    companyModalSuggestions = [];
+  }
+
+  async function createSite() {
+    try {
+      // Get company ID from company name
+      const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(createSiteData.company)}`, { credentials: 'include' });
+      const companyData = await companyRes.json();
+      const companyId = companyData.find((c: any) => c.company_name === createSiteData.company)?.id;
+
+      if (!companyId) {
+        showAlert('Company not found');
+        return;
+      }
+
+      // Prepare data with client_id instead of company name
+      const siteData = {
+        name: createSiteData.name,
+        client_id: companyId,
+        address: createSiteData.address,
+        city: createSiteData.city,
+        state: createSiteData.state,
+        postal_code: createSiteData.postal_code
+      };
+      
+      console.log('Creating site with data:', siteData);
+
+      const response = await fetch(`${BASE_URL}/api/sites`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(siteData)
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        showAlert(error.error || 'Failed to create site');
+        return;
+      }
+
+      const result = await response.json();
+      showAlert('Site created successfully!');
+      
+      // Auto-populate the site field in the edit referral modal
+      editReferralBuffer.site = result.name;
+      editReferralBuffer.site_search = result.name;
+      
+      // Close the create site modal
+      showCreateSiteModal = false;
+      
+      // Clear the form
+      createSiteData = { name: '', company: '', address: '', city: '', state: '', postal_code: '' };
+      
+      // Clear site suggestions
+      editReferralBuffer.site_suggestions = [];
+    } catch (err) {
+      console.error('Error creating site:', err);
+      showAlert('Server error creating site');
+    }
+  }
+
+  function openCreateSiteModal() {
+    createSiteData.company = editReferralBuffer.company || '';
+    showCreateSiteModal = true;
+  }
+
+  async function fetchSiteModalSuggestions() {
+    if (!editReferralBuffer.company) {
+      return;
+    }
+
+    const raw = editReferralBuffer.site_search?.trim() || '';
+    if (raw.length < 1) {
+      return;
+    }
+
+    try {
+      // Get company ID first
+      const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(editReferralBuffer.company)}`, { credentials: 'include' });
+      const companyData = await companyRes.json();
+      const companyId = companyData.find((c: any) => c.company_name === editReferralBuffer.company)?.id;
+
+      if (!companyId) {
+        return;
+      }
+
+      // Get sites for this company
+      const sitesRes = await fetch(`${BASE_URL}/api/sites?company_id=${companyId}`, { credentials: 'include' });
+      const sitesData = await sitesRes.json();
+
+      const matches = sitesData
+        .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
+        .map((s: any) => s.name);
+
+      const createOption = `+ Create Site`;
+      editReferralBuffer.site_suggestions = [...matches, createOption];
+    } catch (err) {
+      console.error('Site lookup failed:', err);
+      editReferralBuffer.site_suggestions = [`+ Create Site "${raw}"`];
+    }
+  }
+
+  function selectSiteModal(name: string) {
+    if (name.startsWith('+ Create Site')) {
+      openCreateSiteModal();
+    } else {
+      editReferralBuffer.site = name;
+      editReferralBuffer.site_search = ''; // Clear search after selection
+      editReferralBuffer.site_suggestions = [];
+    }
+  }
+
+  function startEditCompany(emp: Employee) {
+    editingCompanyField = emp.id;
+    companySearch = emp.company || '';
+    companySuggestions = [];
+  }
+
+  // Modal helper functions
+  function showAlert(message: string) {
+    alertMessage = message;
+    showAlertModal = true;
+  }
+
+  function showConfirm(message: string, callback: () => void) {
+    confirmMessage = message;
+    confirmCallback = callback;
+    showConfirmModal = true;
   }
 
 
 async function fetchGeneratedReports() {
-  try {
-    const fetches = employees.map(async (emp) => {
-      const res = await fetch(`${BASE_URL}/api/referralReports?referralId=${emp.id}`, { credentials: 'include' });
-      if (res.ok) {
-        const files = await res.json();
-        emp.generatedReports = files; // add to each employee
-      }
-    });
-    await Promise.all(fetches);
-    employees = [...employees]; // trigger reactivity
-  } catch (err) {
-    console.error('Error fetching referral reports:', err);
+    try {
+      await Promise.all(
+        employees.map(async (emp) => {
+          const res = await fetch(
+            `${BASE_URL}/api/referralReports?referralId=${emp.id}`,
+            { credentials: 'include' }
+          );
+          if (res.ok) {
+            const files: Report[] = await res.json();
+            emp.generatedReports = files;
+          }
+        })
+      );
+      employees = [...employees];
+    } catch (err) {
+      console.error('Error fetching referral reports:', err);
+    }
   }
-}
+
+    function formatDate(dt: string) {
+    return new Date(dt).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  }
 
   async function sendReferralLink(emp: Employee) {
   try {
@@ -151,14 +633,14 @@ async function fetchGeneratedReports() {
     });
 
     if (res.ok) {
-      alert(`Referral link sent to ${emp.email}`);
+      showAlert(`Referral link sent to **${emp.first_name} ${emp.last_name}** (${emp.email})`);
     } else {
       const errorData = await res.json();
-      alert(errorData.error || 'Failed to send referral link');
+      showAlert(errorData.error || 'Failed to send referral link');
     }
   } catch (err) {
     console.error('Error sending referral link:', err);
-    alert('Server error while sending link');
+    showAlert('Server error while sending link');
   }
 }
 
@@ -173,18 +655,16 @@ async function fetchEmployeesAndAllInteractions() {
     const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
     if (!res.ok) {
       const errorData = await res.json();
-      alert(errorData.error || 'Failed to load employees');
+      showAlert(errorData.error || 'Failed to load employees');
       return;
     }
     const data: Employee[] = await res.json();
 
-    // 2) For each employee, fetch interactions and phase status
+    // 2) For each employee, fetch interactions and most recent history record
     const fetches = data.map(async (emp) => {
       try {
-        const [iRes, sRes] = await Promise.all([
-          fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, { credentials: 'include' }),
-          fetch(`${BASE_URL}/api/employeeStatus?empId=${emp.id}`, { credentials: 'include' })
-        ]);
+        // Fetch interactions
+        const iRes = await fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, { credentials: 'include' });
 
         if (iRes.ok) {
           const iData: Interaction[] = await iRes.json();
@@ -193,11 +673,17 @@ async function fetchEmployeesAndAllInteractions() {
           console.error('Interaction fetch failed for', emp.id);
         }
 
-        if (sRes.ok) {
-          const statusData = await sRes.json();
-          emp.phase_status = statusData.phase_status || '';
+        // Fetch most recent history record for phase_status
+        const hRes = await fetch(`${BASE_URL}/api/history?referral_name=${encodeURIComponent(emp.first_name + ' ' + emp.last_name)}&limit=1&sort=timestamp:desc`, { credentials: 'include' });
+        
+        if (hRes.ok) {
+          const hData = await hRes.json();
+          if (hData && hData.length > 0) {
+            // Update phase_status from the most recent history record
+            emp.phase_status = hData[0].phase_status || emp.phase_status;
+          }
         } else {
-          console.error('Status fetch failed for', emp.id);
+          console.error('History fetch failed for', emp.id);
         }
       } catch (err) {
         console.error('Error fetching data for employee', emp.id, err);
@@ -207,11 +693,15 @@ async function fetchEmployeesAndAllInteractions() {
     // Wait for all fetches to complete
     await Promise.all(fetches);
     employees = data;
+    filteredEmployees = [...employees]; // Initialize filtered employees
   } catch (err) {
     console.error('Error fetching employees', err);
-    alert('Server error fetching employees');
+    showAlert('Server error fetching employees');
   }
 }
+
+
+
 
 
   /************************************************
@@ -222,14 +712,14 @@ async function fetchEmployeesAndAllInteractions() {
       const res = await fetch(`${BASE_URL}/api/history`, { credentials: 'include' });
       if (!res.ok) {
         const errorData = await res.json();
-        alert(errorData.error || 'Failed to load history');
+        showAlert(errorData.error || 'Failed to load history');
         return;
       }
       const data = await res.json();
       historyRows = data; // keep ISO, format on display
     } catch (err) {
       console.error('Error fetching history:', err);
-      alert('Server error fetching interaction history');
+      showAlert('Server error fetching interaction history');
     }
   }
 
@@ -240,8 +730,25 @@ async function fetchEmployeesAndAllInteractions() {
     window.location.href = '/tool';
   }
 
-  function handleLogout() {
-    window.location.href = '/login';
+  async function handleLogout() {
+    try {
+      const res = await fetch(`${BASE_URL}/api/logout`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        window.location.href = '/';
+      } else {
+        console.error('Logout failed');
+        // Fallback: redirect anyway
+        window.location.href = '/';
+      }
+    } catch (err) {
+      console.error('Error during logout:', err);
+      // Fallback: redirect anyway
+      window.location.href = '/';
+    }
   }
 
   /************************************************
@@ -258,7 +765,7 @@ async function fetchEmployeesAndAllInteractions() {
 
     employees = [...employees].sort((a, b) => {
       switch (column) {
-        case 'full_name': {
+        case 'patient_name': {
           const valA = a.first_name + ' ' + a.last_name;
           const valB = b.first_name + ' ' + b.last_name;
           const res = valA.localeCompare(valB);
@@ -272,15 +779,21 @@ async function fetchEmployeesAndAllInteractions() {
           const res = a.site.localeCompare(b.site);
           return sortAscending ? res : -res;
         }
+        case 'company': {
+          const valA = a.company || '';
+          const valB = b.company || '';
+          const res = valA.localeCompare(valB);
+          return sortAscending ? res : -res;
+        }
         case 'email': {
           const res = a.email.localeCompare(b.email);
           return sortAscending ? res : -res;
         }
-        case 'dob': {
+        case 'date_of_birth': {
           const res = a.date_of_birth.localeCompare(b.date_of_birth);
           return sortAscending ? res : -res;
         }
-        case 'recent': {
+        case 'last_use_date': {
           const valA = a.last_use_date ?? '';
           const valB = b.last_use_date ?? '';
           const res = valA.localeCompare(valB);
@@ -292,10 +805,25 @@ async function fetchEmployeesAndAllInteractions() {
           const pB = getStatusPriority(b);
           return sortAscending ? pA - pB : pB - pA;
         }
+        case 'phase_status': {
+          const valA = a.phase_status || '';
+          const valB = b.phase_status || '';
+          const res = valA.localeCompare(valB);
+          return sortAscending ? res : -res;
+        }
+        case 'access_code': {
+          const valA = a.access_code || '';
+          const valB = b.access_code || '';
+          const res = valA.localeCompare(valB);
+          return sortAscending ? res : -res;
+        }
         default:
           return 0;
       }
     });
+
+    // Update filteredEmployees to maintain consistency with the sorted employees
+    filteredEmployees = [...employees];
   }
 
   // Helper: get numeric priority for status
@@ -310,14 +838,15 @@ async function fetchEmployeesAndAllInteractions() {
     }
   }
 
-  /************************************************
+    /************************************************
    * Utility: Format Dates for Display
    ************************************************/
-  function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
+     function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
     if (!isoString) return '';
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return ''; // invalid date fallback
 
+    // Backend already returns timezone-adjusted dates, just format them
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
@@ -383,13 +912,18 @@ async function fetchEmployeesAndAllInteractions() {
    * Determine the "Status" pill for an employee's most recent reaction date:
    */
   function getStatusForMostRecentDate(emp: Employee) {
-    if (!emp.last_use_date) {
+    // If no last_use_date but status indicates a report was sent, show status
+    if (!emp.last_use_date && !(emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok')) {
       return null;
     }
     if (!emp.interactions || emp.interactions.length === 0) {
-      return { cssClass: 'Minor', text: '✓' };
+      return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
     }
 
+    if (!emp.last_use_date) {
+      return null;
+    }
+    
     const empDateMs = new Date(emp.last_use_date).getTime();
     if (isNaN(empDateMs)) {
       return null;
@@ -404,7 +938,7 @@ async function fetchEmployeesAndAllInteractions() {
     });
 
     if (latest.length === 0) {
-      return { cssClass: 'Minor', text: '✓' };
+      return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
     }
 
     // Among these interactions, find the highest severity
@@ -419,13 +953,24 @@ async function fetchEmployeesAndAllInteractions() {
       }
     }
 
+    // Map severity to fitness for duty status
     if (maxLevel === 'Moderate') {
-      return { cssClass: 'Moderate', text: '—' };
+      return { cssClass: 'fit-with-precautions', text: 'Fit with Precautions' };
     } else if (maxLevel === 'Major') {
-      return { cssClass: 'Major', text: '✕' };
+      return { cssClass: 'unfit-for-duty', text: 'Unfit for Duty' };
     } else {
-      return { cssClass: 'Minor', text: '✓' };
+      return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
     }
+  }
+
+  function statusClass(emp: Employee): string {
+    const s = getStatusForMostRecentDate(emp);
+    return s ? s.cssClass : '';
+  }
+
+  function statusText(emp: Employee): string {
+    const s = getStatusForMostRecentDate(emp);
+    return s ? s.text : '';
   }
 
   // Utility for displaying drug pairs
@@ -441,177 +986,1583 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   // Filter employees by searchTerm
-  $: filteredEmployees = employees.filter((e) => {
-    const fullName = `${e.first_name} ${e.last_name}`.toLowerCase();
-    const emailLower = (e.email || '').toLowerCase();
-    const roleLower = (e.role || '').toLowerCase();
-    const siteLower = (e.site || '').toLowerCase();
-    const search = searchTerm.toLowerCase();
+  function filterEmployees() {
+    if (!searchTerm.trim()) {
+      filteredEmployees = [...employees];
+    } else {
+      const search = searchTerm.toLowerCase();
+      filteredEmployees = employees.filter(employee => 
+        employee.first_name.toLowerCase().includes(search) ||
+        employee.last_name.toLowerCase().includes(search) ||
+        employee.role.toLowerCase().includes(search) ||
+        (employee.company && employee.company.toLowerCase().includes(search)) ||
+        employee.email.toLowerCase().includes(search) ||
+        (employee.site && employee.site.toLowerCase().includes(search))
+      );
+    }
+  }
 
-    return (
-      fullName.includes(search) ||
-      emailLower.includes(search) ||
-      roleLower.includes(search) ||
-      siteLower.includes(search)
-    );
-  });
+  // Phase Status modal functions
+  function showPhaseStatus(emp: Employee, event: MouseEvent) {
+    activeJourneyEmployee = emp;
+    journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 400); // width: 300, height: 400
+    showJourneyModal = true;
+  }
+
+  function hidePhaseStatus() {
+    showJourneyModal = false;
+    activeJourneyEmployee = null;
+  }
+
+  // Current Status modal functions
+  function showCurrentStatus(emp: Employee, event: MouseEvent) {
+    activeCurrentStatusEmployee = emp;
+    currentStatusModalPosition = calculateModalPosition(event.clientX, event.clientY, 320, 280); // width: 320, height: 280
+    showCurrentStatusModal = true;
+  }
+
+  function hideCurrentStatus() {
+    showCurrentStatusModal = false;
+    activeCurrentStatusEmployee = null;
+  }
+
+  // Calculate modal position to keep it within viewport bounds
+  function calculateModalPosition(mouseX: number, mouseY: number, modalWidth: number, modalHeight: number) {
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    
+    // Header height (approximately 80px) and some padding
+    const topBound = 100;
+    // Bottom bound with some padding
+    const bottomBound = viewportHeight - 50;
+    
+    let x = mouseX;
+    let y = mouseY;
+    
+    // Adjust X position if modal would go off right edge
+    if (x + modalWidth > viewportWidth - 20) {
+      x = viewportWidth - modalWidth - 20;
+    }
+    
+    // Adjust X position if modal would go off left edge
+    if (x < 20) {
+      x = 20;
+    }
+    
+    // Smart Y positioning: decide whether to show above or below cursor
+    const spaceAbove = mouseY - topBound;
+    const spaceBelow = bottomBound - mouseY;
+    
+    if (spaceAbove >= modalHeight) {
+      // Enough space above cursor - position modal above
+      y = mouseY - modalHeight;
+    } else if (spaceBelow >= modalHeight) {
+      // Enough space below cursor - position modal below
+      y = mouseY + 20; // Small offset from cursor
+    } else {
+      // Not enough space in either direction - fit it in the available space
+      if (spaceAbove > spaceBelow) {
+        // More space above - position above with clipping
+        y = topBound;
+      } else {
+        // More space below - position below with clipping
+        y = bottomBound - modalHeight;
+      }
+    }
+    
+    // Final bounds check to ensure modal stays within viewport
+    if (y < topBound) {
+      y = topBound;
+    }
+    if (y + modalHeight > bottomBound) {
+      y = bottomBound - modalHeight;
+    }
+    
+    return { x, y };
+  }
+
+  // Get journey steps for a referral
+  function getJourneySteps(emp: Employee) {
+    // Format status for display
+    const formatStatus = (status: string) => {
+      return status.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+    };
+
+    // Map the actual phase status to the correct journey step
+    let currentStep = 0;
+    let completedSteps = 0;
+
+    // Step 1: Referral Created (always completed)
+    currentStep = 1;
+    completedSteps = 1;
+
+    // Step 2: Active & Available (completed if can_submit is true)
+    if (emp.can_submit) {
+      currentStep = 2;
+      completedSteps = 2;
+    }
+
+    // Step 3: Awaiting Submission (completed if status is not awaiting-submission)
+    if (emp.status !== 'awaiting-submission') {
+      currentStep = 3;
+      completedSteps = 3;
+    }
+
+    // Step 4: Drug Check Submitted (completed if there's a last_use_date or if status indicates a report was sent)
+    if (emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok') {
+      currentStep = 4;
+      completedSteps = 4;
+    }
+
+    // Step 5: Report Sent (completed if status indicates report was sent)
+    if (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok') {
+      currentStep = 5;
+      completedSteps = 5;
+    }
+
+    const steps = [
+      { 
+        id: 'created', 
+        label: 'Referral Created', 
+        status: 'completed', 
+        date: emp.created_at,
+        description: 'Referral has been created and is ready for use'
+      },
+      { 
+        id: 'active', 
+        label: 'Active & Available', 
+        status: completedSteps >= 2 ? 'completed' : (currentStep === 2 ? 'current' : 'pending'), 
+        date: emp.created_at,
+        description: 'Referral is active and can be used for drug checks'
+      },
+      { 
+        id: 'awaiting', 
+        label: 'Awaiting Submission', 
+        status: completedSteps >= 3 ? 'completed' : (currentStep === 3 ? 'current' : 'pending'), 
+        date: emp.created_at,
+        description: 'Referral is waiting for user to submit a drug interaction check'
+      },
+      { 
+        id: 'submitted', 
+        label: 'Drug Check Submitted', 
+        status: completedSteps >= 4 ? 'completed' : (currentStep === 4 ? 'current' : 'pending'), 
+        date: emp.last_use_date || (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? emp.created_at : null),
+        description: 'User has submitted a drug interaction check'
+      },
+      { 
+        id: 'report', 
+        label: 'Report Sent', 
+        status: completedSteps >= 5 ? 'completed' : (currentStep === 5 ? 'current' : 'pending'), 
+        date: emp.last_use_date || (emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? emp.created_at : null),
+        description: getStatusDescription(emp.status)
+      }
+    ];
+    
+    return steps;
+  }
+
+  // Get description for each status
+  function getStatusDescription(status: string | undefined): string {
+    if (!status) return 'Status: Unknown';
+    
+    switch (status) {
+      case 'awaiting-submission':
+        return 'Referral is waiting for user to submit a drug interaction check';
+      case 'report-sent':
+        return 'Standard report has been generated and sent to the user';
+      case 'consult-sent':
+        return 'Consultation report has been generated and sent';
+      case 'awaiting-employer-ok':
+        return 'Consultation report sent, waiting for employer approval';
+      default:
+        return 'Status: ' + status;
+    }
+  }
+
+  // Apply filters function
+  function applyFilters() {
+    filteredEmployees = employees.filter(emp => {
+      if (filterCriteria.company && !emp.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) return false;
+      if (filterCriteria.role && !emp.role.toLowerCase().includes(filterCriteria.role.toLowerCase())) return false;
+      if (filterCriteria.site && !emp.site?.toLowerCase().includes(filterCriteria.site.toLowerCase())) return false;
+      if (filterCriteria.email && !emp.email.toLowerCase().includes(filterCriteria.email.toLowerCase())) return false;
+      if (filterCriteria.status && !emp.status?.toLowerCase().includes(filterCriteria.status.toLowerCase())) return false;
+      if (filterCriteria.phase_status && !emp.phase_status?.toLowerCase().includes(filterCriteria.phase_status.toLowerCase())) return false;
+      if (filterCriteria.access_code && !emp.access_code?.toLowerCase().includes(filterCriteria.access_code.toLowerCase())) return false;
+      return true;
+    });
+    showFilterModal = false;
+  }
+
+  // Clear filters function
+  function clearFilters() {
+    filterCriteria = {
+      company: '',
+      role: '',
+      site: '',
+      email: '',
+      status: '',
+      phase_status: '',
+      access_code: ''
+    };
+    filteredEmployees = [...employees];
+    showFilterModal = false;
+  }
 </script>
+
+
 
 <!-- Top Bar -->
 <div class="top-bar">
-  <div class="logo centered"><span>Ready</span>Med<span>Go</span></div>
-
-  {#if accessCode}
-    <div class="access-code-bar">
-     <span class="typo-body">Code: <strong>{accessCode}</strong></span>
-
-      <button class="button" on:click={copyAccessCode}>Copy</button>
-    </div>
-  {/if}
-
-  <button class="button" on:click={handleLogout}>Log Out</button>
-</div>
-
-<div class="content-container">
-  
-    <div class="employer-panel">
-      <div class="table-header-bar">
-        <input
-          type="text"
-          class="input-base search-input typo-body"
-          placeholder="Search employees..."
-          bind:value={searchTerm}
-        />
-        <button
-          class="button new-referral-button"
-          on:click={() => (window.location.href = '/referral')}
-        >
-          New Referral
+  <!-- Left: Access Code -->
+  <div class="top-bar-left">
+    {#if accessCode}
+      <div class="access-code-pill">
+        <span class="typo-body">Code: <strong>{accessCode}</strong></span>
+        <button class="button copy-button" on:click={copyAccessCode}>
+          {copyFeedback ? 'Copied!' : 'Copy'}
         </button>
       </div>
+    {/if}
+  </div>
 
-      <table class="employer-table">
-        <thead>
-          <tr>
-            <th></th>
-            <th on:click={() => sortBy('full_name')} class="sortable typo-body">Full Name {#if sortColumn === 'full_name'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th on:click={() => sortBy('role')} class="sortable typo-body">Role {#if sortColumn === 'role'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th on:click={() => sortBy('site')} class="sortable typo-body">Site {#if sortColumn === 'site'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th on:click={() => sortBy('email')} class="sortable typo-body">Email {#if sortColumn === 'email'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th on:click={() => sortBy('dob')} class="sortable typo-body">Date of Birth {#if sortColumn === 'dob'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th on:click={() => sortBy('recent')} class="sortable typo-body">Last Use Date {#if sortColumn === 'recent'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th on:click={() => sortBy('status')} class="sortable typo-body">Status {#if sortColumn === 'status'}{sortAscending ? ' ▲' : ' ▼'}{/if}</th>
-            <th class="typo-body">Phase Status</th>
-            <th></th>
-            <th></th>
-            <th class="typo-body">Access Code</th>
-            <th class="typo-body">View Report</th>
-          </tr>
-        </thead>
+  <!-- Center: Logo -->
+  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
 
-        <tbody>
-          {#each filteredEmployees as emp, idx}
-            <tr>
-              <td>
-                {#if emp.can_submit}
-                  <span style="color: green; font-size: 2em; text-shadow: 0 0 8px limegreen;">●</span>
-                {:else}
-                  <span style="color: red; font-size: 2em; text-shadow: 0 0 8px crimson;">●</span>
-                {/if}
-              </td>
-              <td class="typo-body">{emp.first_name} {emp.last_name}</td>
-              <td class="typo-body">{emp.role}</td>
-              <td class="typo-body">{emp.site}</td>
-              <td class="typo-body">{emp.email}</td>
-              <td class="typo-body">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
-              <td class="typo-body">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
-              <td>
-                {#if emp.last_use_date && getStatusForMostRecentDate(emp)}
-                  <span class="severity-pill {getStatusForMostRecentDate(emp).cssClass} typo-body">
-                    {getStatusForMostRecentDate(emp).text}
-                  </span>
-                {/if}
-              </td>
-              <td class="typo-body">{emp.phase_status || '—'}</td>
-              <td><button class="button" on:click={() => resetUses(emp.token)}>Reset</button></td>
-              <td><button class="button" on:click={() => sendReferralLink(emp)}>Send Link</button></td>
-              <td class="typo-body">{emp.access_code || '—'}</td>
-              <td>
-                {#if emp.generatedReports && emp.generatedReports.length > 0}
-                  <a
-                    href={`${BASE_URL}/reports/generated/${emp.generatedReports[0]}`}
-                    target="_blank"
-                    rel="noopener"
-                    class="button"
-                  >
-                    View
-                  </a>
-                {:else}
-                  <span class="typo-body" style="color: #777;">—</span>
-                {/if}
-              </td>
-            </tr>
-
-            {#if emp.showInteractions}
-              <tr class="{isLastEmployee(emp, idx) ? 'last-dropdown' : ''}">
-                <td colspan="14" class="interaction-details">
-                  <div
-                    class="slide-container"
-                    in:slide={{ duration: 600, easing: cubicOut }}
-                    out:slide={{ duration: 600, easing: cubicOut }}
-                  >
-                    <div class="inner-slide">
-                      {#if emp.interactions && emp.interactions.length > 0}
-                        <table class="interaction-table no-bottom-border">
-                          <thead>
-                            <tr>
-                              <th class="typo-body">Interaction</th>
-                              <th class="typo-body">Severity</th>
-                              <th class="typo-body">Interaction Date</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {#each emp.interactions as itx}
-                              <tr>
-                                <td class="typo-body">
-                                  {#if itx.selected_drugs?.includes(',')}
-                                    <div class="drug-pair">
-                                      <span class="drug-name">{drugA(itx)}</span>
-                                      <div class="stacked-arrows">
-                                        <span class="arrow-top">→</span>
-                                        <span class="arrow-bottom">←</span>
-                                      </div>
-                                      <span class="drug-name">{drugB(itx)}</span>
-                                    </div>
-                                  {:else}
-                                    <span class="drug-name">{drugA(itx)}</span>
-                                  {/if}
-                                </td>
-                                <td>
-                                  <span class="severity-pill {getSeverityClass(itx.level)}">
-                                    {itx.level}
-                                  </span>
-                                </td>
-                                <td class="typo-body">{formatInteractionDate(itx.timestamp)}</td>
-                              </tr>
-                            {/each}
-                          </tbody>
-                        </table>
-                      {:else if emp.interactions && emp.interactions.length === 0}
-                        <p class="typo-body">No interactions found.</p>
-                      {:else}
-                        <p class="typo-body">Loading interactions...</p>
-                      {/if}
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            {/if}
-          {/each}
-        </tbody>
-      </table>
-    </div>
+  <!-- Right: Logout -->
+  <div class="top-bar-right">
+        {#if isAdmin}
+      <button
+        class="button"
+        on:click={() => (window.location.href = '/admin')}
+      >
+        Admin Tools
+      </button>
+    {/if}
+    <button class="button" on:click={handleLogout}>Log Out</button>
+  </div>
 </div>
 
-<BottomBar />
 
+<div class="content-container">
+  <div class="employer-panel">
+    <h2 class="typo-subtitle">Referrals</h2>
+    
+
+    
+        <div class="table-section">
+          <div class="table-header-bar">
+            <div class="search-filter-group">
+              <input
+                type="text"
+                placeholder="Search..."
+                class="input-base search-input typo-body"
+                bind:value={searchTerm}
+                on:input={filterEmployees}
+              />
+              <button
+                class="button small"
+                on:click={() => showFilterModal = true}
+              >
+                Filter
+              </button>
+            </div>
+
+            <div class="button-group">
+              {#if isApprover}
+                <button
+                  class="button small"
+                  on:click={() => (window.location.href = '/approvals')}
+                >
+                  Approvals
+                </button>
+              {/if}
+                          <button
+              class="button small"
+              on:click={() => (window.location.href = '/history')}
+            >
+              Assessments
+            </button>
+              <button
+                class="button small"
+                on:click={() => (window.location.href = '/referral')}
+              >
+                New Referral
+              </button>
+            </div>
+          </div>
+          
+          <div class="table-container">
+            <table class="employer-table">
+             <thead>
+         <tr>
+           <th class="typo-body"></th>
+           <th on:click={() => sortBy('patient_name')} class="sortable typo-body" data-sort={sortColumn === 'patient_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Patient Name
+           </th>
+           <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Company
+           </th>
+           <th on:click={() => sortBy('role')} class="sortable typo-body" data-sort={sortColumn === 'role' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Role
+           </th>
+           <th on:click={() => sortBy('site')} class="sortable typo-body" data-sort={sortColumn === 'site' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Site
+           </th>
+           <th on:click={() => sortBy('email')} class="sortable typo-body" data-sort={sortColumn === 'email' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Email
+           </th>
+           <th on:click={() => sortBy('date_of_birth')} class="sortable typo-body" data-sort={sortColumn === 'date_of_birth' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Date of Birth
+           </th>
+           <th on:click={() => sortBy('last_use_date')} class="sortable typo-body" data-sort={sortColumn === 'last_use_date' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Last Use Date
+           </th>
+           <th on:click={() => sortBy('status')} class="sortable typo-body" data-sort={sortColumn === 'status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Status
+           </th>
+           <th on:click={() => sortBy('phase_status')} class="sortable typo-body" data-sort={sortColumn === 'phase_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Stage
+           </th>
+           <th on:click={() => sortBy('access_code')} class="sortable typo-body" data-sort={sortColumn === 'access_code' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Access Code
+           </th>
+           <th class="typo-body button-cell"></th>
+         </tr>
+       </thead>
+
+      <tbody>
+        {#each filteredEmployees as emp, idx}
+          <tr>
+            <td class="button-cell">
+              {#if emp.can_submit}
+                <span style="color: green; font-size: 2em; text-shadow: 0 0 8px limegreen;">●</span>
+              {:else}
+                <span style="color: red; font-size: 2em; text-shadow: 0 0 8px crimson;">●</span>
+              {/if}
+            </td>
+                          <td class="typo-body" title="{emp.first_name} {emp.last_name}">
+                            <a href="/history?referral={emp.first_name} {emp.last_name}" class="referral-link">
+                              {emp.first_name} {emp.last_name}
+                            </a>
+                          </td>
+            <td class="typo-body" title="{emp.company}">{emp.company}</td>
+            <td class="typo-body" title="{emp.role}">{emp.role}</td>
+            <td class="typo-body" title="{emp.site}">{emp.site}</td>
+            <td class="typo-body" title="{emp.email}">{emp.email}</td>
+            <td class="typo-body" title="{formatDateDDMMYYYY(emp.date_of_birth)}">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
+            <td class="typo-body" title="{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
+              <td class="typo-body status-cell" 
+                  on:mouseenter={(e) => showCurrentStatus(emp, e)}
+                  on:mouseleave={hideCurrentStatus}
+                  title="{emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? statusText(emp) : '—'}">
+                {#if emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok'}
+                  <span class="severity-pill {statusClass(emp)} typo-body">{statusText(emp)}</span>
+                {:else}
+                  —
+                {/if}
+              </td>
+              <td class="typo-body phase-status-cell" 
+                  on:mouseenter={(e) => showPhaseStatus(emp, e)}
+                  on:mouseleave={hidePhaseStatus}
+                  title="Phase Status from most recent history record: {emp.phase_status || '—'}">
+                {emp.phase_status || '—'}
+              </td>
+              <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
+              <td class="button-cell">
+                <button class="button small" on:click={() => activeActionEmployee = emp}>
+                  Actions
+                </button>
+              </td>
+
+          
+      
+      </tr>
+
+          {#if emp.showInteractions}
+            <tr class="{isLastEmployee(emp, idx) ? 'last-dropdown' : ''}">
+              <td colspan="13" class="interaction-details">
+
+                <div
+                  class="slide-container"
+                  in:slide={{ duration: 600, easing: cubicOut }}
+                  out:slide={{ duration: 600, easing: cubicOut }}
+                >
+                  <div class="inner-slide">
+                    {#if emp.interactions && emp.interactions.length > 0}
+                      <table class="interaction-table no-bottom-border">
+                        <thead>
+                          <tr>
+                            <th class="typo-body">Interaction</th>
+                            <th class="typo-body">Severity</th>
+                            <th class="typo-body">Interaction Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {#each emp.interactions as itx}
+                            <tr>
+                              <td class="typo-body">
+                                {#if itx.selected_drugs?.includes(',')}
+                                  <div class="drug-pair">
+                                    <span class="drug-name">{drugA(itx)}</span>
+                                    <div class="stacked-arrows">
+                                      <span class="arrow-top">→</span>
+                                      <span class="arrow-bottom">←</span>
+                                    </div>
+                                    <span class="drug-name">{drugB(itx)}</span>
+                                  </div>
+                                {:else}
+                                  <span class="drug-name">{drugA(itx)}</span>
+                                {/if}
+                              </td>
+                              <td>
+                                <span class="severity-pill {getSeverityClass(itx.level)}">
+                                  {itx.level}
+                                </span>
+                              </td>
+                              <td class="typo-body">{formatInteractionDate(itx.timestamp)}</td>
+                            </tr>
+                          {/each}
+                        </tbody>
+                      </table>
+                    {:else if emp.interactions && emp.interactions.length === 0}
+                      <p class="typo-body">No interactions found.</p>
+                    {:else}
+                      <p class="typo-body">Loading interactions...</p>
+                    {/if}
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {/if}
+        {/each}
+      </tbody>
+            </table>
+          </div>
+        </div>
+  </div>
+</div>
+
+      {#if showCompanyModal}
+        <div class="modal-backdrop" in:fade out:fade>
+          <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+            <p><strong>{editingReferralForCompany?.first_name} {editingReferralForCompany?.last_name}</strong></p>
+            
+            <div class="form-group">
+              <label class="input-label" for="company-modal-input">Company *</label>
+        <div class="company-edit-container">
+          <input 
+            id="company-modal-input"
+            class="input-base typo-body" 
+            placeholder="Type to search or create company"
+            bind:value={companyModalSearch}
+            on:input={fetchCompanyModalSuggestions}
+            on:focus={fetchCompanyModalSuggestions}
+          />
+          {#if companyModalSuggestions.length > 0}
+            <div class="suggestions">
+              {#each companyModalSuggestions as suggestion}
+                <div 
+                  class="suggestion-item typo-body" 
+                  on:click={() => selectCompanyModal(suggestion)}
+                  on:keydown={(e) => e.key === 'Enter' && selectCompanyModal(suggestion)}
+                  tabindex="0"
+                  role="button"
+                >
+                  {suggestion}
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+
+      <div class="modal-buttons">
+        <button class="button small" on:click={() => { showCompanyModal = false; editingReferralForCompany = null; }}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if activeActionEmployee}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Referral Actions</h3>
+      <p><strong>{activeActionEmployee.first_name} {activeActionEmployee.last_name}</strong></p>
+      <div class="modal-buttons" style="flex-direction: column; align-items: stretch;">
+        <button class="button small" on:click={() => { openReferralEditModal(activeActionEmployee); activeActionEmployee = null; }}>Edit Referral</button>
+        <button class="button small" on:click={() => resetUses(activeActionEmployee.token)}>Reset</button>
+        <button class="button small" on:click={() => { sendReferralLink(activeActionEmployee); activeActionEmployee = null; }}>Send Link</button>
+        <button class="button small" on:click={() => { activeReportsEmployee = activeActionEmployee; activeActionEmployee = null; }}>
+          View Reports
+        </button>
+
+        {#if userCategory === 'provider' && isAdmin}
+          <button class="button small danger" on:click={() => { confirmDeleteReferral(activeActionEmployee.token); activeActionEmployee = null; }}>Delete Referral</button>
+        {/if}
+        <button class="button small" on:click={() => activeActionEmployee = null}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if showReferralEditModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" style="max-width: 700px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
+
+      <div class="form-group">
+        <label class="input-label" for="r-first">First Name</label>
+        <input id="r-first" class="input-base typo-body" bind:value={editReferralBuffer.first_name} required />
+      </div>
+
+      <div class="form-group">
+        <label class="input-label" for="r-last">Last Name</label>
+        <input id="r-last" class="input-base typo-body" bind:value={editReferralBuffer.last_name} required />
+      </div>
+
+      <div class="form-group">
+        <label class="input-label" for="ref-company">Company</label>
+        
+        <div class="company-input-wrapper">
+          <input 
+            id="ref-company"
+            class="input-base typo-body" 
+            placeholder="Type to search or create company"
+            bind:value={companyModalSearch}
+            on:input={fetchCompanyModalSuggestions}
+            on:focus={fetchCompanyModalSuggestions}
+            on:blur={() => {
+              setTimeout(hideCompanySuggestions, 150);
+              // Ensure editReferralBuffer.company is synchronized with companyModalSearch
+              if (companyModalSearch.trim() !== editReferralBuffer.company) {
+                editReferralBuffer.company = companyModalSearch.trim();
+              }
+            }}
+            required
+
+          />
+          {#if editReferralBuffer.company}
+            <span 
+              class="remove-company-btn" 
+              on:click={() => { editReferralBuffer.company = ''; companyModalSearch = ''; }}
+              title="Remove selected company"
+            >
+              ×
+            </span>
+          {/if}
+        </div>
+        
+        {#if companyModalSuggestions.length > 0}
+          <div class="suggestions">
+            {#each companyModalSuggestions as suggestion}
+              <div 
+                class="suggestion-item typo-body" 
+                on:click={() => selectCompanyInline(suggestion)}
+                on:keydown={(e) => e.key === 'Enter' && selectCompanyInline(suggestion)}
+                tabindex="0"
+                role="button"
+                class:admin-only={suggestion.startsWith('+ Create')}
+                data-admin={data.isAdmin}
+              >
+                {suggestion}
+              </div>
+            {/each}
+          </div>
+        {/if}
+        
+
+      </div>
+
+      <div class="form-group">
+        <label class="input-label" for="r-role">Role</label>
+        <input id="r-role" class="input-base typo-body" bind:value={editReferralBuffer.role} required />
+      </div>
+
+      <div class="form-group">
+        <label class="input-label site-optional" for="r-site">Site</label>
+        
+        <div class="site-input-wrapper">
+          <input 
+            id="r-site"
+            class="input-base typo-body" 
+            placeholder="Type to search or create site"
+            bind:value={editReferralBuffer.site_search}
+            on:input={fetchSiteModalSuggestions}
+            on:focus={fetchSiteModalSuggestions}
+            on:blur={() => setTimeout(() => { editReferralBuffer.site_suggestions = []; }, 150)}
+            disabled={!editReferralBuffer.company}
+
+          />
+          {#if editReferralBuffer.site}
+            <span 
+              class="remove-site-btn" 
+              on:click={() => { editReferralBuffer.site = ''; editReferralBuffer.site_search = ''; }}
+              title="Remove selected site"
+            >
+              ×
+            </span>
+          {/if}
+        </div>
+        
+        {#if editReferralBuffer.site_suggestions?.length > 0}
+          <div class="suggestions">
+            {#each editReferralBuffer.site_suggestions as suggestion}
+              <div 
+                class="suggestion-item typo-body" 
+                on:click={() => selectSiteModal(suggestion)}
+                on:keydown={(e) => e.key === 'Enter' && selectSiteModal(suggestion)}
+                tabindex="0"
+                role="button"
+                class:admin-only={suggestion.startsWith('+ Create')}
+                data-admin={data.isAdmin}
+              >
+                {suggestion}
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <div class="form-group">
+        <label class="input-label" for="r-email">Email</label>
+        <input id="r-email" class="input-base typo-body" type="email" bind:value={editReferralBuffer.email} required />
+      </div>
+
+      <div class="form-group">
+        <label class="input-label" for="r-dob">Date of Birth</label>
+        <input id="r-dob" class="input-base typo-body" type="date" bind:value={editReferralBuffer.date_of_birth} required />
+      </div>
+
+      <div class="modal-buttons">
+        <button class="button small" on:click={saveReferral}>Save</button>
+        <button class="button small" on:click={cancelEditReferral}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Create Site Modal -->
+{#if showCreateSiteModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" style="max-width: 700px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
+      <div class="form-group">
+        <label class="input-label" for="site-name">Site Name</label>
+        <input id="site-name" class="input-base typo-body" style="width: 100%;" bind:value={createSiteData.name} required />
+      </div>
+      <div class="form-group">
+        <label class="input-label" for="site-company">Company</label>
+        <select id="site-company" class="input-base typo-body" style="width: 100%;" bind:value={createSiteData.company} required>
+          <option value={createSiteData.company}>{createSiteData.company}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="input-label" for="site-address">Address</label>
+        <input id="site-address" class="input-base typo-body" style="width: 100%;" bind:value={createSiteData.address} />
+      </div>
+      <div class="form-group">
+        <label class="input-label" for="site-city">City</label>
+        <input id="site-city" class="input-base typo-body" style="width: 100%;" bind:value={createSiteData.city} />
+      </div>
+      <div class="form-group">
+        <label class="input-label" for="site-state"><strong>State</strong> (Optional)</label>
+        <input id="site-state" class="input-base typo-body" style="width: 100%;" bind:value={createSiteData.state} />
+      </div>
+      <div class="form-group">
+        <label class="input-label" for="site-postal">Postal Code</label>
+        <input id="site-postal" class="input-base typo-body" style="width: 100%;" bind:value={createSiteData.postal_code} />
+      </div>
+      <div class="modal-buttons">
+        <button class="button small" on:click={createSite}>Create Site</button>
+        <button class="button small" on:click={() => { showCreateSiteModal = false; createSiteData = { name: '', company: '', address: '', city: '', state: '', postal_code: '' }; }}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if activeReportsEmployee}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" style="max-width: 480px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Report History</h3>
+      <p><strong>{activeReportsEmployee.first_name} {activeReportsEmployee.last_name}</strong></p>
+
+      {#if activeReportsEmployee.generatedReports?.length}
+        {#each activeReportsEmployee.generatedReports as rep}
+          <div class="report-pill">
+            <span class="severity-pill {rep.severity}">
+              {rep.severity === 'Minor' ? '✓' : rep.severity === 'Moderate' ? '—' : rep.severity === 'Major' ? '✕' : '?'}
+            </span>
+            <span class="typo-body">{formatDate(rep.created_at)}</span>
+            <a class="button small" href={`${BASE_URL}/reports/generated/${rep.file_name}`} target="_blank" rel="noopener">Download</a>
+          </div>
+        {/each}
+      {:else}
+        <p class="typo-body" style="color: #777; margin-top: 16px;">No Reports Available</p>
+      {/if}
+
+      <button class="button small" style="margin-top:16px;" on:click={() => activeReportsEmployee = null}>Close</button>
+    </div>
+  </div>
+{/if}
+
+
+
+{#if showConfirmDelete}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div
+      class="card modal-window typo-body"
+      in:fly={{ x: 100, duration: 300 }}
+      out:fly={{ x: 100, duration: 300 }}
+    >
+      <h3>Confirm Deletion</h3>
+      <p>Are you sure you want to delete this referral?</p>
+
+      <div class="modal-buttons">
+        <button class="button small danger" on:click={deleteReferral}>Yes, Delete</button>
+        <button
+          class="button small"
+          on:click={() => {
+            showConfirmDelete = false;
+            referralToDeleteToken = null;
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Alert Modal -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Notification</h3>
+      <p>{alertMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Confirm Modal -->
+{#if showConfirmModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Confirm Action</h3>
+      <p>{confirmMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small danger" on:click={() => { confirmCallback?.(); showConfirmModal = false; }}>Yes</button>
+        <button class="button small" on:click={() => showConfirmModal = false}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Phase Status Modal -->
+{#if showJourneyModal && activeJourneyEmployee}
+  <div class="journey-modal" 
+       style="left: {journeyModalPosition.x}px; top: {journeyModalPosition.y}px"
+       in:fly={{ y: -10, duration: 200 }} 
+       out:fly={{ y: -10, duration: 200 }}>
+    <div class="journey-header">
+      <h4>Referral Journey</h4>
+      <p class="journey-subtitle">{activeJourneyEmployee.first_name} {activeJourneyEmployee.last_name}</p>
+    </div>
+    
+    <div class="journey-timeline">
+      {#each getJourneySteps(activeJourneyEmployee) as step, index}
+        <div class="journey-step {step.status}">
+          <div class="step-indicator">
+            {#if step.status === 'completed'}
+              <span class="step-icon">✓</span>
+            {:else if step.status === 'current'}
+              <span class="step-icon current">●</span>
+            {:else}
+              <span class="step-icon pending">○</span>
+            {/if}
+          </div>
+          <div class="step-content">
+            <div class="step-label">{step.label}</div>
+            <div class="step-description">{step.description}</div>
+                        {#if step.date}
+              <div class="step-date">{formatDateTimeDDMMYYYY_HHMM(step.date)}</div>
+            {:else}
+              <div class="step-date">—</div>
+            {/if}
+          </div>
+          {#if index < getJourneySteps(activeJourneyEmployee).length - 1}
+            <div class="step-connector"></div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
+{/if}
+
+<!-- Current Status Modal -->
+{#if showCurrentStatusModal && activeCurrentStatusEmployee}
+  <div class="current-status-modal" 
+       style="left: {currentStatusModalPosition.x}px; top: {currentStatusModalPosition.y}px"
+       in:fly={{ y: -10, duration: 200 }} 
+       out:fly={{ y: -10, duration: 200 }}>
+    <div class="current-status-header">
+      <h4>Current Status</h4>
+      <p class="current-status-subtitle">{activeCurrentStatusEmployee.first_name} {activeCurrentStatusEmployee.last_name}</p>
+    </div>
+    
+    <div class="current-status-content">
+      <!-- Fit for Duty Status -->
+      <div class="status-option {getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'fit-for-duty' ? 'current' : ''}">
+        <div class="status-icon-container">
+          <div class="status-icon-pill fit-for-duty"></div>
+          <div class="status-icon fit-for-duty">✓</div>
+        </div>
+        <div class="status-name">Fit for Duty</div>
+        {#if getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'fit-for-duty'}
+          <div class="current-label">Current Status</div>
+        {/if}
+      </div>
+      
+      <!-- Fit with Precautions Status -->
+      <div class="status-option {getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'fit-with-precautions' ? 'current' : ''}">
+        <div class="status-icon-container">
+          <div class="status-icon-pill fit-with-precautions"></div>
+          <div class="status-icon fit-with-precautions">—</div>
+        </div>
+        <div class="status-name">Fit with Precautions</div>
+        {#if getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'fit-with-precautions'}
+          <div class="current-label">Current Status</div>
+        {/if}
+      </div>
+      
+      <!-- Unfit for Duty Status -->
+      <div class="status-option {getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'unfit-for-duty' ? 'current' : ''}">
+        <div class="status-icon-container">
+          <div class="status-icon-pill unfit-for-duty"></div>
+          <div class="status-icon unfit-for-duty">✕</div>
+        </div>
+        <div class="status-name">Unfit for Duty</div>
+        {#if getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'unfit-for-duty'}
+          <div class="current-label">Current Status</div>
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Filter Modal -->
+{#if showFilterModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" style="max-width: 800px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Filter Employees</h3>
+      <div class="filter-grid">
+        <div class="form-group">
+          <label class="input-label">Company</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.company} placeholder="Filter by company" />
+        </div>
+        <div class="form-group">
+          <label class="input-label">Role</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.role} placeholder="Filter by role" />
+        </div>
+        <div class="form-group">
+          <label class="input-label">Site</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.site} placeholder="Filter by site" />
+        </div>
+        <div class="form-group">
+          <label class="input-label">Email</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.email} placeholder="Filter by email" />
+        </div>
+        <div class="form-group">
+          <label class="input-label">Status</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.status} placeholder="Filter by status" />
+        </div>
+        <div class="form-group">
+          <label class="input-label">Phase Status</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.phase_status} placeholder="Filter by phase status" />
+        </div>
+        <div class="form-group">
+          <label class="input-label">Access Code</label>
+          <input class="input-base typo-body" bind:value={filterCriteria.access_code} placeholder="Filter by access code" />
+        </div>
+      </div>
+      <div class="modal-buttons">
+        <button class="button small" on:click={applyFilters}>Apply Filters</button>
+        <button class="button small" on:click={clearFilters}>Clear All</button>
+        <button class="button small" on:click={() => showFilterModal = false}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  /* Search and filter group */
+  .search-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .search-filter-group .search-input {
+    width: 300px;
+  }
+
+  /* Filter grid for modal */
+  .filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  
+  .filter-grid .form-group {
+    margin-bottom: 0;
+  }
+
+  .company-edit-container {
+    position: relative;
+  }
+
+  .company-input-wrapper {
+    position: relative;
+    display: block;
+    width: 100%;
+  }
+
+  .site-edit-container {
+    position: relative;
+  }
+
+  .suggestions {
+    background: white;
+    border: 1px solid #ccc;
+    margin-top: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+    padding: 0;
+    list-style: none;
+    width: 100%;
+    box-sizing: border-box;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 1000;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .suggestions li {
+    padding: 8px;
+    cursor: pointer;
+  }
+
+  .suggestions li:hover {
+    background: #eee;
+  }
+
+  .suggestion-item {
+    background: none;
+    border: none;
+    padding: 8px;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+    font-size: 0.9rem;
+    color: inherit;
+    display: block;
+  }
+
+  .suggestion-item:hover {
+    background: #eee;
+  }
+
+  .suggestion-item:focus {
+    background: #eee;
+    outline: 2px solid #007bff;
+    outline-offset: -2px;
+  }
+
+  .remove-company-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    color: #666;
+    z-index: 1;
+    padding: 0;
+    margin: 0;
+  }
+
+  .remove-company-btn:hover {
+    color: #333;
+  }
+
+
+
+  .site-input-wrapper {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+  }
+
+  .remove-site-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    color: #666;
+    z-index: 1;
+    padding: 0;
+    margin: 0;
+  }
+
+  .remove-site-btn:hover {
+    color: #333;
+  }
+
+  /* Modal form styling */
+  .modal-window .form-group {
+    margin-bottom: 1.5rem;
+    position: relative;
+  }
+
+  .modal-window .form-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .modal-window input,
+  .modal-window .company-input-wrapper,
+  .modal-window .site-input-wrapper {
+    width: 100%;
+  }
+
+  /* Hide create options for non-admin users by default */
+  .suggestion-item.admin-only {
+    display: none;
+  }
+
+  /* Show create options only for admin users */
+  .suggestion-item.admin-only[data-admin="true"] {
+    display: block !important;
+  }
+
+  /* Content container styling */
+
+
+  /* Table section and container styling to match admin pages */
+  /* Override global content-container max-width to allow wider tables */
+  .content-container {
+    max-width: 1700px !important; /* Increase from 1200px to accommodate 1620px table */
+  }
+
+  .table-section {
+    margin-bottom: 2rem;
+    display: flex;
+    flex-direction: column;
+    width: 100%; /* Use full page container width */
+    align-items: center;
+  }
+
+  .table-container {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-x: hidden; /* Hide horizontal scroll since table will fit */
+  width: 1620px; /* Increased width to accommodate wider Date of Birth column */
+  margin: 0 auto; /* Center the table */
+}
+
+  /* Custom scrollbar styling to match admin pages */
+  .table-container::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  .table-container::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 6px;
+  }
+
+  .table-container::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 6px;
+    border: 2px solid #f1f1f1;
+  }
+
+  .table-container::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+  }
+
+  /* Firefox scrollbar styling */
+  .table-container {
+    scrollbar-width: thin;
+    scrollbar-color: #c1c1c1 #f1f1f1;
+  }
+
+
+
+  /* Table header bar styling to match admin pages */
+  .table-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin: 0 0 0.55rem 0;
+    max-width: 1620px; /* Match table width */
+    margin-left: auto;
+    margin-right: auto; /* Center the header bar */
+  }
+
+  /* Button group styling to match admin pages */
+  .button-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+
+
+  /* Set table to fixed width for proper column sizing */
+  .employer-table {
+    width: 1620px !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+  }
+
+  /* Set specific column widths to accommodate sorting graphics */
+  .employer-table th:first-child,
+  .employer-table td:first-child {
+    width: 60px !important; /* Status indicator - enough for the dot */
+  }
+
+  .employer-table th:nth-child(2),
+  .employer-table td:nth-child(2) {
+    width: 160px !important; /* Patient Name - wide enough for names + sorting */
+  }
+
+  .employer-table th:nth-child(3),
+  .employer-table td:nth-child(3) {
+    width: 175px !important; /* Company - wide enough for company names + sorting */
+  }
+
+  .employer-table th:nth-child(4),
+  .employer-table td:nth-child(4) {
+    width: 120px !important; /* Role - wide enough for role + sorting */
+  }
+
+  .employer-table th:nth-child(5),
+  .employer-table td:nth-child(5) {
+    width: 120px !important; /* Site - wide enough for site names + sorting */
+  }
+
+  .employer-table th:nth-child(6),
+  .employer-table td:nth-child(6) {
+    width: 200px !important; /* Email - wide enough for emails + sorting */
+  }
+
+  .employer-table th:nth-child(7),
+  .employer-table td:nth-child(7) {
+    width: 130px !important; /* Date of Birth - wide enough for title + dates + sorting arrows */
+  }
+
+  .employer-table th:nth-child(8),
+  .employer-table td:nth-child(8) {
+    width: 130px !important; /* Last Use Date - wide enough for date/time + sorting */
+  }
+
+  .employer-table th:nth-child(9),
+  .employer-table td:nth-child(9) {
+    width: 80px !important; /* Status - wide enough for status pills + sorting */
+  }
+
+  .employer-table th:nth-child(10),
+  .employer-table td:nth-child(10) {
+    width: 170px !important; /* Journey - wide enough for journey text + sorting */
+  }
+
+  .employer-table th:nth-child(11),
+  .employer-table td:nth-child(11) {
+    width: 125px !important; /* Access Code - wide enough for codes + sorting */
+  }
+
+  .employer-table th:last-child,
+  .employer-table td:last-child {
+    width: 100px !important; /* Actions - wide enough for button + sorting */
+  }
+
+  /* Optimize column widths for better table layout */
+  .employer-table th,
+  .employer-table td {
+    padding: 12px 8px !important;
+    white-space: nowrap !important; /* Prevent text wrapping */
+    text-align: left;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    border: none !important;
+    border-collapse: collapse !important;
+  }
+
+
+
+
+
+  /* Handle long content with tooltips */
+  .employer-table td {
+    position: relative;
+  }
+
+  .employer-table td:hover::after {
+    content: attr(title);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    z-index: 1000;
+    pointer-events: none;
+  }
+
+
+
+  /* Column header highlighting */
+  .sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .sortable:hover {
+    background-color: #f5f5f5;
+  }
+
+  /* Access code pill styling */
+  .access-code-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 0.5rem 0.75rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .copy-button {
+    /* Remove all the custom sizing - let it use default button styles */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0; /* Remove any default margins */
+  }
+
+  
+  /* Add specific spacing for the gap between Sites and Users */
+  .table-section + .table-section {
+    margin-top: 2rem;
+  }
+
+
+
+  /* Phase Status Modal Styles */
+  .phase-status-cell {
+    cursor: pointer;
+    position: relative;
+  }
+
+  .journey-modal {
+    position: fixed;
+    z-index: 10000;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    padding: 16px;
+    min-width: 300px;
+    max-width: 400px;
+  }
+
+  .journey-header {
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  .journey-header h4 {
+    margin: 0 0 4px 0;
+    color: #333;
+    font-size: 1.1rem;
+  }
+
+  .journey-subtitle {
+    margin: 0;
+    color: #666;
+    font-size: 0.9rem;
+  }
+
+  .journey-timeline {
+    position: relative;
+  }
+
+  .journey-step {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    margin-bottom: 16px;
+  }
+
+  .journey-step:last-child {
+    margin-bottom: 0;
+  }
+
+  .step-indicator {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 12px;
+    margin-top: 2px;
+  }
+
+  .step-icon {
+    font-size: 14px;
+    font-weight: bold;
+  }
+
+  .journey-step.completed .step-indicator {
+    background: #28a745;
+    color: white;
+  }
+
+  .journey-step.current .step-indicator {
+    background: #007bff;
+    color: white;
+  }
+
+  .journey-step.pending .step-indicator {
+    background: #e9ecef;
+    color: #6c757d;
+    border: 2px solid #dee2e6;
+  }
+
+  .step-content {
+    flex: 1;
+  }
+
+  .step-label {
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 4px;
+  }
+
+  .step-description {
+    font-size: 0.8rem;
+    color: #555;
+    margin-bottom: 4px;
+    line-height: 1.3;
+  }
+
+  .step-date {
+    font-size: 0.75rem;
+    color: #666;
+    font-style: italic;
+  }
+
+  .step-connector {
+    position: absolute;
+    left: 11px;
+    top: 24px;
+    width: 2px;
+    height: 16px;
+    background: #dee2e6;
+  }
+
+  .journey-step.completed .step-connector {
+    background: #28a745;
+  }
+
+  /* Current Status Modal Styles */
+  .current-status-modal {
+    position: fixed;
+    z-index: 1000;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    padding: 16px;
+    min-width: 280px;
+    max-width: 320px;
+    pointer-events: none;
+  }
+
+  .current-status-header {
+    text-align: center;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 12px;
+  }
+
+  .current-status-header h4 {
+    margin: 0 0 4px 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #333;
+  }
+
+  .current-status-subtitle {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #666;
+  }
+
+  .current-status-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .status-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    transition: all 0.2s ease;
+    position: relative;
+  }
+
+  .status-option.current {
+    border-color: #007bff;
+    background: #f8f9ff;
+  }
+
+  .status-icon-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+  }
+
+  .status-icon-pill {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    z-index: 1;
+  }
+
+  .status-icon-pill.fit-for-duty {
+    background-color: #d4edda;
+  }
+
+  .status-icon-pill.fit-with-precautions {
+    background-color: #fff3cd;
+  }
+
+  .status-icon-pill.unfit-for-duty {
+    background-color: #f8d7da;
+  }
+
+  .status-icon {
+    font-size: 1.5rem;
+    font-weight: bold;
+    z-index: 2;
+    position: relative;
+  }
+
+  .status-icon.fit-for-duty {
+    color: #28a745;
+  }
+
+  .status-icon.fit-with-precautions {
+    color: #ffc107;
+  }
+
+  .status-icon.unfit-for-duty {
+    color: #dc3545;
+  }
+
+  .status-name {
+    font-weight: 600;
+    font-size: 1rem;
+    color: #333;
+    margin-bottom: 4px;
+  }
+
+
+
+  .current-label {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    background: #007bff;
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+
+  /* Status cell hover effect */
+  .status-cell {
+    cursor: pointer;
+  }
+
+  /* Severity pill styling for main table status column */
+  .severity-pill {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .severity-pill.fit-for-duty {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .severity-pill.fit-with-precautions {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  .severity-pill.unfit-for-duty {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  /* Referral link styling */
+  .referral-link {
+    color: #007bff;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+
+  .referral-link:hover {
+    color: #0056b3;
+    text-decoration: underline;
+  }
+
+
+</style>

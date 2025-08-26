@@ -1,0 +1,846 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { fade, fly } from 'svelte/transition';
+  import { page } from '$app/stores';
+
+
+  export let data: { userCategory: string; isAdmin: boolean };
+
+  const userCategory = data.userCategory;
+  const isAdmin = data.isAdmin;
+
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+  // History data
+  interface HistoryRecord {
+    id: number;
+    selected_drugs: string;
+    timestamp: string;
+    severity?: string;
+    user_id: number;
+    case_status?: string;
+    is_active?: boolean;
+    previous_history_id?: number;
+    referral_id?: number;
+    referral_name?: string;
+    company?: string;
+    role?: string;
+    site?: string;
+    email?: string;
+    date_of_birth?: string;
+    case_type?: string;
+    retest_date?: string;
+  }
+
+  // Filter criteria interface
+  interface FilterCriteria {
+    severity: string;
+    case_status: string;
+    case_type: string;
+    referral_name: string;
+    company: string;
+    role: string;
+    site: string;
+    email: string;
+    is_active: string;
+    date_from: string;
+    date_to: string;
+  }
+
+  let historyRecords: HistoryRecord[] = [];
+  let filteredHistoryRecords: HistoryRecord[] = [];
+  let isLoading = false;
+
+  // Filter state
+  let showFilterModal = false;
+  let filterCriteria: FilterCriteria = {
+    severity: '',
+    case_status: '',
+    case_type: '',
+    referral_name: '',
+    company: '',
+    role: '',
+    site: '',
+    email: '',
+    is_active: '',
+    date_from: '',
+    date_to: ''
+  };
+
+  // Sorting
+  let sortColumn: string | null = null;
+  let sortAscending = true;
+
+  // Search
+  let searchTerm = '';
+
+  // Pre-filter from URL params
+  let preFilterReferralId: string | null = null;
+
+  onMount(async () => {
+    // Check if we have a referral filter from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    preFilterReferralId = urlParams.get('referral');
+    
+    await fetchHistoryRecords();
+  });
+
+  async function fetchHistoryRecords() {
+    isLoading = true;
+    try {
+      const res = await fetch(`${BASE_URL}/api/history`, { 
+        credentials: 'include' 
+      });
+      
+      if (!res.ok) {
+        const errorData = await res.json();
+        showAlert(errorData.error || 'Failed to load history');
+        return;
+      }
+
+      const data = await res.json();
+      historyRecords = data;
+      
+      // Apply pre-filter if specified
+      if (preFilterReferralId) {
+        filterCriteria.referral_name = preFilterReferralId;
+        applyFilters();
+      } else {
+        filteredHistoryRecords = [...historyRecords];
+      }
+      
+    } catch (err) {
+      console.error('Error fetching history:', err);
+      showAlert('Server error fetching history');
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  function applyFilters() {
+    filteredHistoryRecords = historyRecords.filter(record => {
+      return (
+
+        (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
+        (!filterCriteria.case_status || record.case_status?.toLowerCase().includes(filterCriteria.case_status.toLowerCase())) &&
+        (!filterCriteria.case_type || record.case_type?.toLowerCase().includes(filterCriteria.case_type.toLowerCase())) &&
+        (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
+        (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
+        (!filterCriteria.role || record.role?.toLowerCase().includes(filterCriteria.role.toLowerCase())) &&
+        (!filterCriteria.site || record.site?.toLowerCase().includes(filterCriteria.site.toLowerCase())) &&
+        (!filterCriteria.email || record.email?.toLowerCase().includes(filterCriteria.email.toLowerCase())) &&
+        (!filterCriteria.is_active || (filterCriteria.is_active === 'true' ? record.is_active === true : filterCriteria.is_active === 'false' ? record.is_active === false : true)) &&
+        (!filterCriteria.date_from || new Date(record.timestamp) >= new Date(filterCriteria.date_from)) &&
+        (!filterCriteria.date_to || new Date(record.timestamp) <= new Date(filterCriteria.date_to))
+      );
+    });
+  }
+
+  function clearFilters() {
+    filterCriteria = {
+      severity: '',
+      case_status: '',
+      case_type: '',
+      referral_name: '',
+      company: '',
+      role: '',
+      site: '',
+      email: '',
+      is_active: '',
+      date_from: '',
+      date_to: ''
+    };
+    filteredHistoryRecords = [...historyRecords];
+  }
+
+  function sortBy(column: string) {
+    if (sortColumn === column) {
+      sortAscending = !sortAscending;
+    } else {
+      sortColumn = column;
+      sortAscending = true;
+    }
+
+    filteredHistoryRecords.sort((a, b) => {
+      let aVal = a[column as keyof HistoryRecord];
+      let bVal = b[column as keyof HistoryRecord];
+
+      // Handle boolean fields (like is_active)
+      if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
+        // Sort booleans: false comes before true
+        if (aVal === bVal) return 0;
+        if (aVal === false && bVal === true) return sortAscending ? -1 : 1;
+        return sortAscending ? 1 : -1;
+      }
+
+      // Handle null/undefined values
+      if (aVal === null || aVal === undefined) aVal = '';
+      if (bVal === null || bVal === undefined) bVal = '';
+
+      // Handle string fields
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        aVal = aVal.toLowerCase();
+        bVal = bVal.toLowerCase();
+      }
+
+      // Handle numeric fields
+      if (typeof aVal === 'number' && typeof bVal === 'number') {
+        if (aVal < bVal) return sortAscending ? -1 : 1;
+        if (aVal > bVal) return sortAscending ? 1 : -1;
+        return 0;
+      }
+
+      // Handle string comparison
+      if (aVal < bVal) return sortAscending ? -1 : 1;
+      if (aVal > bVal) return sortAscending ? 1 : -1;
+      return 0;
+    });
+  }
+
+  function filterEmployees() {
+    if (!searchTerm.trim()) {
+      filteredHistoryRecords = [...historyRecords];
+    } else {
+      const term = searchTerm.toLowerCase();
+      filteredHistoryRecords = historyRecords.filter(record => 
+        record.referral_name?.toLowerCase().includes(term) ||
+        record.company?.toLowerCase().includes(term) ||
+        record.role?.toLowerCase().includes(term) ||
+        record.site?.toLowerCase().includes(term) ||
+        record.email?.toLowerCase().includes(term)
+      );
+    }
+  }
+
+  function formatDate(dateString: string) {
+    if (!dateString) return '—';
+    return new Date(dateString).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+  }
+
+  function formatDateTime(dateString: string) {
+    if (!dateString) return '—';
+    // Backend already returns timezone-adjusted dates, just format them
+    return new Date(dateString).toLocaleString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function getSeverityClass(severity: string | undefined) {
+    if (!severity) return '';
+    switch (severity.toLowerCase()) {
+      case 'minor': return 'fit-for-duty';
+      case 'moderate': return 'fit-with-precautions';
+      case 'major': return 'unfit-for-duty';
+      case 'none': return 'fit-for-duty';
+      default: return 'fit-for-duty'; // Default to fit-for-duty for any unexpected values
+    }
+  }
+
+  function getFFDStatus(severity: string | undefined): string {
+    if (!severity) return '—';
+    switch (severity.toLowerCase()) {
+      case 'minor': return 'Fit for Duty';
+      case 'moderate': return 'Fit with Precautions';
+      case 'major': return 'Unfit for Duty';
+      case 'none': return 'Fit for Duty';
+      default: return 'Fit for Duty'; // Default to Fit for Duty for any unexpected values
+    }
+  }
+
+
+
+  function handleLogout() {
+    window.location.href = '/login';
+  }
+
+  function showAlert(message: string) {
+    alert(message);
+  }
+
+  function goToDashboard() {
+    window.location.href = '/dashboard';
+  }
+</script>
+
+<!-- Top Bar -->
+<div class="top-bar">
+  <!-- Left: Back to Dashboard -->
+  <div class="top-bar-left">
+    <button class="button" on:click={goToDashboard}>
+      ← Back to Dashboard
+    </button>
+  </div>
+
+  <!-- Center: Logo -->
+  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+
+  <!-- Right: Logout -->
+  <div class="top-bar-right">
+    <button class="button" on:click={handleLogout}>Log Out</button>
+  </div>
+</div>
+
+<div class="content-container">
+  <div class="employer-panel">
+    <h2 class="typo-subtitle">Assessments</h2>
+    
+
+    
+          <div class="table-section">
+        <div class="table-header-bar">
+          <div class="search-filter-group">
+            <input
+              type="text"
+              placeholder="Search assessment records..."
+              class="input-base search-input typo-body"
+              bind:value={searchTerm}
+              on:input={filterEmployees}
+            />
+            <button
+              class="button small"
+              on:click={() => showFilterModal = true}
+            >
+              Filter
+            </button>
+          </div>
+
+          <div class="button-group">
+            {#if userCategory === 'provider' || (userCategory === 'admin' && isAdmin)}
+              <button
+                class="button small"
+                on:click={() => (window.location.href = '/admin/clinical-cases')}
+              >
+                Clinical Assessments
+              </button>
+            {/if}
+          </div>
+        </div>
+      
+      <div class="table-container">
+        {#if isLoading}
+          <div class="loading">Loading assessment records...</div>
+        {:else if filteredHistoryRecords.length === 0}
+          <div class="no-records">
+            <p>No assessment records found.</p>
+            {#if searchTerm || Object.values(filterCriteria).some(v => v)}
+              <button class="button small" on:click={clearFilters}>Clear Filters</button>
+            {/if}
+          </div>
+        {:else}
+          <table class="employer-table">
+            <thead>
+              <tr>
+                <th on:click={() => sortBy('timestamp')} class="sortable typo-body" data-sort={sortColumn === 'timestamp' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Timestamp
+                </th>
+                <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Referral Name
+                </th>
+                <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Company
+                </th>
+                <th on:click={() => sortBy('role')} class="sortable typo-body" data-sort={sortColumn === 'role' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Role
+                </th>
+                <th on:click={() => sortBy('site')} class="sortable typo-body" data-sort={sortColumn === 'site' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Site
+                </th>
+                        <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''}>
+          Status
+        </th>
+        <th on:click={() => sortBy('case_status')} class="sortable typo-body" data-sort={sortColumn === 'case_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+          Stage
+        </th>
+        <th on:click={() => sortBy('case_type')} class="sortable typo-body" data-sort={sortColumn === 'case_type' ? (sortAscending ? 'asc' : 'desc') : ''}>
+          Type
+        </th>
+        <th on:click={() => sortBy('retest_date')} class="sortable typo-body" data-sort={sortColumn === 'retest_date' ? (sortAscending ? 'asc' : 'desc') : ''}>
+          Retest Date
+        </th>
+        <th on:click={() => sortBy('is_active')} class="sortable typo-body" data-sort={sortColumn === 'is_active' ? (sortAscending ? 'asc' : 'desc') : ''}>
+          Active
+        </th>
+
+              </tr>
+            </thead>
+            <tbody>
+              {#each filteredHistoryRecords as record}
+                <tr>
+                  <td class="typo-body" title={formatDateTime(record.timestamp)}>
+                    {formatDateTime(record.timestamp)}
+                  </td>
+                  <td class="typo-body" title={record.referral_name || '—'}>
+                    {record.referral_name || '—'}
+                  </td>
+                  <td class="typo-body" title={record.company || '—'}>
+                    {record.company || '—'}
+                  </td>
+                  <td class="typo-body" title={record.role || '—'}>
+                    {record.role || '—'}
+                  </td>
+                  <td class="typo-body" title={record.site || '—'}>
+                    {record.site || '—'}
+                  </td>
+                  <td class="typo-body">
+                    {#if record.severity}
+                      <span class="severity-pill {getSeverityClass(record.severity)}">
+                        {getFFDStatus(record.severity)}
+                      </span>
+                    {:else}
+                      —
+                    {/if}
+                  </td>
+                  <td class="typo-body" title={record.case_status || '—'}>
+                    {record.case_status || '—'}
+                  </td>
+                  <td class="typo-body" title={record.case_type || '—'}>
+                    {record.case_type || '—'}
+                  </td>
+                  <td class="typo-body" title={record.retest_date || '—'}>
+                    {record.retest_date ? formatDate(record.retest_date) : '—'}
+                  </td>
+                  <td class="typo-body">
+                    <span class="active-status {record.is_active ? 'active' : 'inactive'}">
+                      {record.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter Modal -->
+{#if showFilterModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header">
+        <h3>Filter Assessment Records</h3>
+        <button class="close-button" on:click={() => showFilterModal = false}>×</button>
+      </div>
+      
+      <div class="modal-content">
+        
+
+        <div class="form-group">
+          <label for="filter-severity">Status</label>
+          <input
+            id="filter-severity"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.severity}
+            placeholder="Filter by FFD status..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-case-status">Stage</label>
+          <input
+            id="filter-case-status"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.case_status}
+            placeholder="Filter by stage..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-case-type">Type</label>
+          <input
+            id="filter-case-type"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.case_type}
+            placeholder="Filter by type..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-referral">Referral Name</label>
+          <input
+            id="filter-referral"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.referral_name}
+            placeholder="Filter by referral name..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-company">Company</label>
+          <input
+            id="filter-company"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.company}
+            placeholder="Filter by company..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-role">Role</label>
+          <input
+            id="filter-role"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.role}
+            placeholder="Filter by role..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-site">Site</label>
+          <input
+            id="filter-site"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.site}
+            placeholder="Filter by site..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-email">Email</label>
+          <input
+            id="filter-email"
+            type="text"
+            class="input-base"
+            bind:value={filterCriteria.email}
+            placeholder="Filter by email..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-active">Active Status</label>
+          <select
+            id="filter-active"
+            class="input-base"
+            bind:value={filterCriteria.is_active}
+          >
+            <option value="">All</option>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="filter-date-from">Date From</label>
+            <input
+              id="filter-date-from"
+              type="date"
+              class="input-base"
+              bind:value={filterCriteria.date_from}
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="filter-date-to">Date To</label>
+            <input
+              id="filter-date-to"
+              type="date"
+              class="input-base"
+              bind:value={filterCriteria.date_to}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="button small" on:click={clearFilters}>Clear All</button>
+        <button class="button small" on:click={() => showFilterModal = false}>Cancel</button>
+        <button class="button" on:click={() => { applyFilters(); showFilterModal = false; }}>Apply Filters</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+
+
+
+  /* Content container styling */
+  .content-container {
+    max-width: 1700px !important; /* Increase from 1200px to accommodate 1620px table */
+  }
+
+  /* Table section styling */
+  .table-section {
+    margin-bottom: 2rem;
+    display: flex;
+    flex-direction: column;
+    width: 100%; /* Use full page container width */
+    align-items: center;
+  }
+
+  /* Table header bar styling */
+  .table-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin: 0 0 0.55rem 0;
+    max-width: 1620px; /* Match table width */
+    margin-left: auto;
+    margin-right: auto; /* Center the header bar */
+  }
+
+  /* Button group styling */
+  .button-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Search and filter group */
+  .search-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .search-filter-group .search-input {
+    width: 300px;
+  }
+
+  /* Table container */
+  .table-container {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    max-height: 60vh;
+    overflow-y: auto;
+    overflow-x: hidden; /* Hide horizontal scroll since table will fit */
+    width: 1620px; /* Increased width to accommodate wider table */
+    margin: 0 auto; /* Center the table */
+  }
+
+  /* Custom scrollbar styling to match admin pages */
+  .table-container::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  .table-container::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 6px;
+  }
+
+  .table-container::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 6px;
+    border: 2px solid #f1f1f1;
+  }
+
+  .table-container::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+  }
+
+  /* Firefox scrollbar styling */
+  .table-container {
+    scrollbar-width: thin;
+    scrollbar-color: #c1c1c1 #f1f1f1;
+  }
+
+  /* Loading and No Records */
+  .loading,
+  .no-records {
+    text-align: center;
+    padding: 2rem;
+    color: #666;
+  }
+
+  .no-records {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  /* Severity Pills */
+  .severity-pill {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .severity-minor {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .severity-moderate {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  .severity-major {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  /* FFD Status specific styling */
+  .severity-pill.fit-for-duty {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .severity-pill.fit-with-precautions {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  .severity-pill.unfit-for-duty {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+
+
+
+
+  /* Sortable columns */
+  .sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .sortable:hover {
+    background: #e9ecef;
+  }
+
+  .sortable[data-sort="asc"]::after {
+    content: " ▲";
+    color: #007bff;
+  }
+
+  .sortable[data-sort="desc"]::after {
+    content: " ▼";
+    color: #007bff;
+  }
+
+  /* Modal styling */
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5rem 1.5rem 1rem 1.5rem;
+    border-bottom: 1px solid #eee;
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+
+  .close-button {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #666;
+    padding: 0;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+  }
+
+  .close-button:hover {
+    background: #f0f0f0;
+    color: #333;
+  }
+
+  .modal-content {
+    padding: 1.5rem;
+  }
+
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 1rem 1.5rem;
+    border-top: 1px solid #eee;
+    background: #f8f9fa;
+  }
+
+  .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+
+  .form-group label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+    color: #333;
+  }
+
+  /* Active Status Styling */
+  .active-status {
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: capitalize;
+  }
+
+  .active-status.active {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .active-status.inactive {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  /* Responsive Design */
+  @media (max-width: 1700px) {
+    .table-container {
+      width: 100%;
+      max-width: 100%;
+    }
+    
+    .table-header-bar {
+      max-width: 100%;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .form-row {
+      grid-template-columns: 1fr;
+    }
+    
+    .content-container {
+      padding: 1rem;
+    }
+    
+    .employer-panel {
+      padding: 1rem;
+    }
+  }
+</style>

@@ -1,0 +1,79 @@
+﻿;
+; Archive created at 2025-07-09 04:22:36
+;     dbname: drug_interactions
+;     TOC Entries: 91
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+;     Integer: 4 bytes
+;     Offset: 8 bytes
+;     Dumped from database version: 17.2
+;     Dumped by pg_dump version: 17.2
+;
+;
+; Selected TOC Entries:
+;
+867; 1247 16390 TYPE public drug_category postgres
+238; 1255 16395 FUNCTION public update_referral_status() postgres
+219; 1259 16402 TABLE public clients postgres
+220; 1259 16408 SEQUENCE public clients_id_seq postgres
+4982; 0 0 SEQUENCE OWNED BY public clients_id_seq postgres
+223; 1259 16415 TABLE public drugs_not_found postgres
+224; 1259 16421 SEQUENCE public drugs_not_found_id_seq postgres
+4984; 0 0 SEQUENCE OWNED BY public drugs_not_found_id_seq postgres
+225; 1259 16422 TABLE public enquiries postgres
+226; 1259 16428 SEQUENCE public enquiries_id_seq postgres
+4985; 0 0 SEQUENCE OWNED BY public enquiries_id_seq postgres
+229; 1259 16436 TABLE public history postgres
+230; 1259 16442 SEQUENCE public history_id_seq postgres
+4987; 0 0 SEQUENCE OWNED BY public history_id_seq postgres
+231; 1259 16443 TABLE public interactions postgres
+232; 1259 16448 SEQUENCE public interactions_id_seq postgres
+4988; 0 0 SEQUENCE OWNED BY public interactions_id_seq postgres
+237; 1259 24580 TABLE public provider_clients postgres
+233; 1259 16449 TABLE public referrals postgres
+234; 1259 16459 SEQUENCE public referrals_id_seq postgres
+4989; 0 0 SEQUENCE OWNED BY public referrals_id_seq postgres
+235; 1259 16460 TABLE public users postgres
+236; 1259 16468 SEQUENCE public users_id_seq postgres
+4990; 0 0 SEQUENCE OWNED BY public users_id_seq postgres
+4749; 2604 16470 DEFAULT public clients id postgres
+4752; 2604 16472 DEFAULT public drugs_not_found id postgres
+4754; 2604 16473 DEFAULT public enquiries id postgres
+4758; 2604 16475 DEFAULT public history id postgres
+4760; 2604 16476 DEFAULT public interactions id postgres
+4761; 2604 16477 DEFAULT public referrals id postgres
+4767; 2604 16478 DEFAULT public users id postgres
+4956; 0 16402 TABLE DATA public clients postgres
+4960; 0 16415 TABLE DATA public drugs_not_found postgres
+4962; 0 16422 TABLE DATA public enquiries postgres
+4966; 0 16436 TABLE DATA public history postgres
+4968; 0 16443 TABLE DATA public interactions postgres
+4974; 0 24580 TABLE DATA public provider_clients postgres
+4970; 0 16449 TABLE DATA public referrals postgres
+4972; 0 16460 TABLE DATA public users postgres
+4992; 0 0 SEQUENCE SET public clients_id_seq postgres
+4994; 0 0 SEQUENCE SET public drugs_not_found_id_seq postgres
+4995; 0 0 SEQUENCE SET public enquiries_id_seq postgres
+4997; 0 0 SEQUENCE SET public history_id_seq postgres
+4998; 0 0 SEQUENCE SET public interactions_id_seq postgres
+4999; 0 0 SEQUENCE SET public referrals_id_seq postgres
+5000; 0 0 SEQUENCE SET public users_id_seq postgres
+4774; 2606 16482 CONSTRAINT public clients clients_access_code_key postgres
+4776; 2606 16484 CONSTRAINT public clients clients_pkey postgres
+4782; 2606 16488 CONSTRAINT public drugs_not_found drugs_not_found_pkey postgres
+4784; 2606 16492 CONSTRAINT public enquiries enquiries_pkey postgres
+4788; 2606 16496 CONSTRAINT public history history_pkey postgres
+4790; 2606 16498 CONSTRAINT public interactions interactions_pkey postgres
+4800; 2606 24584 CONSTRAINT public provider_clients provider_clients_pkey postgres
+4792; 2606 16500 CONSTRAINT public referrals referrals_access_code_key postgres
+4794; 2606 16502 CONSTRAINT public referrals referrals_pkey postgres
+4796; 2606 16504 CONSTRAINT public users users_pkey postgres
+4798; 2606 16506 CONSTRAINT public users users_username_key postgres
+4805; 2606 16512 FK CONSTRAINT public referrals fk_referrer postgres
+4802; 2606 16517 FK CONSTRAINT public history history_referral_id_fkey postgres
+4803; 2606 16522 FK CONSTRAINT public interactions interactions_drug_a_id_fkey postgres
+4804; 2606 16527 FK CONSTRAINT public interactions interactions_drug_b_id_fkey postgres
+4807; 2606 24590 FK CONSTRAINT public provider_clients provider_clients_client_id_fkey postgres
+4808; 2606 24585 FK CONSTRAINT public provider_clients provider_clients_provider_id_fkey postgres
+4806; 2606 16532 FK CONSTRAINT public users users_client_id_fkey postgres

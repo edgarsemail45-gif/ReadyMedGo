@@ -1,0 +1,25 @@
+# Xero Integration Configuration
+# 
+# IMPORTANT: Xero configuration is now handled through the UI!
+# 
+# Each provider can configure their own Xero app settings in the admin interface:
+# 1. Go to Admin → Xero Settings
+# 2. Click "Configure App"
+# 3. Enter your Xero app credentials from the Xero Developer Portal
+# 4. Save the configuration
+# 5. Connect to Xero using the "Connect to Xero" button
+#
+# No environment variables are required for Xero integration.
+# All settings are stored securely in the database per provider.
+#
+# To set up Xero integration:
+# 1. Go to https://developer.xero.com/app/manage
+# 2. Create a new app or use existing app
+# 3. Add the redirect URI: http://localhost:3000/api/xero/callback (for development)
+# 4. Copy the Client ID and Client Secret
+# 5. Enter these in the application UI under Admin → Xero Settings
+# 6. Connect your Xero account
+#
+# For production:
+# - Change the redirect URI to your production domain
+# - Update the redirect URI in both your Xero app and the application UI 

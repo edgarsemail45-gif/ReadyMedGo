@@ -1,0 +1,97 @@
+;
+; Archive created at 2025-07-08 19:25:23
+;     dbname: drug_interactions
+;     TOC Entries: 86
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+;     Integer: 4 bytes
+;     Offset: 8 bytes
+;     Dumped from database version: 17.2
+;     Dumped by pg_dump version: 17.2
+;
+;
+; Selected TOC Entries:
+;
+866; 1247 16390 TYPE public drug_category postgres
+237; 1255 16395 FUNCTION public update_referral_status() postgres
+217; 1259 16396 TABLE public brands postgres
+218; 1259 16401 SEQUENCE public brands_id_seq postgres
+4972; 0 0 SEQUENCE OWNED BY public brands_id_seq postgres
+219; 1259 16402 TABLE public clients postgres
+220; 1259 16408 SEQUENCE public clients_id_seq postgres
+4973; 0 0 SEQUENCE OWNED BY public clients_id_seq postgres
+221; 1259 16409 TABLE public drugs postgres
+222; 1259 16414 SEQUENCE public drugs_id_seq postgres
+4974; 0 0 SEQUENCE OWNED BY public drugs_id_seq postgres
+223; 1259 16415 TABLE public drugs_not_found postgres
+224; 1259 16421 SEQUENCE public drugs_not_found_id_seq postgres
+4975; 0 0 SEQUENCE OWNED BY public drugs_not_found_id_seq postgres
+225; 1259 16422 TABLE public enquiries postgres
+226; 1259 16428 SEQUENCE public enquiries_id_seq postgres
+4976; 0 0 SEQUENCE OWNED BY public enquiries_id_seq postgres
+227; 1259 16429 TABLE public generics postgres
+228; 1259 16435 SEQUENCE public generics_id_seq postgres
+4977; 0 0 SEQUENCE OWNED BY public generics_id_seq postgres
+229; 1259 16436 TABLE public history postgres
+230; 1259 16442 SEQUENCE public history_id_seq postgres
+4978; 0 0 SEQUENCE OWNED BY public history_id_seq postgres
+231; 1259 16443 TABLE public interactions postgres
+232; 1259 16448 SEQUENCE public interactions_id_seq postgres
+4979; 0 0 SEQUENCE OWNED BY public interactions_id_seq postgres
+233; 1259 16449 TABLE public referrals postgres
+234; 1259 16459 SEQUENCE public referrals_id_seq postgres
+4980; 0 0 SEQUENCE OWNED BY public referrals_id_seq postgres
+235; 1259 16460 TABLE public users postgres
+236; 1259 16468 SEQUENCE public users_id_seq postgres
+4981; 0 0 SEQUENCE OWNED BY public users_id_seq postgres
+4744; 2604 16469 DEFAULT public brands id postgres
+4745; 2604 16470 DEFAULT public clients id postgres
+4747; 2604 16471 DEFAULT public drugs id postgres
+4748; 2604 16472 DEFAULT public drugs_not_found id postgres
+4750; 2604 16473 DEFAULT public enquiries id postgres
+4752; 2604 16474 DEFAULT public generics id postgres
+4754; 2604 16475 DEFAULT public history id postgres
+4756; 2604 16476 DEFAULT public interactions id postgres
+4757; 2604 16477 DEFAULT public referrals id postgres
+4763; 2604 16478 DEFAULT public users id postgres
+4946; 0 16396 TABLE DATA public brands postgres
+4948; 0 16402 TABLE DATA public clients postgres
+4950; 0 16409 TABLE DATA public drugs postgres
+4952; 0 16415 TABLE DATA public drugs_not_found postgres
+4954; 0 16422 TABLE DATA public enquiries postgres
+4956; 0 16429 TABLE DATA public generics postgres
+4958; 0 16436 TABLE DATA public history postgres
+4960; 0 16443 TABLE DATA public interactions postgres
+4962; 0 16449 TABLE DATA public referrals postgres
+4964; 0 16460 TABLE DATA public users postgres
+4982; 0 0 SEQUENCE SET public brands_id_seq postgres
+4983; 0 0 SEQUENCE SET public clients_id_seq postgres
+4984; 0 0 SEQUENCE SET public drugs_id_seq postgres
+4985; 0 0 SEQUENCE SET public drugs_not_found_id_seq postgres
+4986; 0 0 SEQUENCE SET public enquiries_id_seq postgres
+4987; 0 0 SEQUENCE SET public generics_id_seq postgres
+4988; 0 0 SEQUENCE SET public history_id_seq postgres
+4989; 0 0 SEQUENCE SET public interactions_id_seq postgres
+4990; 0 0 SEQUENCE SET public referrals_id_seq postgres
+4991; 0 0 SEQUENCE SET public users_id_seq postgres
+4768; 2606 16480 CONSTRAINT public brands brands_pkey postgres
+4770; 2606 16482 CONSTRAINT public clients clients_access_code_key postgres
+4772; 2606 16484 CONSTRAINT public clients clients_pkey postgres
+4774; 2606 16486 CONSTRAINT public drugs drugs_name_key postgres
+4778; 2606 16488 CONSTRAINT public drugs_not_found drugs_not_found_pkey postgres
+4776; 2606 16490 CONSTRAINT public drugs drugs_pkey postgres
+4780; 2606 16492 CONSTRAINT public enquiries enquiries_pkey postgres
+4782; 2606 16494 CONSTRAINT public generics generics_pkey postgres
+4784; 2606 16496 CONSTRAINT public history history_pkey postgres
+4786; 2606 16498 CONSTRAINT public interactions interactions_pkey postgres
+4788; 2606 16500 CONSTRAINT public referrals referrals_access_code_key postgres
+4790; 2606 16502 CONSTRAINT public referrals referrals_pkey postgres
+4792; 2606 16504 CONSTRAINT public users users_pkey postgres
+4794; 2606 16506 CONSTRAINT public users users_username_key postgres
+4795; 2606 16507 FK CONSTRAINT public drugs drugs_generic_id_fkey postgres
+4799; 2606 16512 FK CONSTRAINT public referrals fk_referrer postgres
+4796; 2606 16517 FK CONSTRAINT public history history_referral_id_fkey postgres
+4797; 2606 16522 FK CONSTRAINT public interactions interactions_drug_a_id_fkey postgres
+4798; 2606 16527 FK CONSTRAINT public interactions interactions_drug_b_id_fkey postgres
+4800; 2606 16532 FK CONSTRAINT public users users_client_id_fkey postgres

@@ -9,14 +9,15 @@ export const load: PageServerLoad = async ({ locals }) => {
     throw redirect(302, '/login');
   }
 
-  const role = user.role?.toLowerCase?.();
+    const category = user.category?.toLowerCase?.();
 
-  const isClinician = role === 'clinician';
-  const isAdmin = role === 'admin' || user.is_admin === true;
+    const isClinician = category === 'clinician';
+    const isAdmin = category === 'admin' || user.is_admin === true;
 
-  if (!isClinician && !isAdmin) {
-    throw redirect(302, '/unauthorised');
-  }
+    if (!isClinician && !isAdmin) {
+      throw redirect(302, '/unauthorised');
+    }
+
 
   return {};
 };

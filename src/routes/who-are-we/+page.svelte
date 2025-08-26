@@ -1,8 +1,21 @@
 <script lang="ts">
+  import BottomBar from '$lib/components/BottomBar.svelte';
   // No script needed for now
+   function goToHome() {
+    window.location.href = '/';
+  }
 </script>
 
 <div class="form-screen">
+  <div class="top-bar">
+  <div class="top-bar-left">
+    <button class="button" on:click={goToHome}>← Home</button>
+  </div>
+
+  <div class="logo">
+    <span>Ready</span>Med<span>Go</span>
+  </div>
+</div>
   <div class="card form-card">
     <p class="typo-body">
       ReadyMedGo is an independent, clinician-informed platform designed to support employers in making fast, fair, and medically guided decisions about fitness for duty.
@@ -13,3 +26,4 @@
     </p>
   </div>
 </div>
+<BottomBar />

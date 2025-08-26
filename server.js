@@ -1,85 +1,75 @@
 /**************************************************************************************************************************************************************************
- * server.js (ESM with Express + SvelteKit handler)
+ * server.js – Express + SvelteKit + PostgreSQL + Sessions
  **************************************************************************************************************************************************************************/
-import 'dotenv/config';       // load .env
+
+// ─── Imports ─────────────────────────────────────────────────────────────────
+import 'dotenv/config';                  // Load environment variables
 import express from 'express';
 import cors from 'cors';
-import pkg from 'pg';
+import session from 'express-session';
+import cookieParser from 'cookie-parser';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import cookieParser from 'cookie-parser';
 import nodemailer from 'nodemailer';
-import { handler } from './build/handler.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { readdir } from 'fs/promises';
-import { pickReportTemplate } from './src/lib/severityLogic.js';  // .js for Node
-import PizZip         from 'pizzip';
-import Docxtemplater  from 'docxtemplater';
-import { DOMParser }  from '@xmldom/xmldom';   // keep import near top of file
+
+import { handler } from './build/handler.js';
+import { pickReportTemplate } from './src/lib/severityLogic.js';
+import PizZip from 'pizzip';
+import Docxtemplater from 'docxtemplater';
+import { DOMParser } from '@xmldom/xmldom';
 import { Parser } from 'json2csv';
-import { execSync } from 'child_process';
-import crypto from 'crypto';
-const { Pool } = pkg;
+import dayjs from 'dayjs';
+import { getSmtpTransporter } from './utils/email.js';
+import pkg from 'pg';
+import mime from 'mime-types';
+import { logAudit } from './utils/auditLogger.js';
+import imageModulePkg from 'docxtemplater-image-module-free';
+import { ConfidentialClientApplication } from '@azure/msal-node';
+import { OAuth2Client as GoogleClient } from 'google-auth-library';
+import { encrypt, decrypt } from './utils/crypto.js';
+import libre from 'libreoffice-convert';
+import { promisify } from 'util';
+const { ImageModule } = imageModulePkg;
 
-// adjust this to your connection settings
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  // ssl: { rejectUnauthorized: false },  // if you need SSL
-});
 
-// whitelist of tables you allow admins to CRUD
-const VALID_TABLES = new Set([
-  'brands',
-  'drugs',
-  'drugs_not_found',
-  'generics',
-  'history',
-  'interactions',
-  'referrals',
-  'users'
-]);
 
-// ─────────────────────────────────────────────────────────────
-// 0. Config – the address that receives consultation cases
-//    (put MAIN_COMPANY_EMAIL=noc@yourcompany.com in .env)
-const MAIN_COMPANY_EMAIL = process.env.MAIN_COMPANY_EMAIL || 'edgarsemail45@gmail.com';
+// ... other requires (PizZip, Docxtemplater, nodemailer, etc.)
 
-// Helper: which report numbers trigger consult?
-const CONSULT_REPORTS = [1,4,7,10,11,12,13];   // red set
-// (you can tighten this list any time)
-
-// emulate __dirname in ESM
+// ─── App Setup ───────────────────────────────────────────────────────────────
+const app = express();
+const port = process.env.PORT || 3000;
 const __filename = fileURLToPath(import.meta.url);
-const __dirname  = path.dirname(__filename);
+const __dirname = path.dirname(__filename);
+const { Pool, Client } = pkg;
 
-
-// ─── pull in your JWT secret ───────────────────────
+// ─── JWT ─────────────────────────────────────────────────────────────────────
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
-  console.warn(
-    '⚠️  WARNING: JWT_SECRET is not set in your .env → jwt.verify will fail'
-  );
+  console.warn('⚠️  WARNING: JWT_SECRET is not set in your .env → jwt.verify will fail');
 }
 
-// ─── create your app & mount middleware ─────────────
-const app = express();
-const port = process.env.PORT || 3000;   // ← add this here only once
+// ─── Constants ───────────────────────────────────────────────────────────────
+const MAIN_COMPANY_EMAIL = process.env.MAIN_COMPANY_EMAIL || 'edgarsemail45@gmail.com';
+const CONSULT_REPORTS = [1, 4, 7, 10, 11, 12, 13]; // "Red" severity reports
 
-// if your front end lives on 5173 and you need cookies:
-app.use(
-  cors({
-    origin: 'http://localhost:5173',
-    credentials: true
-  })
-);
+const VALID_TABLES = new Set([
+    'brands', 'drugs', 'drugs_not_found', 'generics',
+    'history', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
+]);
 
-app.use(express.json());    // parse application/json
-app.use(cookieParser());    // populate req.cookies
+// ─── Path Helpers ────────────────────────────────────────────────────────────
 
-// ─── Postgres client ────────────────────────────────
-const { Client } = pkg;
+
+// ─── Database Setup ──────────────────────────────────────────────────────────
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  // ssl: { rejectUnauthorized: false }, // Uncomment if needed
+});
+
 const client = new Client({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL?.includes('.postgres.database.azure.com')
@@ -88,13 +78,88 @@ const client = new Client({
 });
 client.connect();
 
-// ─── helper to verify JWT from cookies ──────────────
+// ─── Middleware ──────────────────────────────────────────────────────────────
+app.use(cookieParser());
+
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'keyboard cat',
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    secure: false,         // true in production w/ HTTPS
+    maxAge: 1000 * 60 * 60 // 1 hour
+  }
+}));
+
+app.use(cors({
+  origin: ['http://localhost:5173', /^https:\/\/.*\.ngrok-free\.app$/],
+  credentials: true
+}));
+
+app.use(express.json());  // Body parser
+app.use('/uploads', express.static('uploads'));
+
+
+
+async function resolveAppConfig(client_id, provider) {
+  const row = (await client.query(
+    'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE client_id=$1 AND provider=$2 LIMIT 1',
+    [client_id, provider]
+  )).rows[0];
+  if (row) return { id: row.oauth_client_id, secret: decrypt(row.oauth_client_secret), redirect: row.redirect_uri };
+  return provider === 'google'
+    ? { id: process.env.GOOGLE_CLIENT_ID, secret: process.env.GOOGLE_CLIENT_SECRET, redirect: process.env.GOOGLE_REDIRECT }
+    : { id: process.env.MS365_CLIENT_ID, secret: process.env.MS365_CLIENT_SECRET, redirect: process.env.MS365_REDIRECT };
+}
+
+// ─── Token for OAuth2 ────────────────────────────────────────────────────────
+export async function getOrRefreshToken(client_id, provider, pg) {
+  const row = (await pg.query(
+    'SELECT * FROM oauth_credentials WHERE client_id=$1 AND provider=$2 LIMIT 1',
+    [client_id, provider]
+  )).rows[0];
+  if (!row) throw new Error('No OAuth credentials');
+  const now = Date.now();
+  if (row.expires_at && now < new Date(row.expires_at).getTime() - 300000) return row; // still valid
+  if (provider === 'microsoft') {
+    const cca = new ConfidentialClientApplication({
+      auth: { clientId: process.env.MS365_CLIENT_ID, clientSecret: process.env.MS365_CLIENT_SECRET, authority: 'https://login.microsoftonline.com/common' }
+    });
+    const result = await cca.acquireTokenByRefreshToken({
+      refreshToken: decrypt(row.refresh_token),
+      scopes: ['https://outlook.office.com/.default']
+    });
+    await pg.query(
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() WHERE id=$4',
+      [encrypt(result.accessToken), encrypt(result.refreshToken), new Date(result.expiresOn), row.id]
+    );
+    row.access_token = encrypt(result.accessToken);            // keep interface consistent
+    row.refresh_token = encrypt(result.refreshToken);
+    row.expires_at = result.expiresOn;
+  } else {
+    const g = new GoogleClient(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.GOOGLE_REDIRECT);
+    g.setCredentials({ refresh_token: decrypt(row.refresh_token) });
+    const { credentials } = await g.refreshAccessToken();
+    await pg.query(
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() WHERE id=$4',
+      [encrypt(credentials.access_token), encrypt(credentials.refresh_token ?? decrypt(row.refresh_token)), new Date(credentials.expiry_date), row.id]
+    );
+    row.access_token = encrypt(credentials.access_token);
+    row.refresh_token = encrypt(credentials.refresh_token ?? decrypt(row.refresh_token));
+    row.expires_at = credentials.expiry_date;
+  }
+  return row;
+}
+
+
+// ─── JWT Token Helper ────────────────────────────────────────────────────────
 function verifyToken(req, res) {
   const token = req.cookies.session || req.cookies.token;
   if (!token) {
     res.status(401).json({ error: 'No token. Unauthorized.' });
     return null;
   }
+
   try {
     return jwt.verify(token, JWT_SECRET);
   } catch {
@@ -104,12 +169,274 @@ function verifyToken(req, res) {
 }
 
 
+function authenticateAdmin(req, res, next) {
+  const token = req.cookies.session;
+  if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    
+    pool.query(
+      `SELECT id, username, is_admin, category, client_id FROM users WHERE id = $1`,
+      [decoded.userId]
+    ).then(result => {
+      if (!result.rows.length) {
+        return res.status(403).json({ error: 'User not found' });
+      }
+
+      const user = result.rows[0];
+
+      if (!user.is_admin) {
+        return res.status(403).json({ error: 'Admins only' });
+      }
+
+      req.user = user;
+      next();
+    }).catch(err => {
+      console.error('DB error in authenticateAdmin:', err);
+      res.status(500).json({ error: 'Server error' });
+    });
+
+  } catch (err) {
+    res.status(401).json({ error: 'Invalid session' });
+  }
+}
+
+
+function buildBrandingCss(b) {
+  return `
+    :root {
+      --color-primary: ${b.primary_colour};
+      --color-primary-hover: ${b.primary_colour_hover ?? b.primary_colour};
+      --color-primary-dark: ${b.primary_colour_dark ?? b.primary_colour};
+      --color-primary-light: ${b.primary_colour_light ?? b.primary_colour};
+      --color-primary-rgb: ${b.primary_colour_rgb ?? '0,0,0'};
+      --color-brand-bg: ${b.brand_bg ?? '#ffffff'};
+      --color-secondary-bg: ${b.secondary_bg ?? '#f8f8f8'};
+    }
+  `.trim();
+}
 
 
 
 
+// ⬇️ Your routes go here below this point...
+
+console.log('✅ server.js is running');
+
+// Test endpoint to verify routing is working
+app.get('/api/test', (req, res) => {
+  res.json({ message: 'Test endpoint working - updated', timestamp: new Date().toISOString() });
+});
+
+// Test endpoint to decode JWT token
+app.get('/api/decode-token', (req, res) => {
+  const token = req.cookies.session;
+  if (!token) {
+    return res.json({ error: 'No session token found' });
+  }
+  
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    res.json({ 
+      decoded,
+      hasIsApprover: 'is_approver' in decoded,
+      isApproverValue: decoded.is_approver
+    });
+  } catch (err) {
+    res.json({ error: 'Invalid token', details: err.message });
+  }
+});
+
+// Admin endpoint to force refresh user's JWT token (for testing)
+app.post('/api/admin/force-refresh-token', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded || !decoded.is_admin) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+
+  const { username } = req.body;
+  if (!username) {
+    return res.status(400).json({ error: 'Username required' });
+  }
+
+  try {
+    // Get current user data
+    const userRes = await client.query(
+      'SELECT id, username, is_approver FROM users WHERE username = $1',
+      [username]
+    );
+
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = userRes.rows[0];
+    
+    res.json({ 
+      message: 'User found',
+      userId: user.id,
+      username: user.username,
+      is_approver: user.is_approver,
+      note: 'User needs to log out and log back in to get new JWT token with is_approver field'
+    });
+  } catch (err) {
+    console.error('Force refresh token error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.post('/api/oauth/refresh', authenticateAdmin, async (req, res) => {
+  const { client_id } = req.body;
+  try {
+    const row = await getOrRefreshToken(client_id, 'microsoft', client).catch(() => getOrRefreshToken(client_id, 'google', client));
+    res.json({ ok: true, expires_at: row.expires_at });
+  } catch (err) {
+    console.error('/api/oauth/refresh', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
+  try {
+    const { client_id } = req.query;
+    const row = (await client.query(
+      'SELECT provider, user_email, expires_at FROM oauth_credentials WHERE client_id=$1 LIMIT 1',
+      [client_id]
+    )).rows[0];
+    if (!row) return res.json({ connected: false });
+    res.json({ connected: true, provider: row.provider, user_email: row.user_email, expires_at: row.expires_at });
+  } catch (err) {
+    console.error('/api/oauth/status error', err);
+    res.status(500).json({ error: 'server' });
+  }
+});
+
+app.get('/api/oauth/ms365/initiate', authenticateAdmin, (req, res) => {
+  const state = crypto.randomBytes(12).toString('hex');
+  req.session.oauthState = state;
+  req.session.oauthClientId = req.user.client_id;
+
+  const params = new URLSearchParams({
+    client_id: process.env.MS365_CLIENT_ID,
+    response_type: 'code',
+    redirect_uri: process.env.MS365_REDIRECT,
+    response_mode: 'query',
+    scope: 'offline_access https://outlook.office.com/SMTP.Send',
+    state
+  });
+
+  res.redirect(`https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`);
+});
 
 
+app.get('/api/oauth/ms365/callback', async (req, res) => {
+  const { code, state } = req.query;
+  if (!state || !req.session || state !== req.session.oauthState) {
+    return res.status(400).send('State mismatch or no session');
+  }
+
+  const clientId = req.session.oauthClientId;
+  if (!clientId) return res.status(400).send('Missing client context');
+
+  const cca = new ConfidentialClientApplication({
+    auth: {
+      clientId: process.env.MS365_CLIENT_ID,
+      clientSecret: process.env.MS365_CLIENT_SECRET,
+      authority: 'https://login.microsoftonline.com/common'
+    }
+  });
+
+  try {
+    const result = await cca.acquireTokenByCode({
+      code,
+      redirectUri: process.env.MS365_REDIRECT,
+      scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
+    });
+
+    await client.query(`
+      INSERT INTO oauth_credentials (client_id, provider, user_email, access_token, refresh_token, scope, expires_at)
+      VALUES ($1, 'microsoft', $2, $3, $4, $5, $6)
+      ON CONFLICT (client_id, provider)
+      DO UPDATE SET access_token = EXCLUDED.access_token,
+                    refresh_token = EXCLUDED.refresh_token,
+                    scope = EXCLUDED.scope,
+                    expires_at = EXCLUDED.expires_at,
+                    updated_at = NOW()
+    `, [
+      clientId,
+      result.account.username,
+      encrypt(result.accessToken),
+      encrypt(result.refreshToken),
+      'SMTP.Send',
+      result.expiresOn
+    ]);
+
+    res.redirect('/admin/email-settings?oauth=success');
+  } catch (err) {
+    console.error('/api/oauth/ms365/callback error:', err);
+    res.status(500).send('OAuth error');
+  }
+});
+
+
+/* Google OAuth2 flow */
+app.get('/api/oauth/google/initiate', authenticateAdmin, (req, res) => {
+  const gClient = new GoogleClient(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT
+  );
+
+  req.session.oauthClientId = req.user.client_id;
+  const url = gClient.generateAuthUrl({
+    access_type: 'offline',
+    prompt: 'consent',
+    scope: ['https://mail.google.com/']
+  });
+
+  res.redirect(url);
+});
+
+
+app.get('/api/oauth/google/callback', async (req, res) => {
+  const { code } = req.query;
+  if (!code || !req.session?.oauthClientId) return res.status(400).send('Missing session context');
+
+  const gClient = new GoogleClient(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT
+  );
+
+  try {
+    const { tokens } = await gClient.getToken(code);
+    gClient.setCredentials(tokens);
+
+    await client.query(`
+      INSERT INTO oauth_credentials (client_id, provider, user_email, access_token, refresh_token, scope, expires_at)
+      VALUES ($1, 'google', $2, $3, $4, $5, $6)
+      ON CONFLICT (client_id, provider)
+      DO UPDATE SET access_token = EXCLUDED.access_token,
+                    refresh_token = EXCLUDED.refresh_token,
+                    scope = EXCLUDED.scope,
+                    expires_at = EXCLUDED.expires_at,
+                    updated_at = NOW()
+    `, [
+      req.session.oauthClientId,
+      tokens.email || req.session.email,
+      encrypt(tokens.access_token),
+      encrypt(tokens.refresh_token),
+      tokens.scope,
+      new Date(tokens.expiry_date)
+    ]);
+
+    res.redirect('/admin/email-settings?oauth=success');
+  } catch (err) {
+    console.error('/api/oauth/google/callback error:', err);
+    res.status(500).send('OAuth error');
+  }
+});
 
 
 /**************************************************************************************************************************************************************************
@@ -232,7 +559,10 @@ app.post('/api/register', async (req, res) => {
     dateOfBirth,
     firstName,
     lastName,
-    category
+    category,
+    timezone,
+    is_approver,
+    notify_of_approvals
   } = req.body;
 
   if (!username || !password || !company) {
@@ -249,34 +579,33 @@ app.post('/api/register', async (req, res) => {
       return res.status(400).json({ error: 'Username already taken' });
     }
 
-    // 🔍 Look for existing client
-    const clientRes = await client.query(
-      'SELECT id FROM clients WHERE name = $1',
-      [company.trim()]
-    );
+    let client_id = null;
 
-    let client_id;
-    if (clientRes.rows.length > 0) {
-      client_id = clientRes.rows[0].id;
-    } else {
-      // ➕ Create new client with auto-generated access code
-      const access_code = `${company.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const insertClient = await client.query(
-        'INSERT INTO clients (name, access_code) VALUES ($1, $2) RETURNING id',
-        [company.trim(), access_code]
+    // Only non-provider users need a client_id
+    if (role !== 'provider') {
+      const clientRes = await client.query(
+        'SELECT id FROM clients WHERE company_name = $1',
+        [company.trim()]
       );
-      client_id = insertClient.rows[0].id;
+
+      if (clientRes.rows.length > 0) {
+        client_id = clientRes.rows[0].id;
+      } else {
+        const access_code = `${company.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const insertClient = await client.query(
+          'INSERT INTO clients (company_name, access_code) VALUES ($1, $2) RETURNING id',
+          [company.trim(), access_code]
+        );
+        client_id = insertClient.rows[0].id;
+      }
     }
 
-    // 🔐 Hash password
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // 👤 Insert new user
     await client.query(
       `INSERT INTO users (
          username,
          password_hash,
-         is_employee,
          client_id,
          company,
          role,
@@ -285,9 +614,12 @@ app.post('/api/register', async (req, res) => {
          date_of_birth,
          first_name,
          last_name,
-         category
+         category,
+         timezone,
+         is_approver,
+         notify_of_approvals
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         username,
         passwordHash,
@@ -300,13 +632,16 @@ app.post('/api/register', async (req, res) => {
         dateOfBirth || null,
         firstName || null,
         lastName || null,
-        category || null
+        category || null,
+        timezone || 'UTC',
+        is_approver || false,
+        notify_of_approvals || false
       ]
     );
 
     res.json({ message: 'Account created successfully' });
   } catch (err) {
-    console.error(err);
+    console.error('Register error:', err);
     res.status(500).json({ error: 'Server error registering user' });
   }
 });
@@ -319,9 +654,12 @@ app.post('/api/register', async (req, res) => {
 
 
 
+
 /**************************************************************************************************************************************************************************
  * LOGIN
  **************************************************************************************************************************************************************************/
+import send2faCode from './utils/send2facode.js';
+
 app.post('/api/login', async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) {
@@ -329,50 +667,109 @@ app.post('/api/login', async (req, res) => {
   }
 
   try {
-    // 1) Find user
     const userResult = await client.query(
-      'SELECT id, password_hash, is_admin FROM users WHERE username = $1',
+      `SELECT id, username, category, password_hash, client_id, is_admin, two_factor_enabled, is_approver
+       FROM users WHERE username = $1`,
       [username]
     );
+
     if (userResult.rows.length === 0) {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
 
-    const { id, password_hash, is_admin } = userResult.rows[0];
+    const {
+      id,
+      username: dbUsername,
+      category,
+      password_hash,
+      is_admin,
+      client_id,
+      two_factor_enabled,
+      is_approver
+    } = userResult.rows[0];
 
-    // 2) Verify password
     const match = await bcrypt.compare(password, password_hash);
     if (!match) {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
 
-    // 3) Sign JWT
-    const token = jwt.sign({ userId: id, username, is_admin }, JWT_SECRET, {
-      expiresIn: '1h'
-    });
+    if (two_factor_enabled) {
+      // Generate short-lived cookie for 2FA session
+      const tempToken = jwt.sign({ userId: id }, JWT_SECRET, { expiresIn: '10m' });
 
-    // 4) Set cookie as 'session' to match hooks.server.ts
-    res.cookie('session', token, {
+      res.cookie('session2fa', tempToken, {
+        httpOnly: true,
+        secure: false, // set to true in production
+        sameSite: 'lax',
+        maxAge: 10 * 60 * 1000
+      });
+
+      // Send code
+      await send2faCode(client, id, client_id);
+
+      return res.json({ requires2fa: true });
+    }
+
+    const fullToken = jwt.sign(
+      {
+        userId: id,
+        username: dbUsername,
+        category,
+        is_admin,
+        client_id,
+        is_approver
+      },
+      JWT_SECRET,
+      { expiresIn: '1h' }
+    );
+
+    res.cookie('session', fullToken, {
       httpOnly: true,
-      secure: false, // change to true in production with HTTPS
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 1000 // 1 hour
+      secure: false, // set to true in production
+      sameSite: 'none', // Allow cross-site cookies for ngrok
+      maxAge: 60 * 60 * 1000
     });
 
-    console.log('Set cookie: session =', token); // ✅ log for debugging
+    console.log('Set cookie: session =', fullToken);
 
-    res.json({ message: 'Login successful', is_admin });
+    await logAudit(client, {
+      userId: id,
+      action: 'login',
+      targetTable: 'users',
+      targetId: id,
+      metadata: {
+        username: dbUsername,
+        category,
+        client_id,
+        is_admin
+      }
+    });
+
+    const branding = await client.query(
+    'SELECT * FROM branding_settings WHERE client_id = $1 LIMIT 1',
+    [client_id]
+  );
+
+  if (branding.rows.length) {
+    const brandingCss = buildBrandingCss(branding.rows[0]);
+    res.cookie('branding_css', encodeURIComponent(brandingCss), {
+      httpOnly: false,
+      sameSite: 'lax',
+      maxAge: 60 * 60 * 1000
+    });
+  }
+
+
+    res.json({ message: 'Login successful', is_admin, category, username: dbUsername });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error logging in' });
   }
 });
 
-
-
-
-
-
+/* 2FA ROUTES */
+app.post('/api/resend2fa', async (req,res)=>{ const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); const {userId}=jwt.verify(tmp,JWT_SECRET); await send2faCode(client,userId); res.json({sent:true}); });
+app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.client_id,u.is_approver FROM users u JOIN two_factor_codes c ON c.user_id=u.id WHERE u.id=$1 AND c.code=$2 AND c.expires_at>NOW()',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,client_id,is_approver}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,client_id,is_approver},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
 
 
 
@@ -538,17 +935,196 @@ app.post('/api/history', async (req, res) => {
 app.get('/api/history', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
+  
   try {
-    const result = await client.query(
-      `
-      SELECT h.id, h.selected_drugs, h.timestamp, r.status AS phase_status
+    // Get all history records for the user's referrals
+    let query;
+    let params;
+    
+    if (decoded.category === 'admin' && decoded.is_admin) {
+      // Admin can see all history records
+      query = `
+        SELECT 
+          h.id, 
+          h.selected_drugs, 
+          convert_to_user_timezone(h.timestamp, get_user_timezone($1)) AS timestamp, 
+          h.severity,
+          h.user_id,
+          h.case_status,
+          h.is_active,
+          h.previous_history_id,
+          CASE 
+            WHEN h.user_id < 0 THEN ABS(h.user_id)
+            ELSE NULL
+          END as referral_id,
+          CASE 
+            WHEN h.user_id < 0 THEN r.first_name || ' ' || r.last_name
+            ELSE NULL
+          END as referral_name,
+          CASE 
+            WHEN h.user_id < 0 THEN u.company
+            ELSE NULL
+          END as company,
+          CASE 
+            WHEN h.user_id < 0 THEN r.role
+            ELSE NULL
+          END as role,
+          CASE 
+            WHEN h.user_id < 0 THEN s.name
+            ELSE NULL
+          END as site,
+          CASE 
+            WHEN h.user_id < 0 THEN r.email
+            ELSE NULL
+          END as email,
+          CASE 
+            WHEN h.user_id < 0 THEN r.date_of_birth
+            ELSE NULL
+          END as date_of_birth,
+          h.case_status AS phase_status,
+          h.case_type,
+          h.retest_date
       FROM history h
-      LEFT JOIN referrals r ON r.employee_id = h.user_id
+        LEFT JOIN referrals r ON r.id = ABS(h.user_id)
+        LEFT JOIN users u ON u.id = r.employer_id
+        LEFT JOIN sites s ON s.id = r.site_id
+        ORDER BY h.timestamp DESC
+      `;
+      params = [decoded.userId];
+    } else if (decoded.category === 'referrer') {
+      // Referrer can see history for their referrals
+      query = `
+        SELECT 
+          h.id, 
+          h.selected_drugs, 
+          convert_to_user_timezone(h.timestamp, get_user_timezone($2)) AS timestamp, 
+          h.severity,
+          h.user_id,
+          h.case_status,
+          h.is_active,
+          h.previous_history_id,
+          CASE 
+            WHEN h.user_id < 0 THEN ABS(h.user_id)
+            ELSE NULL
+          END as referral_id,
+          CASE 
+            WHEN h.user_id < 0 THEN r.first_name || ' ' || r.last_name
+            ELSE NULL
+          END as referral_name,
+          CASE 
+            WHEN h.user_id < 0 THEN u.company
+            ELSE NULL
+          END as company,
+          CASE 
+            WHEN h.user_id < 0 THEN r.role
+            ELSE NULL
+          END as role,
+          CASE 
+            WHEN h.user_id < 0 THEN s.name
+            ELSE NULL
+          END as site,
+          CASE 
+            WHEN h.user_id < 0 THEN r.email
+            ELSE NULL
+          END as email,
+          CASE 
+            WHEN h.user_id < 0 THEN r.date_of_birth
+            ELSE NULL
+          END as date_of_birth,
+          h.case_status AS phase_status,
+          h.case_type,
+          h.retest_date
+        FROM history h
+        LEFT JOIN referrals r ON r.id = ABS(h.user_id)
+        LEFT JOIN users u ON u.id = r.employer_id
+        LEFT JOIN sites s ON s.id = r.site_id
+        WHERE r.employer_id = $1
+        ORDER BY h.timestamp DESC
+      `;
+      params = [decoded.userId, decoded.userId];
+    } else if (decoded.category === 'provider') {
+      // Provider can see history for their clients' referrals
+      query = `
+        SELECT 
+          h.id, 
+          h.selected_drugs, 
+          convert_to_user_timezone(h.timestamp, get_user_timezone($2)) AS timestamp, 
+          h.severity,
+          h.user_id,
+          h.case_status,
+          h.is_active,
+          h.previous_history_id,
+          CASE 
+            WHEN h.user_id < 0 THEN ABS(h.user_id)
+            ELSE NULL
+          END as referral_id,
+          CASE 
+            WHEN h.user_id < 0 THEN r.first_name || ' ' || r.last_name
+            ELSE NULL
+          END as referral_name,
+          CASE 
+            WHEN h.user_id < 0 THEN u.company
+            ELSE NULL
+          END as company,
+          CASE 
+            WHEN h.user_id < 0 THEN r.role
+            ELSE NULL
+          END as role,
+          CASE 
+            WHEN h.user_id < 0 THEN s.name
+            ELSE NULL
+          END as site,
+          CASE 
+            WHEN h.user_id < 0 THEN r.email
+            ELSE NULL
+          END as email,
+          CASE 
+            WHEN h.user_id < 0 THEN r.date_of_birth
+            ELSE NULL
+          END as date_of_birth,
+          h.case_status AS phase_status,
+          h.case_type,
+          h.retest_date
+        FROM history h
+        LEFT JOIN referrals r ON r.id = ABS(h.user_id)
+        LEFT JOIN users u ON u.id = r.employer_id
+        LEFT JOIN sites s ON s.id = r.site_id
+        WHERE r.employer_id IN (
+          SELECT client_id FROM provider_clients WHERE provider_id = $1
+        )
+        ORDER BY h.timestamp DESC
+      `;
+      params = [decoded.client_id, decoded.userId];
+    } else {
+      // Default case - user can only see their own history
+      query = `
+        SELECT 
+          h.id, 
+          h.selected_drugs, 
+          convert_to_user_timezone(h.timestamp, get_user_timezone($2)) AS timestamp, 
+          h.severity,
+          h.user_id,
+          h.case_status,
+          h.is_active,
+          h.previous_history_id,
+          NULL as referral_id,
+          NULL as referral_name,
+          NULL as company,
+          NULL as role,
+          NULL as site,
+          NULL as email,
+          NULL as date_of_birth,
+          h.case_status as phase_status,
+          h.case_type,
+          h.retest_date
+        FROM history h
       WHERE h.user_id = $1
       ORDER BY h.timestamp DESC
-      `,
-      [decoded.userId]
-    );
+      `;
+      params = [decoded.userId, decoded.userId];
+    }
+    
+    const result = await client.query(query, params);
     res.json(result.rows);
   } catch (err) {
     console.error(err);
@@ -609,7 +1185,7 @@ app.get('/api/user', async (req, res) => {
   if (!decoded) return;
   try {
     const userResult = await client.query(
-      `SELECT username, is_employee, company, role, site, email, date_of_birth 
+      `SELECT username, company, role, email, date_of_birth, category, is_admin 
        FROM users 
        WHERE id = $1`,
       [decoded.userId]
@@ -620,12 +1196,12 @@ app.get('/api/user', async (req, res) => {
     const user = userResult.rows[0];
     res.json({
       username: user.username,
-      is_employee: user.is_employee,
       company: user.company,
       role: user.role,
-      site: user.site,
       email: user.email,
-      date_of_birth: user.date_of_birth
+      date_of_birth: user.date_of_birth,
+      category: user.category,
+      is_admin: user.is_admin
     });
   } catch (err) {
     console.error('/api/user error:', err);
@@ -648,56 +1224,72 @@ app.get('/api/user', async (req, res) => {
  * (dummyUserId = -referralId)
  **************************************************************************************************************************************************************************/
 app.get('/api/employeeInteractions', async (req, res) => {
-  const decoded = verifyToken(req, res);
-  if (!decoded) return;
+  const user = verifyToken(req, res);
+  if (!user) return;
 
-  const empId = req.query.empId;           // ← referral.id
+  const empId = req.query.empId;
   if (!empId) {
     return res.status(400).json({ error: 'Missing employee (referral) ID (empId)' });
   }
 
   try {
-    /* 1️⃣ make sure this referral belongs to this employer */
-    const refCheck = await client.query(
+    const referralRes = await pool.query(
       'SELECT employer_id FROM referrals WHERE id = $1',
       [empId]
     );
-    if (!refCheck.rows.length) {
+
+    if (referralRes.rows.length === 0) {
       return res.status(404).json({ error: 'Referral not found' });
     }
-    if (refCheck.rows[0].employer_id !== decoded.userId) {
-      return res.status(403).json({ error: 'Not authorised for this referral' });
+
+    const employerId = referralRes.rows[0].employer_id;
+
+    // Allow admins to bypass all checks
+    if (user.category === 'admin' && user.is_admin) {
+      // proceed
+    } else if (user.category === 'referrer') {
+      if (employerId !== user.userId) {
+        return res.status(403).json({ error: 'Not authorised for this referral' });
+      }
+    } else if (user.category === 'provider') {
+      const clientsResult = await pool.query(
+        'SELECT client_id FROM provider_clients WHERE provider_id = $1',
+        [user.client_id]
+      );
+      const clientIds = clientsResult.rows.map(r => r.client_id);
+
+      const referrerResult = await pool.query(
+        'SELECT client_id FROM users WHERE id = $1',
+        [employerId]
+      );
+      const referralClientId = referrerResult.rows[0]?.client_id;
+
+      if (!clientIds.includes(referralClientId)) {
+        return res.status(403).json({ error: 'Not authorised for this referral' });
+      }
+    } else {
+      return res.status(403).json({ error: 'Access Denied' });
     }
 
-    /* 2️⃣ fetch history rows (legacy + questionnaire) */
-    const dummyUserId = -Number(empId);
 
-    const result = await client.query(
-      `
-      SELECT
+    const dummyUserId = -Number(empId);
+    const result = await pool.query(
+      `SELECT
         id,
         selected_drugs,
-
-        /* ── NORMALISE TO ONE "level" FIELD ──────────────────────────
-           • legacy rows keep their severity (Minor/Moderate/Major)
-           • questionnaire rows   → reportType (2‑7) → level string
-           • level 0 rows become 'None' so they render the green pill
-        ----------------------------------------------------------------*/
         COALESCE(
-          NULLIF(severity, 'Questionnaire'),          -- use legacy value if not 'Questionnaire'
+          NULLIF(severity, 'Questionnaire'),
           CASE (extra_json->>'reportType')::int
             WHEN 2 THEN 'Minor'      WHEN 3 THEN 'Minor'
             WHEN 4 THEN 'Moderate'   WHEN 5 THEN 'Moderate'
             WHEN 6 THEN 'Major'      WHEN 7 THEN 'Major'
-            ELSE 'None'                               -- reportType 0
+            ELSE 'None'
           END
-        )                               AS level,
-
+        ) AS level,
         timestamp
       FROM history
       WHERE user_id = $1
-      ORDER BY timestamp DESC
-      `,
+      ORDER BY timestamp DESC`,
       [dummyUserId]
     );
 
@@ -725,35 +1317,60 @@ app.post('/api/createReferral', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
-  const { firstName, lastName, email, role, site, dateOfBirth } = req.body;
-  if (!email) return res.status(400).json({ error: 'Missing email' });
-  const normalizedDOB = dateOfBirth ? new Date(dateOfBirth).toISOString().slice(0, 10) : null;
-  console.log('Incoming body:', req.body);
-  console.log('Searching with:', [
-    decoded.userId,
+  const {
+    firstName,
+    lastName,
     email,
-    firstName || '',
-    lastName || '',
-    role || '',
-    site || '',
-    normalizedDOB
-  ]);
+    role,
+    site,
+    dateOfBirth,
+    emailReferral,
+    companyName
+  } = req.body;
+
+  if (!email) return res.status(400).json({ error: 'Missing email' });
+
+  const normalizedDOB = dateOfBirth ? new Date(dateOfBirth).toISOString().slice(0, 10) : null;
 
   try {
+    let employerId = decoded.userId;
+    let clientId;
+
+    if (decoded.is_admin && companyName) {
+      const clientResult = await client.query(
+        'SELECT id FROM clients WHERE company_name ILIKE $1 AND is_archived = false LIMIT 1',
+        [companyName]
+      );
+      if (clientResult.rows.length > 0) {
+        clientId = clientResult.rows[0].id;
+      } else {
+        const insertResult = await client.query(
+          'INSERT INTO clients (company_name) VALUES ($1) RETURNING id',
+          [companyName]
+        );
+        clientId = insertResult.rows[0].id;
+      }
+    } else {
+      const userResult = await client.query(
+        'SELECT client_id FROM users WHERE id = $1',
+        [decoded.userId]
+      );
+      if (userResult.rows.length === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      clientId = userResult.rows[0].client_id;
+    }
+
     const existing = await client.query(
       `SELECT id, token FROM referrals
-        WHERE employer_id = $1
-          AND email ILIKE $2
-          AND first_name ILIKE $3
-          AND last_name ILIKE $4
-          AND role ILIKE $5
-          AND site ILIKE $6
-          AND date_of_birth = $7
-          AND can_submit = true
-        ORDER BY created_at DESC
-        LIMIT 1`,
+       WHERE employer_id = $1 AND email ILIKE $2
+         AND first_name ILIKE $3 AND last_name ILIKE $4
+         AND role ILIKE $5 AND site ILIKE $6
+         AND date_of_birth = $7 AND can_submit = true
+       ORDER BY created_at DESC
+       LIMIT 1`,
       [
-        decoded.userId,
+        employerId,
         email,
         firstName || '',
         lastName || '',
@@ -765,28 +1382,38 @@ app.post('/api/createReferral', async (req, res) => {
 
     let token;
     let accessCode;
+    let referralId;
 
-    if (existing.rows.length) {
+    if (existing.rows.length > 0) {
       token = existing.rows[0].token;
       accessCode = Math.floor(100000 + Math.random() * 900000).toString();
+      referralId = existing.rows[0].id;
 
       await client.query(
-        `UPDATE referrals SET access_code = $1, can_submit = true WHERE token = $2`,
+        'UPDATE referrals SET access_code = $1, can_submit = true WHERE token = $2',
         [accessCode, token]
       );
-    } else if (req.body.resendOnly) {
-      return res.status(404).json({ error: 'No existing referral to resend link for.' });
+
+      await logAudit(client, {
+        userId: employerId,
+        action: 'resend_referral',
+        targetTable: 'referrals',
+        targetId: existing.rows[0].id,
+        metadata: { email, accessCode, firstName, lastName, role, site, dateOfBirth: normalizedDOB }
+      });
     } else {
       token = crypto.randomUUID();
       accessCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-      await client.query(
+      const result = await client.query(
         `INSERT INTO referrals
-        (employer_id, token, access_code, first_name, last_name,
+         (employer_id, client_id, token, access_code, first_name, last_name,
           email, role, site, date_of_birth)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id`,
         [
-          decoded.userId,
+          employerId,
+          clientId,
           token,
           accessCode,
           firstName || null,
@@ -797,32 +1424,83 @@ app.post('/api/createReferral', async (req, res) => {
           normalizedDOB
         ]
       );
+
+      referralId = result.rows[0].id;
+
+      await logAudit(client, {
+        userId: employerId,
+        action: 'create_referral',
+        targetTable: 'referrals',
+        targetId: result.rows[0].id,
+        metadata: { email, accessCode, firstName, lastName, role, site, dateOfBirth: normalizedDOB }
+      });
+    }
+
+    if (!emailReferral) {
+      return res.json({ 
+        message: 'Referral created (no email sent)', 
+        token, 
+        accessCode
+      });
     }
 
     const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
     const link = `${FRONTEND}/tool?ref=${token}`;
 
+    // 🔍 Determine the provider of the client
+    let providerId = 1;
+    let providerName = 'ReadyMedGo';
+
+    const providerRes = await client.query(
+      `SELECT pc.provider_id, c.company_name AS provider_name
+       FROM provider_clients pc
+       JOIN clients c ON pc.provider_id = c.id
+       WHERE pc.client_id = $1
+       LIMIT 1`,
+      [clientId]
+    );
+
+    if (providerRes.rows.length) {
+      providerId = providerRes.rows[0].provider_id;
+      providerName = providerRes.rows[0].provider_name;
+    }
+
+    // 🔐 Load email config
+    const transporter = await getSmtpTransporter(providerId);
+    if (!transporter) {
+      return res.status(500).json({ error: 'Email not configured for this provider' });
+    }
+
+    const fromAddress =
+      transporter.options?.auth?.user ||
+      process.env.SMTP_FROM ||
+      'noreply@readymedgo.com';
+
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
+      from: fromAddress,
       to: email,
-      subject: 'Your ReadyMedGo Tool Link',
+      subject: 'Your Medication Assessment Tool Link',
       html: `
         <p>Hello ${firstName || ''},</p>
-        <p>Your employer has invited you to use the ReadyMedGo tool.</p>
+        <p>You've been invited to use a medication assessment tool.</p>
         <p>You can start by clicking this link: <a href="${link}">${link}</a></p>
         ${accessCode ? `<p>Alternatively, visit the homepage and enter this code:</p>
         <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>` : ''}
         <p>Thanks,</p>
-        <p>The ReadyMedGo Team</p>`
+        <p>The ${providerName} Team</p>
+      `
     });
 
-    res.json({ message: 'Referral email sent', token, accessCode });
+    res.json({ 
+      message: 'Referral email sent', 
+      token, 
+      accessCode
+    });
   } catch (err) {
     console.error('/api/createReferral error:', err);
     res.status(500).json({ error: 'Server error creating/refetching referral' });
   }
 });
-
 
 
 
@@ -843,41 +1521,114 @@ app.post('/api/resendReferralLink', async (req, res) => {
   if (!referralId) return res.status(400).json({ error: 'Missing referral ID' });
 
   try {
-    const result = await client.query(
-      `SELECT * FROM referrals WHERE id = $1 AND employer_id = $2`,
-      [referralId, decoded.userId]
-    );
+    let referral;
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+    if (decoded.category === 'admin' && decoded.is_admin) {
+      // Admins can resend any referral
+      const result = await client.query(`
+        SELECT r.*, u.client_id
+        FROM referrals r
+        JOIN users u ON r.employer_id = u.id
+        WHERE r.id = $1
+      `, [referralId]);
+
+      if (!result.rows.length) return res.status(404).json({ error: 'Referral not found' });
+      referral = result.rows[0];
+
+    } else if (decoded.category === 'provider' && decoded.is_admin) {
+      const userClientRes = await client.query('SELECT client_id FROM users WHERE id = $1', [decoded.userId]);
+      const providerId = userClientRes.rows[0]?.client_id;
+      if (!providerId) return res.status(403).json({ error: 'Invalid provider context' });
+
+      const result = await client.query(`
+        SELECT r.*, u.client_id
+        FROM referrals r
+        JOIN users u ON r.employer_id = u.id
+        JOIN provider_clients pc ON pc.client_id = u.client_id
+        WHERE r.id = $1 AND pc.provider_id = $2
+      `, [referralId, providerId]);
+
+      if (!result.rows.length) return res.status(404).json({ error: 'Referral not found or not under your clients' });
+      referral = result.rows[0];
+
+    } else {
+      const result = await client.query(`
+        SELECT r.*, u.client_id
+        FROM referrals r
+        JOIN users u ON r.employer_id = u.id
+        WHERE r.id = $1 AND r.employer_id = $2
+      `, [referralId, decoded.userId]);
+
+      if (!result.rows.length) return res.status(404).json({ error: 'Referral not found' });
+      referral = result.rows[0];
     }
 
-    const referral = result.rows[0];
     const accessCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-    await client.query(
-      `UPDATE referrals SET access_code = $1, can_submit = true WHERE id = $2`,
-      [accessCode, referralId]
-    );
+    await client.query(`
+      UPDATE referrals SET access_code = $1, can_submit = true WHERE id = $2
+    `, [accessCode, referralId]);
 
     const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
     const link = `${FRONTEND}/tool?ref=${referral.token}`;
 
+    // Lookup provider_id via provider_clients (or fallback to ReadyMedGo)
+    let providerId = 1;
+    let providerName = 'ReadyMedGo';
+
+    const providerRes = await client.query(`
+      SELECT pc.provider_id, c.company_name AS provider_name
+      FROM provider_clients pc
+      JOIN clients c ON pc.provider_id = c.id
+      WHERE pc.client_id = $1
+      LIMIT 1
+    `, [referral.client_id]);
+
+    if (providerRes.rows.length) {
+      providerId = providerRes.rows[0].provider_id;
+      providerName = providerRes.rows[0].provider_name;
+    }
+
+    // Use unified transporter logic
+    const transporter = await getSmtpTransporter(providerId);
+    if (!transporter) return res.status(500).json({ error: 'Email not configured for this provider' });
+
+    const fromAddress =
+      transporter.options?.auth?.user ||
+      process.env.SMTP_FROM ||
+      'noreply@readymedgo.com';
+
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
+      from: fromAddress,
       to: referral.email,
       subject: 'Your ReadyMedGo Tool Link',
       html: `
         <p>Hello ${referral.first_name || ''},</p>
-        <p>Your employer has invited you to use the ReadyMedGo tool.</p>
+        <p>You've been invited to use a medication assessment tool.</p>
         <p>You can start by clicking this link: <a href="${link}">${link}</a></p>
         <p>Alternatively, visit the homepage and enter this code:</p>
         <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>
         <p>Thanks,</p>
-        <p>The ReadyMedGo Team</p>`
+        <p>The ${providerName} Team</p>
+      `
+    });
+
+    await logAudit(client, {
+      userId: decoded.userId,
+      action: 'resend_referral_link',
+      targetTable: 'referrals',
+      targetId: referralId,
+      metadata: {
+        email: referral.email,
+        accessCode,
+        firstName: referral.first_name,
+        lastName: referral.last_name,
+        role: referral.role
+      }
     });
 
     res.json({ message: 'Referral link resent', accessCode });
+
   } catch (err) {
     console.error('/api/resendReferralLink error:', err);
     res.status(500).json({ error: 'Server error resending referral link' });
@@ -893,11 +1644,13 @@ app.post('/api/resendReferralLink', async (req, res) => {
 
 
 
+
+
 /**************************************************************************************************************************************************************************
  * /api/referrerralSubmit
  ***************************************************
-   – Called by the Tool page’s “Submit” button when a referral link is in use
-   – We now get ONE “submission” object that already contains the
+   – Called by the Tool page's "Submit" button when a referral link is in use
+   – We now get ONE "submission" object that already contains the
      final severity level (None/Minor/Moderate/Major).  No more array.
 */
 app.post('/api/referralSubmit', async (req, res) => {
@@ -918,14 +1671,45 @@ app.post('/api/referralSubmit', async (req, res) => {
       return res.status(403).json({ error: 'This referral has already been used' });
     }
 
-    const dummyUserId = -referral.id;
-    await client.query(
-      `INSERT INTO history (user_id, selected_drugs, severity) VALUES ($1,$2,$3)`,
-      [dummyUserId, submission.selectedDrugs, submission.severity]
+    // Get the current active history record for this referral
+    const historyResult = await client.query(
+      `SELECT id FROM history WHERE referral_id = $1 AND is_active = true`,
+      [referral.id]
     );
 
-    await client.query(`UPDATE referrals SET can_submit = false WHERE id = $1`, [referral.id]);
-    await client.query(`SELECT update_referral_status()`);
+    if (historyResult.rows.length === 0) {
+      return res.status(400).json({ error: 'No active case found for this referral' });
+    }
+
+    const historyId = historyResult.rows[0].id;
+
+    // Use the new complete_case function to update the case and referral
+    await client.query(
+      `SELECT complete_case($1, $2, $3)`,
+      [historyId, submission.severity, JSON.stringify(submission)]
+    );
+
+    // Check if an approval was created and send notifications
+    try {
+      const approvalResult = await client.query(
+        `SELECT a.id, a.referral_id 
+         FROM approvals a 
+         WHERE a.referral_id = $1 
+         AND a.created_date >= NOW() - INTERVAL '1 minute'
+         ORDER BY a.created_date DESC 
+         LIMIT 1`,
+        [referral.id]
+      );
+
+      if (approvalResult.rows.length > 0) {
+        const approval = approvalResult.rows[0];
+        // Send email notifications to users with notify_of_approvals = true
+        await notify_approval_users(approval.referral_id, approval.id);
+      }
+    } catch (notificationErr) {
+      console.error('Error sending approval notifications:', notificationErr);
+      // Don't fail the main request if notifications fail
+    }
 
     res.json({ message: 'Referral submission accepted' });
   } catch (err) {
@@ -973,33 +1757,73 @@ app.get('/api/referrers', async (req, res) => {
  * /api/companies
  **************************************************************************************************************************************************************************/
 app.get('/api/companies', async (req, res) => {
+  console.log('🔍 /api/companies endpoint hit');
+
   try {
-    // optional: verifyToken(req, res) if you want to require login
     const result = await client.query(`
       SELECT
-        COALESCE(u.company, '') AS company,
-        COUNT(h.id)::int AS usage
-      FROM users u
+        c.id,
+        c.company_name AS company,
+        c.created_at,
+        c.parent_company_id,
+        c.access_code,
+        c.category,
+        parent.company_name AS parent_company_name,
+        c.approval_required_for_retest,
+        COUNT(DISTINCT h.id)::int AS usage,
+        COUNT(DISTINCT u.id)::int AS user_count,
+        COUNT(DISTINCT r.id)::int AS referral_count
+      FROM clients c
+      LEFT JOIN clients parent ON c.parent_company_id = parent.id
+      LEFT JOIN users u ON u.client_id = c.id AND u.is_admin = false
       LEFT JOIN referrals r ON r.employer_id = u.id
       LEFT JOIN history h ON h.user_id = -r.id
-      WHERE u.is_admin = false
-        AND COALESCE(u.company, '') <> ''
-      GROUP BY u.company
-      ORDER BY u.company
+      WHERE c.is_archived IS NOT TRUE
+      GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, c.access_code, c.category, parent.company_name, c.approval_required_for_retest
+      ORDER BY c.company_name;
     `);
 
-    // result.rows might look like:
-    // [
-    //   { company: 'ReadyMedGo', usage: 12 },
-    //   { company: 'Thiess', usage: 5 },
-    //   ...
-    // ]
     res.json(result.rows);
+
   } catch (err) {
-    console.error('Error fetching companies with usage:', err);
+    console.error('❌ Query error in /api/companies:', err);
     res.status(500).json({ error: 'Server error fetching companies' });
   }
 });
+
+/**************************************************************************************************************************************************************************
+ * /api/updateCompany
+ **************************************************************************************************************************************************************************/
+app.post('/api/updateCompany', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+  if (!decoded.is_admin) return res.status(403).json({ error: 'Admins only' });
+
+  const { oldName, newName, parentCompanyId, approvalRequiredForRetest } = req.body;
+  if (!oldName || !newName) return res.status(400).json({ error: 'Missing fields' });
+
+  try {
+    // Update clients table company_name, parent_company_id, and approval_required_for_retest
+    await client.query(
+      'UPDATE clients SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3 WHERE company_name = $4', 
+      [newName, parentCompanyId || null, approvalRequiredForRetest || false, oldName]
+    );
+
+    await logAudit(client, {
+      userId: decoded.userId,
+      action: 'update_company',
+      targetTable: 'clients',
+      targetId: null
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('❌ /api/updateCompany error:', err);
+    res.status(500).json({ error: 'Server error updating company' });
+  }
+});
+
+
 
 
 
@@ -1015,25 +1839,49 @@ app.get('/api/companies', async (req, res) => {
  * Returns all non-admin users for the specified company.
  **************************************************************************************************************************************************************************/
 app.get('/api/companyUsers', async (req, res) => {
-  // optional: verifyToken(req, res) if you want to require login
+  const user = verifyToken(req, res);
+  if (!user || user.category !== 'provider') {
+    return res.status(403).json({ error: 'Access Denied' });
+  }
+
   const companyParam = req.query.company;
   if (!companyParam) {
     return res.status(400).json({ error: 'Missing company parameter' });
   }
+
   try {
-    const result = await client.query(`
-      SELECT id, first_name, last_name, role, email
-      FROM users
-      WHERE is_admin = false
-        AND company = $1
-      ORDER BY last_name, first_name
-    `, [companyParam]);
-    res.json(result.rows); // e.g. [ { id: 4, first_name: 'Edgar', last_name: 'Harvey', role: 'HR', email: '...' }, ... ]
+    const clientRes = await pool.query(
+      'SELECT id FROM clients WHERE company_name = $1',
+      [companyParam]
+    );
+    if (clientRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Company not found' });
+    }
+    const targetClientId = clientRes.rows[0].id;
+
+    const accessCheck = await pool.query(
+      'SELECT 1 FROM provider_clients WHERE provider_id = $1 AND client_id = $2',
+      [user.client_id, targetClientId]
+    );
+    if (accessCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Not authorized to access this company' });
+    }
+
+    const usersRes = await pool.query(
+      `SELECT id, first_name, last_name, role, email, category, created_at
+       FROM users
+       WHERE is_admin = false AND client_id = $1
+       ORDER BY last_name, first_name`,
+      [targetClientId]
+    );
+
+    res.json(usersRes.rows);
   } catch (err) {
     console.error('Error fetching users for company:', err);
     res.status(500).json({ error: 'Server error fetching users for company' });
   }
 });
+
 
 
 
@@ -1054,14 +1902,68 @@ app.post('/api/drugsNotFound', async (req, res) => {
   if (!name) {
     return res.status(400).json({ error: 'Missing drug name' });
   }
+
   try {
     const result = await client.query(
       'INSERT INTO drugs_not_found (name, submitted_by) VALUES ($1, $2) RETURNING id, date_submitted',
       [name, submitted_by || null]
     );
 
-    // New: Send email alert to admin
     const adminEmail = process.env.ALERT_EMAIL || 'admin@example.com';
+
+    // 🔍 Look up client_id from user if provided
+    let clientId = null;
+    if (submitted_by) {
+      const userRes = await client.query(
+        'SELECT client_id FROM users WHERE id = $1',
+        [submitted_by]
+      );
+      if (userRes.rows.length) {
+        clientId = userRes.rows[0].client_id;
+      }
+    }
+
+    // ✉️ Use SMTP override if applicable
+    let transporter;
+    try {
+      if (clientId) {
+        const smtpResult = await client.query(
+          `SELECT smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from
+           FROM smtp_settings WHERE client_id = $1 LIMIT 1`,
+          [clientId]
+        );
+
+        if (smtpResult.rows.length > 0) {
+          const smtp = smtpResult.rows[0];
+          transporter = nodemailer.createTransport({
+            host: smtp.host,
+            port: smtp.port,
+            secure: smtp.secure ?? false,
+            auth: {
+              user: smtp.username,
+              pass: smtp.password
+            }
+          });
+        }
+      }
+
+      // fallback to default if not set or missing fields
+      if (!transporter) {
+        transporter = nodemailer.createTransport({
+          host: process.env.SMTP_HOST,
+          port: parseInt(process.env.SMTP_PORT || '587'),
+          secure: process.env.SMTP_SECURE === 'true',
+          auth: {
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS
+          }
+        });
+      }
+    } catch (smtpErr) {
+      console.error('SMTP config error:', smtpErr);
+      return res.status(500).json({ error: 'Failed to configure email delivery' });
+    }
+
     await transporter.sendMail({
       from: process.env.SMTP_FROM || 'noreply@yourapp.com',
       to: adminEmail,
@@ -1071,10 +1973,11 @@ app.post('/api/drugsNotFound', async (req, res) => {
 
     res.json({ message: 'Submission recorded', record: result.rows[0] });
   } catch (err) {
-    console.error('Error inserting drug not found:', err);
+    console.error('/api/drugsNotFound error:', err);
     res.status(500).json({ error: 'Server error inserting record' });
   }
 });
+
 
 
 
@@ -1180,198 +2083,527 @@ app.get('/api/protected', (req, res) => {
 
 
 
-
 /**************************************************************************************************************************************************************************
  * /api/sendReport  (docx merge + email + history)
  **************************************************************************************************************************************************************************/
-app.post('/api/sendReport', async (req, res) => {
-  const cookieToken = req.cookies.session || req.cookies.token;
-  const {
-    responses = {},
-    pickedDrugs = [],
-    referralToken,
-    referralId: rawReferralId
-  } = req.body;
 
-  const levelValues = pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n));
-  const hadSymptoms = Object.values(responses).some(val => val === 'Yes');
-  const anyRecent = pickedDrugs.some(d => d.recentUse);
-  const reportType = pickReportTemplate(levelValues, hadSymptoms, anyRecent);
+function registerSendReportRoute(app) {
+  console.log('🧩 Registering /api/sendReport');
 
-  if (typeof reportType !== 'number' || reportType < 0 || reportType > 15) {
-    return res.status(400).json({ error: 'Invalid reportType (0–15)' });
+  app.post('/api/sendReport', async (req, res) => {
+    console.log('✅ /api/sendReport route HIT');
+
+    const token = req.cookies.session || req.cookies.token;
+    const {
+      responses = {},
+      pickedDrugs = [],
+      referralToken,
+      referralId: rawReferralId
+    } = req.body;
+
+    const levelValues = pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n));
+    const hadSymptoms = Object.values(responses).includes('Yes');
+    const anyRecent = pickedDrugs.some(d => d.recentUse);
+    const reportType = pickReportTemplate(levelValues, hadSymptoms, anyRecent);
+    if (reportType < 0 || reportType > 15) {
+      return res.status(400).json({ error: 'Invalid reportType' });
+    }
+
+    let email, first_name, last_name, date_of_birth, role, site, company = '', referrer = '';
+    let referralId = null, userId = null, clientId = null, providerId = 1, providerName = 'ReadyMedGo';
+
+    try {
+      if (token) {
+        const d = jwt.verify(token, JWT_SECRET);
+        userId = d.userId;
+        const u = await client.query(
+          `SELECT email, first_name, last_name, date_of_birth, role, site_id, company, client_id
+           FROM users WHERE id = $1`, [userId]
+        );
+        if (!u.rows.length) return res.status(404).json({ error: 'User not found' });
+        ({ email, first_name, last_name, date_of_birth, role, site_id: site, company, client_id: clientId } = u.rows[0]);
+      }
+
+      if (referralToken) {
+        const r = await client.query(
+          `SELECT id, first_name, last_name, date_of_birth, role, site_id, employer_id
+           FROM referrals WHERE token = $1`, [referralToken]
+        );
+        if (!r.rows.length) return res.status(404).json({ error: 'Referral not found' });
+
+        referralId = r.rows[0].id;
+        ({ first_name, last_name, date_of_birth, role, site_id: site } = r.rows[0]);
+
+        const emp = await client.query(
+          `SELECT email, company, client_id, first_name, last_name
+           FROM users WHERE id = $1`, [r.rows[0].employer_id]
+        );
+        if (emp.rows.length) {
+          ({ email, company, client_id: clientId } = emp.rows[0]);
+          referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
+        }
+      }
+
+      if (!referralId && rawReferralId) referralId = rawReferralId;
+      if (!email || (!token && !referralToken && !referralId)) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
+      const providerRes = await client.query(`
+        SELECT pc.provider_id, c.company_name AS provider_name
+        FROM provider_clients pc
+        JOIN clients c ON pc.provider_id = c.id
+        WHERE pc.client_id = $1 LIMIT 1
+      `, [clientId]);
+
+      if (providerRes.rows.length) {
+        providerId = providerRes.rows[0].provider_id;
+        providerName = providerRes.rows[0].provider_name;
+      }
+
+      const templatePath = path.join(__dirname, 'reports', `report_type_${reportType}.docx`);
+      if (!fs.existsSync(templatePath)) return res.status(500).json({ error: 'Template missing' });
+      
+      // Read and validate template
+      const templateBuffer = fs.readFileSync(templatePath, 'binary');
+      if (!templateBuffer || templateBuffer.length === 0) {
+        return res.status(500).json({ error: 'Template file is empty or corrupted' });
+      }
+      
+      const zip = new PizZip(templateBuffer);
+
+      const logoRes = await client.query(
+        `SELECT logo_url FROM provider_logos WHERE client_id = $1 LIMIT 1`, [providerId]
+      );
+      const logoPath = logoRes.rows[0]?.logo_url
+        ? path.join(__dirname, logoRes.rows[0].logo_url)
+        : null;
+
+      console.log('🔎 clientId:', clientId, 'providerId:', providerId);
+      console.log('🔍 Looking for logo at:', logoPath);
+      console.log('⛳ Exists on disk?', fs.existsSync(logoPath));
+      console.log('⛳ logoPath value:', JSON.stringify(logoPath));
+
+      if (!logoPath || !fs.existsSync(logoPath)) {
+        return res.status(500).json({ error: 'Logo file not found for provider' });
+      }
+
+      const imageOpts = {
+        centered: false,
+        getImage: () => fs.readFileSync(logoPath),
+        getSize: () => [113, 38],
+        fileType: mime.lookup(logoPath) || 'image/png'
+      };
+      const ImageModule = imageModulePkg.default || imageModulePkg;
+      const imageModule = new ImageModule(imageOpts);
+
+      const doc = new Docxtemplater(zip, {
+        paragraphLoop: true,
+        linebreaks: true,
+        modules: [imageModule],
+        xmlParser: DOMParser
+      });
+
+      // Determine if any drugs appear on standard panel
+      const hasStandardPanelDrugs = pickedDrugs.some(d => d.appears_on_standard_panel === true);
+      
+      // Ensure all required fields have fallback values to prevent template errors
+      const reportData = {
+        first_name: first_name || 'Unknown',
+        last_name: last_name || 'Unknown',
+        date_of_birth: date_of_birth ? new Date(date_of_birth).toLocaleDateString('en-AU') : 'Unknown',
+        role: role || 'Unknown',
+        site: site || 'Unknown',
+        company: company || 'Unknown',
+        referrer: referrer || 'Unknown',
+        date: new Date().toLocaleDateString('en-AU'),
+        responses: responses || {},
+        reportType: reportType || 0,
+        drug_test_snippet: hasStandardPanelDrugs 
+          ? 'One or more of these medications may be detected on a standard workplace drug test.'
+          : 'None of these medications are typically detected on a standard workplace drug test.',
+        image: 'ignored'
+      };
+
+      // Also try alternative field names in case template uses different syntax
+      const alternativeData = {
+        ...reportData,
+        // Alternative field names that might be used in templates
+        drugTestSnippet: reportData.drug_test_snippet,
+        drug_test_snippet_text: reportData.drug_test_snippet,
+        drug_test_info: reportData.drug_test_snippet,
+        // Handle responses as individual fields if needed
+        ...Object.fromEntries(
+          Object.entries(responses || {}).map(([key, value]) => [
+            key.replace(/[^a-zA-Z0-9_]/g, '_'),
+            value
+          ])
+        )
+      };
+
+      // Debug logging to see what data is being sent to the template
+      console.log('🔍 Report data being sent to template:', {
+        first_name,
+        last_name,
+        date_of_birth: new Date(date_of_birth).toLocaleDateString('en-AU'),
+        role,
+        site,
+        company,
+        referrer,
+        date: new Date().toLocaleDateString('en-AU'),
+        reportType,
+        hasStandardPanelDrugs,
+        drug_test_snippet: reportData.drug_test_snippet,
+        pickedDrugsCount: pickedDrugs.length,
+        samplePickedDrug: pickedDrugs[0] ? {
+          name: pickedDrugs[0].name,
+          appears_on_standard_panel: pickedDrugs[0].appears_on_standard_panel
+        } : null
+      });
+
+      try {
+        // Try with main data first
+        doc.render(reportData);
+        console.log('✅ Template rendered successfully with main data');
+      } catch (renderError) {
+        console.log('⚠️ Main data render failed, trying with alternative field names...');
+        try {
+          doc.render(alternativeData);
+          console.log('✅ Template rendered successfully with alternative data');
+        } catch (altRenderError) {
+          console.error('❌ Both template rendering attempts failed');
+          console.error('🔍 Main data error:', renderError.message);
+          console.error('🔍 Alternative data error:', altRenderError.message);
+          console.error('🔍 Template data that caused errors:', { reportData, alternativeData });
+          throw new Error(`Template rendering failed with both data sets: ${renderError.message}, ${altRenderError.message}`);
+        }
+      }
+
+      const ts = new Date().toISOString().replace(/[:.]/g, '-');
+      const genDir = path.join(__dirname, 'reports', 'generated');
+      if (!fs.existsSync(genDir)) fs.mkdirSync(genDir);
+
+      const filename = `report_${referralId || first_name}_${reportType}_${ts}.docx`;
+      const docPath = path.join(genDir, filename);
+      const tmpDocx = doc.getZip().generate({ type: 'nodebuffer' });
+      const tempPath = path.join(genDir, `temp_${Date.now()}.docx`);
+      fs.writeFileSync(tempPath, tmpDocx);
+
+      let attachmentPath = tempPath;
+      try {
+        // Use libreoffice-convert for reliable PDF conversion with proper merge field support
+        const pdfPath = tempPath.replace(/\.docx$/, '.pdf');
+        const convertAsync = promisify(libre.convert);
+        
+        const pdfBuffer = await convertAsync(fs.readFileSync(tempPath), '.pdf', undefined);
+        fs.writeFileSync(pdfPath, pdfBuffer);
+        
+        if (fs.existsSync(pdfPath)) {
+          fs.unlinkSync(tempPath); // delete DOCX after conversion
+          attachmentPath = pdfPath;
+          console.log('✅ PDF conversion completed successfully with libreoffice-convert');
+        }
+      } catch (err) {
+        console.warn('PDF conversion failed, fallback to DOCX:', err);
+        console.error('Conversion error details:', err);
+      }
+
+
+      const transporter = await getSmtpTransporter(providerId);
+      const fromAddress = transporter.options?.auth?.user || process.env.SMTP_FROM || 'noreply@readymedgo.com';
+
+      await transporter.sendMail({
+        from: fromAddress,
+        to: email,
+        subject: `Medication Assessment – Report ${reportType}`,
+        text: `Hi,\n\nPlease find attached ${first_name} ${last_name}'s report.\n\nRegards,\n${providerName}`,
+        attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
+      });
+
+      if (referralId) {
+        await client.query(
+          `UPDATE referrals SET submission_count = submission_count + 1, can_submit = false, used_at = NOW() WHERE id = $1`,
+          [referralId]
+        );
+        await logAudit(client, {
+          userId: userId ?? null,
+          action: 'send_report',
+          targetTable: 'referrals',
+          targetId: referralId,
+          metadata: { reportType, filename, providerId }
+        });
+      }
+
+      if (CONSULT_REPORTS.includes(reportType)) {
+        await transporter.sendMail({
+          from: fromAddress,
+          to: MAIN_COMPANY_EMAIL,
+          subject: 'New Medication Assessment Consultation – Action Required',
+          text: `A new consultation report has been generated.`,
+          attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
+        });
+      }
+
+      res.json({
+        message: `Report ${reportType} emailed and saved as ${path.basename(attachmentPath)}`
+      });
+
+    } catch (err) {
+      console.error('/api/sendReport error:', err);
+      res.status(500).json({ error: 'Server error while sending report' });
+    }
+  });
+}
+
+
+registerSendReportRoute(app);
+
+/**************************************************************************************************************************************************************************
+ * /api/generateTestReport
+ * Generates a test report using the uploaded logo for branding testing
+ **************************************************************************************************************************************************************************/
+app.post('/api/generateTestReport', async (req, res) => {
+  console.log('✅ /api/generateTestReport route HIT');
+
+  const token = req.cookies.session || req.cookies.token;
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  let email, first_name, last_name, date_of_birth, role, site;
-  let company = '', referrer = '';
-  let referralId = null;
-
   try {
-    if (cookieToken) {
-      const d = jwt.verify(cookieToken, JWT_SECRET);
-      const { rows } = await client.query(
-        `SELECT email, first_name, last_name, date_of_birth, role, site, company FROM users WHERE id = $1`,
-        [d.userId]
-      );
-      if (!rows.length) return res.status(404).json({ error: 'User not found' });
-      ({ email, first_name, last_name, date_of_birth, role, site, company } = rows[0]);
+    const d = jwt.verify(token, JWT_SECRET);
+    const userId = d.userId;
+    
+    // Get user info
+    const userRes = await client.query(
+      `SELECT client_id FROM users WHERE id = $1`, [userId]
+    );
+    if (!userRes.rows.length) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    
+    // Use targetClientId from request body if provided, otherwise use user's client_id
+    const targetClientId = req.body.targetClientId ? parseInt(req.body.targetClientId, 10) : null;
+    const clientId = targetClientId || userRes.rows[0].client_id;
+    
+    // Get provider info and determine logo lookup strategy
+    console.log('🔍 Looking up provider for clientId:', clientId);
+    const providerRes = await client.query(`
+      SELECT pc.provider_id, c.company_name AS provider_name
+      FROM provider_clients pc
+      JOIN clients c ON pc.provider_id = c.id
+      WHERE pc.client_id = $1 LIMIT 1
+    `, [clientId]);
+
+    console.log('📊 Provider query result:', providerRes.rows);
+
+    let providerId = 1;
+    let providerName = 'ReadyMedGo';
+    let logoLookupId = clientId; // Default to looking up logo by client ID
+    
+    if (providerRes.rows.length) {
+      // This client is linked to a provider, so look for logo by provider ID
+      providerId = providerRes.rows[0].provider_id;
+      providerName = providerRes.rows[0].provider_name;
+      logoLookupId = providerId;
+      console.log('✅ Found provider:', providerName, 'with ID:', providerId, '- will look for logo by provider ID');
+    } else {
+      // This client has no provider relationship, so it's likely a provider itself
+      // Look for logo by the client ID directly
+      logoLookupId = clientId;
+      console.log('⚠️ No provider found - client ID', clientId, 'is likely a provider, looking for logo by client ID');
     }
 
-    if (referralToken) {
-      const { rows } = await client.query(
-        `SELECT id, first_name, last_name, date_of_birth, role, site, employer_id, submission_count, can_submit
-         FROM referrals WHERE token = $1`,
-        [referralToken]
-      );
-      if (!rows.length) return res.status(404).json({ error: 'Referral not found' });
-      const referral = rows[0];
-
-      if (!referral.can_submit) {
-        return res.status(403).json({ error: 'This referral has already been used' });
-      }
-
-      referralId = referral.id;
-      ({ first_name, last_name, date_of_birth, role, site } = referral);
-
-      const emp = await client.query(
-        `SELECT first_name, last_name, company, email FROM users WHERE id = $1`,
-        [referral.employer_id]
-      );
-      if (emp.rows.length) {
-        const employer = emp.rows[0];
-        company = employer.company || '';
-        referrer = `${employer.first_name} ${employer.last_name}`.trim();
-        email = employer.email;
-      }
+    // Get logo for the provider/client
+    console.log('🔍 Searching for logo with logoLookupId:', logoLookupId);
+    const logoRes = await client.query(
+      `SELECT logo_url FROM provider_logos WHERE client_id = $1 LIMIT 1`, [logoLookupId]
+    );
+    
+    console.log('📊 Logo query result:', logoRes.rows);
+    
+    let logoPath = null;
+    if (logoRes.rows[0]?.logo_url) {
+      const logoUrl = logoRes.rows[0].logo_url;
+      console.log('🎨 Found logo URL:', logoUrl);
+      
+      // Always treat the logo URL as relative to the project root
+      // Remove leading slash if present and join with __dirname
+      const cleanUrl = logoUrl.startsWith('/') ? logoUrl.slice(1) : logoUrl;
+      logoPath = path.join(__dirname, cleanUrl);
+      
+      console.log('🛤️ Resolved logo path:', logoPath);
+      console.log('📁 Directory exists?', path.dirname(logoPath), fs.existsSync(path.dirname(logoPath)));
+      console.log('📄 File exists?', fs.existsSync(logoPath));
+    } else {
+      console.log('❌ No logo found for logoLookupId:', logoLookupId);
     }
 
-    // ✅ handle case where referralId is passed directly (e.g., access code)
-    if (!referralId && rawReferralId) {
-      referralId = rawReferralId;
+    console.log('🔎 clientId:', clientId, 'providerId:', providerId, 'logoLookupId:', logoLookupId);
+    console.log('🔍 Looking for logo at:', logoPath);
+    console.log('⛳ Exists on disk?', logoPath ? fs.existsSync(logoPath) : false);
+    console.log('📊 Logo query result:', logoRes.rows);
+    console.log('🎯 Logo lookup ID being searched:', logoLookupId);
+
+    if (!logoPath || !fs.existsSync(logoPath)) {
+      return res.status(500).json({ error: 'Logo file not found for provider' });
     }
 
-    if (!cookieToken && !referralToken && !referralId) {
-      return res.status(401).json({ error: 'No auth supplied' });
+    // Use test-report.docx template
+    const templatePath = path.join(__dirname, 'reports', 'test-report.docx');
+    if (!fs.existsSync(templatePath)) {
+      return res.status(500).json({ error: 'Test report template missing' });
     }
-
-    const templatePath = path.join(__dirname, 'reports', `report_type_${reportType}.docx`);
-    if (!fs.existsSync(templatePath))
-      return res.status(500).json({ error: 'Report template missing on server' });
 
     const zip = new PizZip(fs.readFileSync(templatePath, 'binary'));
+
+    const imageOpts = {
+      centered: false,
+      getImage: () => fs.readFileSync(logoPath),
+      getSize: () => [113, 38],
+      fileType: mime.lookup(logoPath) || 'image/png'
+    };
+    
+    const ImageModule = imageModulePkg.default || imageModulePkg;
+    const imageModule = new ImageModule(imageOpts);
+
     const doc = new Docxtemplater(zip, {
       paragraphLoop: true,
       linebreaks: true,
-      xmlParser: DOMParser,
-      delimiters: { start: '[[', end: ']]' }
+      modules: [imageModule],
+      xmlParser: DOMParser
     });
 
-    const anyPanelPositive = pickedDrugs.some(
-      d => d.appears_on_standard_panel === true || d.appears_on_standard_panel === 'true'
-    );
-
-    const drugTestSnippet = anyPanelPositive
-      ? 'One or more of these medications may be detected on a standard workplace drug screening panel.'
-      : '';
-
-    doc.render({
-      first_name,
-      last_name,
-      date_of_birth: new Date(date_of_birth).toLocaleDateString('en-AU', {
-        day: '2-digit', month: '2-digit', year: 'numeric'
-      }),
-      role,
-      site,
-      company,
-      referrer,
+    // Test data for the report
+    const testData = {
+      first_name: 'Test',
+      last_name: 'User',
+      date_of_birth: new Date().toLocaleDateString('en-AU'),
+      role: 'Test Role',
+      site: 'Test Site',
+      company: 'Test Company',
+      referrer: 'Test Referrer',
       date: new Date().toLocaleDateString('en-AU'),
-      responses,
-      reportType,
-      drug_test_snippet: drugTestSnippet
-    });
+      provider_name: providerName,
+      image: 'ignored'
+    };
+
+    doc.render(testData);
 
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     const genDir = path.join(__dirname, 'reports', 'generated');
-    if (!fs.existsSync(genDir)) fs.mkdirSync(genDir, { recursive: true });
+    if (!fs.existsSync(genDir)) fs.mkdirSync(genDir);
 
-    const filename = referralId !== null
-      ? `report_referral_${referralId}_type_${reportType}_${ts}.docx`
-      : `${first_name || 'User'}_${reportType}_${ts}.docx`;
+    const filename = `test_report_${providerId}_${ts}.docx`;
+    const docPath = path.join(genDir, filename);
+    const tmpDocx = doc.getZip().generate({ type: 'nodebuffer' });
+    const tempPath = path.join(genDir, `temp_${Date.now()}.docx`);
+    fs.writeFileSync(tempPath, tmpDocx);
 
-    const copyPath = path.join(genDir, filename);
-    fs.writeFileSync(copyPath, doc.getZip().generate({ type: 'nodebuffer' }));
-
-    let attachmentPath = copyPath;
+    let attachmentPath = tempPath;
+    let isPdf = false;
+    
     try {
-      execSync(`"${sofficePath}" --headless --convert-to pdf "${copyPath}" --outdir "${genDir}"`);
-      const pdfPath = copyPath.replace(/\.docx$/, '.pdf');
-      if (fs.existsSync(pdfPath)) attachmentPath = pdfPath;
-    } catch (err) {
-      console.error("PDF conversion failed, falling back to DOCX:", err.message);
-    }
-
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
-      to: email,
-      subject: `ReadyMedGo – Report ${reportType}`,
-      text: `Hi,\n\nPlease find attached ${first_name} ${last_name}'s report.\n\nRegards,\nReadyMedGo`,
-      attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
-    });
-
-    if (referralId !== null) {
-      await client.query(
-        `INSERT INTO history (user_id, referral_id, selected_drugs, severity, extra_json)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [
-          -referralId,
-          referralId,
-          pickedDrugs.map(d => d.name).join(', '),
-          'Questionnaire',
-          JSON.stringify({ responses, pickedDrugs, reportType })
-        ]
-      );
-
-      await client.query(
-        `UPDATE referrals SET submission_count = submission_count + 1, can_submit = false WHERE id = $1`,
-        [referralId]
-      );
-
-      await client.query('SELECT update_referral_status()');
-    }
-
-    if (CONSULT_REPORTS.includes(reportType)) {
-      try {
-        await transporter.sendMail({
-          from: process.env.SMTP_FROM || 'noreply@readymedgo.com',
-          to: MAIN_COMPANY_EMAIL,
-          subject: 'New ReadyMedGo Consultation – Action Required',
-          text: `
-Name:       ${first_name} ${last_name}
-Company:    ${company || '(none)'}
-Role:       ${role || '(none)'}
-Referrer:   ${referrer || '(unknown)'}
-Test Date:  ${new Date().toLocaleDateString('en-AU')}
-Drugs Selected: ${pickedDrugs.map(d => d.name).join(', ') || '(none)'}
-Recent Drugs:   ${pickedDrugs.filter(d => d.recentUse).map(d => d.name).join(', ') || '(none)'}
-
-A consultation-required report (type ${reportType}) has been generated.
-Please review the attached document and create a case in Salesforce.
-          `.trim(),
-          attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
+      // Use libreoffice-convert for reliable PDF conversion
+      const pdfPath = tempPath.replace(/\.docx$/, '.pdf');
+      
+      console.log('🔄 Attempting PDF conversion...');
+      
+      // Convert to Promise-based approach since libre.convert expects a callback
+      const pdfBuffer = await new Promise((resolve, reject) => {
+        libre.convert(fs.readFileSync(tempPath), '.pdf', undefined, (err, result) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve(result);
+          }
         });
-        console.log(`Consultation e-mail sent to ${MAIN_COMPANY_EMAIL}`);
-      } catch (e) {
-        console.error('Error sending consultation e-mail:', e);
+      });
+      
+      // Validate that we got a proper buffer
+      if (!pdfBuffer || pdfBuffer.length === 0) {
+        throw new Error('PDF conversion returned empty or invalid buffer');
+      }
+      
+      console.log('📊 PDF buffer size:', pdfBuffer.length, 'bytes');
+      
+      // Write the PDF file
+      fs.writeFileSync(pdfPath, pdfBuffer);
+      
+      // Verify the file was written correctly
+      if (fs.existsSync(pdfPath)) {
+        const stats = fs.statSync(pdfPath);
+        console.log('📄 PDF file written, size:', stats.size, 'bytes');
+        
+        if (stats.size === 0) {
+          throw new Error('PDF file was written but is empty');
+        }
+        
+        // Basic validation - check if file contains PDF-like content
+        if (stats.size < 100) {
+          throw new Error('PDF file is too small to be valid');
+        }
+        
+        console.log('✅ PDF file validation passed');
+        
+        fs.unlinkSync(tempPath); // delete DOCX after conversion
+        attachmentPath = pdfPath;
+        isPdf = true;
+        console.log('✅ Test report PDF conversion completed successfully with libreoffice-convert');
+      }
+    } catch (err) {
+      console.warn('⚠️ PDF conversion failed, fallback to DOCX:', err.message);
+      // Keep the DOCX file as attachmentPath
+      console.log('📄 Using DOCX format as fallback');
+      
+      // Ensure the DOCX file is valid before proceeding
+      if (fs.existsSync(tempPath)) {
+        const stats = fs.statSync(tempPath);
+        console.log('📄 DOCX file size:', stats.size, 'bytes');
+        
+        if (stats.size === 0) {
+          console.error('❌ DOCX file is empty, cannot proceed');
+          return res.status(500).json({ error: 'Generated document is empty' });
+        }
       }
     }
 
-    res.json({ message: `Report ${reportType} emailed to ${email} and saved as ${filename}` });
+    // Return the file for download
+    res.download(attachmentPath, path.basename(attachmentPath), (err) => {
+      if (err) {
+        console.error('Error sending file:', err);
+        res.status(500).json({ error: 'Error sending file' });
+      }
+      // Clean up the file after sending with longer delay and better error handling
+      setTimeout(() => {
+        try {
+          if (fs.existsSync(attachmentPath)) {
+            fs.unlinkSync(attachmentPath);
+            console.log('✅ Cleaned up test report file:', attachmentPath);
+          }
+        } catch (cleanupErr) {
+          console.warn('⚠️ Error cleaning up test report file:', cleanupErr);
+          // Try again after a longer delay
+          setTimeout(() => {
+            try {
+              if (fs.existsSync(attachmentPath)) {
+                fs.unlinkSync(attachmentPath);
+                console.log('✅ Cleaned up test report file on retry:', attachmentPath);
+              }
+            } catch (retryErr) {
+              console.warn('❌ Failed to clean up test report file after retry:', retryErr);
+            }
+          }, 15000); // 15 more seconds
+        }
+      }, 15000); // Increased to 15 seconds for better cleanup
+    });
 
   } catch (err) {
-    console.error('/api/sendReport error:', err);
-    res.status(500).json({ error: 'Server error while sending report' });
+    console.error('/api/generateTestReport error:', err);
+    res.status(500).json({ error: 'Server error while generating test report' });
   }
 });
+
 
 
 
@@ -1392,7 +2624,6 @@ Please review the attached document and create a case in Salesforce.
  * /api/referralReports
  * Returns list of generated report files for a given referral
  **************************************************************************************************************************************************************************/
-
 app.get('/api/referralReports', async (req, res) => {
   const referralId = req.query.referralId;
   if (!referralId) {
@@ -1402,18 +2633,46 @@ app.get('/api/referralReports', async (req, res) => {
   try {
     const reportsDir = path.join(__dirname, 'reports', 'generated');
     const allFiles = await readdir(reportsDir);
+
     const matchingFiles = allFiles.filter((filename) =>
-      filename.includes(`referral_${referralId}_`)
+      filename.startsWith(`report_${referralId}_`)
     );
-    res.json(matchingFiles); // e.g. [ "report_referral_12_type_2.docx", ... ]
+
+    // Fetch history record(s) for that referral
+    const histResult = await client.query(
+      `SELECT timestamp, severity, extra_json
+       FROM history
+       WHERE referral_id = $1
+       ORDER BY timestamp DESC`,
+      [referralId]
+    );
+
+    const latest = histResult.rows[0]; // most recent submission
+    const created_at = latest?.timestamp ?? null;
+    const reportType = latest?.extra_json?.reportType;
+    let severity = 'Unknown';
+
+    // Map reportType to severity based on fitness for duty outcomes
+    if (reportType === 0 || reportType === 2 || reportType === 5 || reportType === 8) {
+      severity = 'Minor'; // Fit to work, no retake
+    } else if (reportType === 3 || reportType === 6 || reportType === 9 || reportType === 11 || reportType === 12) {
+      severity = 'Moderate'; // Fit to work with precaution, retake
+    } else if (reportType === 1 || reportType === 4 || reportType === 7 || reportType === 10 || reportType === 13) {
+      severity = 'Major'; // Not fit to work, consult
+    }
+
+    const output = matchingFiles.map((file) => ({
+      file_name: file,
+      created_at,
+      severity
+    }));
+
+    res.json(output);
   } catch (err) {
     console.error('/api/referralReports error:', err);
     res.status(500).json({ error: 'Error listing report files' });
   }
 });
-
-const generatedReportsPath = path.join(__dirname, 'reports', 'generated');
-app.use('/reports/generated', express.static(generatedReportsPath));
 
 
 
@@ -1439,7 +2698,6 @@ app.get('/api/clinicianCases', async (req, res) => {
              r.first_name,
              r.last_name,
              r.date_of_birth,
-             r.site,
              r.role,
              r.email,
              r.status,
@@ -1497,7 +2755,6 @@ app.get('/api/clinicianCases', async (req, res) => {
         full_name: `${h.first_name || ''} ${h.last_name || ''}`.trim(),
         date_of_birth: h.date_of_birth,
         role: h.role,
-        site: h.site,
         email: h.email,
         status: h.status,
         company: h.company || ''
@@ -1523,25 +2780,103 @@ app.get('/api/clinicianCases', async (req, res) => {
  * GET /api/employees – list all referrals (employees)
  **************************************************************************************************************************************************************************/
 app.get('/api/employees', async (req, res) => {
+  const token = req.cookies.session;
+  if (!token) {
+    // TEMPORARY: Return mock data for OAuth testing
+    console.log('⚠️  WARNING: No token in /api/employees, returning mock data for OAuth testing');
+    return res.json([
+      {
+        id: 1,
+        first_name: 'John',
+        last_name: 'Doe',
+        role: 'Test Employee',
+        email: 'john.doe@example.com',
+        date_of_birth: '1990-01-01',
+        can_submit: true,
+        token: 'test-token',
+        access_code: 'TEST123',
+        created_at: new Date().toISOString(),
+        status: 'active',
+        phase_status: 'awaiting-submission',
+        last_use_date: null,
+        company: 'Resile',
+        site: 'Test Site'
+      }
+    ]);
+  }
+  
+  const user = verifyToken(req, res);
+  if (!user) return;
+
+  console.log('📥 /api/employees was called');
+  let filterQuery = 'WHERE r.is_archived = false';
+  let filterParams = [];
+
+  if (user.category === 'referrer') {
+    filterQuery += ' AND r.employer_id = $1';
+    filterParams = [user.userId];
+  } else if (user.category === 'provider') {
+    const clientIdsResult = await client.query(
+      'SELECT client_id FROM provider_clients WHERE provider_id = $1',
+      [user.client_id]
+    );
+    const clientIds = clientIdsResult.rows.map(r => r.client_id);
+    if (clientIds.length === 0) return res.json([]);
+
+    const referrersResult = await client.query(
+      'SELECT id FROM users WHERE client_id = ANY($1)',
+      [clientIds]
+    );
+    const referrerIds = referrersResult.rows.map(r => r.id);
+    if (referrerIds.length === 0) return res.json([]);
+
+    filterQuery += ' AND r.employer_id = ANY($1)';
+    filterParams = [referrerIds];
+  } else if (!(user.category === 'admin' && user.is_admin)) {
+    return res.status(403).json({ error: 'Access Denied' });
+  }
+  
+  // Add user ID for timezone conversion
+  filterParams.push(user.userId);
+
   try {
-    const result = await pool.query(`
-      SELECT DISTINCT ON (r.email, r.date_of_birth)
+    const result = await client.query(
+      `
+      SELECT 
         r.id,
         r.first_name,
         r.last_name,
         r.role,
-        r.site,
         r.email,
         r.date_of_birth,
         r.can_submit,
         r.token,
         r.access_code,
-        MAX(h.timestamp) AS last_use_date
+        convert_to_user_timezone(r.created_at, get_user_timezone($${filterParams.length})) AS created_at,
+        r.status,
+        COALESCE(
+          (SELECT h.severity 
+           FROM history h 
+           WHERE h.referral_id = r.id 
+           AND h.is_active = true 
+           AND h.case_status = 'completed'
+           LIMIT 1), 
+          r.status
+        ) as phase_status,
+        convert_to_user_timezone(r.used_at, get_user_timezone($${filterParams.length})) AS last_use_date,
+        u.company,
+        s.name as site
       FROM referrals r
-      LEFT JOIN history h ON h.referral_id = r.id
-      GROUP BY r.id
-      ORDER BY r.email, r.date_of_birth, r.created_at DESC
-    `);
+      LEFT JOIN users u ON u.id = r.employer_id
+      LEFT JOIN sites s ON s.id = r.site_id
+      ${filterQuery}
+      ORDER BY r.created_at DESC
+      `,
+      filterParams
+    );
+
+    console.log(`📊 /api/employees returned ${result.rows.length} rows`);
+
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching employees:', err);
@@ -1562,8 +2897,9 @@ app.get('/api/employees', async (req, res) => {
 
 
 
+
 /**************************************************************************************************************************************************************************
- * /api/employeeStatus – return the referral’s phase status
+ * /api/employeeStatus – return the referral's phase status
  **************************************************************************************************************************************************************************/
 app.get('/api/employeeStatus', async (req, res) => {
   const { empId } = req.query;
@@ -1572,11 +2908,30 @@ app.get('/api/employeeStatus', async (req, res) => {
   }
 
   try {
+    // Get the active completed case's severity as the phase status
+    // This represents the current fitness for duty status from the active case
     const { rows } = await client.query(
+      `SELECT h.severity 
+       FROM history h 
+       WHERE h.referral_id = $1 
+       AND h.is_active = true 
+       AND h.case_status = 'completed'
+       LIMIT 1`,
+      [empId]
+    );
+    
+    let phaseStatus = null;
+    if (rows.length > 0) {
+      phaseStatus = rows[0].severity;
+    } else {
+      // Fallback: if no history records, get the referral's basic status
+      const referralRows = await client.query(
       `SELECT status FROM referrals WHERE id = $1 LIMIT 1`,
       [empId]
     );
-    const phaseStatus = rows.length ? rows[0].status : null;
+      phaseStatus = referralRows.rows.length ? referralRows.rows[0].status : null;
+    }
+    
     res.json({ phase_status: phaseStatus });
   } catch (err) {
     console.error('Error fetching phase status:', err);
@@ -1602,24 +2957,36 @@ app.post('/api/reactivateReferral', async (req, res) => {
   const { token } = req.body;
   if (!token) return res.status(400).json({ error: 'Missing referral token' });
 
-  console.log(`Reactivating referral: ${token}`); // ✅ MOVE THIS HERE
+  console.log(`Reactivating referral: ${token}`);
 
   try {
-    const result = await client.query(
-      `UPDATE referrals
-       SET can_submit = true,
-           used_at = NULL,
-           submission_count = 0
-       WHERE token = $1
-       RETURNING id, can_submit`,
+    // Get referral ID first
+    const referralResult = await client.query(
+      `SELECT id FROM referrals WHERE token = $1`,
       [token]
     );
 
-    if (!result.rowCount) return res.status(404).json({ error: 'Referral not found' });
+    if (!referralResult.rowCount) return res.status(404).json({ error: 'Referral not found' });
 
-    console.log('Updated row:', result.rows[0]); // ✅ Confirm actual change
+    const referralId = referralResult.rows[0].id;
 
-    res.json({ message: 'Referral reactivated' });
+    // Use the new reset_case function to create a new case
+    const newCaseResult = await client.query(
+      `SELECT reset_case($1)`,
+      [referralId]
+    );
+
+    // ✅ Audit log
+    await logAudit(client, {
+      userId: null, // unauthenticated action — self-service
+      action: 'reactivate_referral',
+      targetTable: 'referrals',
+      targetId: referralId,
+      metadata: { token }
+    });
+
+    console.log('New case created:', newCaseResult.rows[0]);
+    res.json({ message: 'Referral reactivated and new case created' });
   } catch (err) {
     console.error('/api/reactivateReferral error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1643,22 +3010,31 @@ app.post('/api/referralLoginByCode', async (req, res) => {
   if (!code) return res.status(400).json({ error: 'Access code required' });
 
   try {
-   const result = await client.query(
-  `SELECT id, token, can_submit FROM referrals WHERE access_code = $1`,
-  [code]
-);
+    const result = await client.query(
+      `SELECT id, token, can_submit, used_at FROM referrals WHERE access_code = $1`,
+      [code]
+    );
 
-if (result.rows.length === 0) {
-  return res.status(404).json({ error: 'Access code not found' });
-}
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Access code not found' });
+    }
 
-const referral = result.rows[0];
-if (!referral.can_submit) {
-  return res.status(403).json({ error: 'Access expired or already used' });
-}
+    const referral = result.rows[0];
+    if (!referral.can_submit || referral.used_at) {
+      return res.status(403).json({ error: 'Access code has already been used or is expired' });
+    }
 
-res.json({ token: referral.token });
+    // ✅ Audit
+    await logAudit(client, {
+      userId: null,
+      action: 'referral_login_by_code',
+      targetTable: 'referrals',
+      targetId: referral.id,
+      metadata: { accessCode: code }
+    });
 
+
+    res.json({ token: referral.token });
   } catch (err) {
     console.error('referralLoginByCode error:', err);
     res.status(500).json({ error: 'Server error verifying access code' });
@@ -1686,7 +3062,7 @@ app.get('/api/referralAuth', async (req, res) => {
 
   try {
     const refResult = await client.query(
-      `SELECT id, employer_id, first_name, last_name, email, role, site, date_of_birth, used_at, can_submit
+      `SELECT id, employer_id, first_name, last_name, email, role, site_id, date_of_birth, used_at, can_submit
        FROM referrals
        WHERE token = $1`,
       [token]
@@ -1696,19 +3072,136 @@ app.get('/api/referralAuth', async (req, res) => {
     }
 
     const refRow = refResult.rows[0];
+    
+    // Check if referral has already been used
+    if (!refRow.can_submit || refRow.used_at) {
+      return res.status(403).json({ error: 'This referral link has already been used or is expired' });
+    }
+    
     res.json({
       referralId: refRow.id,
       firstName: refRow.first_name,
       lastName: refRow.last_name,
       email: refRow.email,
       role: refRow.role,
-      site: refRow.site,
+      siteId: refRow.site_id,
       dateOfBirth: refRow.date_of_birth,
       canSubmit: refRow.can_submit
     });
   } catch (err) {
     console.error('/api/referralAuth error:', err);
     res.status(500).json({ error: 'Server error validating referral token' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/referralCompany - Get company context for a referral by access code
+ **************************************************************************************************************************************************************************/
+app.get('/api/referralCompany', async (req, res) => {
+  const { accessCode } = req.query;
+  if (!accessCode) {
+    return res.status(400).json({ error: 'Missing access code' });
+  }
+
+  try {
+    const result = await client.query(
+      `SELECT 
+        r.id as referral_id,
+        r.employer_id,
+        u.client_id,
+        c.company_name,
+        c.category as company_category
+       FROM referrals r
+       JOIN users u ON r.employer_id = u.id
+       JOIN clients c ON u.client_id = c.id
+       WHERE r.access_code = $1`,
+      [accessCode]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Referral company not found' });
+    }
+
+    const row = result.rows[0];
+    res.json({
+      referralId: row.referral_id,
+      employerId: row.employer_id,
+      clientId: row.client_id,
+      companyName: row.company_name,
+      companyCategory: row.company_category
+    });
+  } catch (err) {
+    console.error('/api/referralCompany error:', err);
+    res.status(500).json({ error: 'Server error fetching referral company' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/referralBranding - Get branding for a referral's company
+ **************************************************************************************************************************************************************************/
+app.get('/api/referralBranding', async (req, res) => {
+  const { clientId } = req.query;
+  if (!clientId) {
+    return res.status(400).json({ error: 'Missing client ID' });
+  }
+
+  try {
+    // Get branding settings for the client
+    const brandingRes = await client.query(
+      'SELECT * FROM branding_settings WHERE client_id = $1 LIMIT 1',
+      [clientId]
+    );
+
+    // Get provider info to determine logo lookup
+    const providerRes = await client.query(
+      'SELECT provider_id FROM provider_clients WHERE client_id = $1 LIMIT 1',
+      [clientId]
+    );
+
+    const providerId = providerRes.rows[0]?.provider_id ?? clientId;
+
+    // Get logo for the provider
+    const logoRes = await client.query(
+      'SELECT logo_url, updated_at FROM provider_logos WHERE client_id = $1 LIMIT 1',
+      [providerId]
+    );
+
+    const branding = brandingRes.rows[0];
+    const logo = logoRes.rows[0];
+
+    const logoUrl = logo?.logo_url
+      ? `${logo.logo_url}?v=${new Date(logo.updated_at).getTime()}`
+      : null;
+
+    // If no custom branding found, return default
+    if (!branding) {
+      const defaultBrandingRes = await client.query(
+        'SELECT * FROM branding_settings WHERE client_id = 1 LIMIT 1'
+      );
+      
+      if (defaultBrandingRes.rows.length) {
+        const defaultBranding = defaultBrandingRes.rows[0];
+        return res.json({
+          branding: defaultBranding,
+          css: buildBrandingCss(defaultBranding),
+          logoUrl: null
+        });
+      }
+      
+      return res.json({ branding: null, css: null, logoUrl: null });
+    }
+
+    // Build CSS for custom branding
+    const css = buildBrandingCss(branding);
+
+    res.json({
+      branding,
+      css,
+      logoUrl
+    });
+  } catch (err) {
+    console.error('/api/referralBranding error:', err);
+    res.status(500).json({ error: 'Server error fetching referral branding' });
   }
 });
 
@@ -1722,7 +3215,639 @@ app.get('/api/referralAuth', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/GenerateInvoice
+ * Xero Integration
+ **************************************************************************************************************************************************************************/
+
+// Xero API URL
+const XERO_API_URL = 'https://api.xero.com/api.xro/2.0';
+
+// Get Xero config for a specific provider
+async function getXeroConfig(clientId) {
+  try {
+    const result = await client.query(
+      'SELECT * FROM xero_config WHERE client_id = $1 AND is_active = true',
+      [clientId]
+    );
+    return result.rows[0] || null;
+  } catch (error) {
+    console.error('Error getting Xero config:', error);
+    return null;
+  }
+}
+
+// Xero OAuth endpoints
+app.get('/api/xero/auth', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  // For platform admins, allow connecting other providers
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  // Get provider's Xero config
+  const config = await getXeroConfig(targetClientId);
+  if (!config || !config.xero_client_id || !config.xero_client_secret) {
+    return res.status(400).json({ error: 'Xero app not configured. Please configure your Xero app settings first.' });
+  }
+
+  const authUrl = `https://login.xero.com/identity/connect/authorize?` +
+    `response_type=code&` +
+    `client_id=${config.xero_client_id}&` +
+    `redirect_uri=${encodeURIComponent(config.xero_redirect_uri)}&` +
+    `scope=offline_access accounting.transactions accounting.contacts&` +
+    `state=${targetClientId}`;
+
+  res.json({ authUrl });
+});
+
+app.get('/api/xero/callback', async (req, res) => {
+  const { code, state } = req.query;
+  
+  if (!code || !state) {
+    return res.redirect('/admin/xero-settings?error=missing_params');
+  }
+
+  try {
+    // Get provider's Xero config
+    const config = await getXeroConfig(state);
+    if (!config) {
+      return res.redirect('/admin/xero-settings?error=config_not_found');
+    }
+
+    // Exchange code for tokens
+    const tokenResponse = await fetch('https://identity.xero.com/connect/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: config.xero_client_id,
+        client_secret: config.xero_client_secret,
+        code: code,
+        redirect_uri: config.xero_redirect_uri
+      })
+    });
+
+    const tokenData = await tokenResponse.json();
+    
+    if (!tokenData.access_token) {
+      throw new Error('Failed to get access token');
+    }
+
+    // Get tenant ID
+    const tenantResponse = await fetch('https://api.xero.com/connections', {
+      headers: {
+        'Authorization': `Bearer ${tokenData.access_token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    const tenants = await tenantResponse.json();
+    const tenantId = tenants[0]?.tenantId;
+
+    if (!tenantId) {
+      throw new Error('No Xero tenant found');
+    }
+
+    // Update database with tokens
+    await client.query(`
+      UPDATE xero_config 
+      SET xero_tenant_id = $2,
+          xero_refresh_token = $3,
+          xero_access_token = $4,
+          token_expiry = $5,
+          is_active = true
+      WHERE client_id = $1
+    `, [
+      state,
+      tenantId,
+      tokenData.refresh_token,
+      tokenData.access_token,
+      new Date(Date.now() + tokenData.expires_in * 1000)
+    ]);
+
+    res.redirect('/admin/xero-settings?success=connected');
+  } catch (error) {
+    console.error('Xero callback error:', error);
+    res.redirect('/admin/xero-settings?error=auth_failed');
+  }
+});
+
+// Get Xero config
+app.get('/api/xero/config', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  // For platform admins, allow viewing other providers' configs
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  try {
+    const result = await client.query(
+      'SELECT * FROM xero_config WHERE client_id = $1 AND is_active = true',
+      [targetClientId]
+    );
+
+    if (result.rows.length > 0) {
+      const config = result.rows[0];
+      res.json({
+        isConnected: !!config.xero_access_token,
+        tenantId: config.xero_tenant_id,
+        appName: config.xero_app_name,
+        clientId: config.xero_client_id,
+        clientSecret: config.xero_client_secret,
+        redirectUri: config.xero_redirect_uri,
+        created_at: config.created_at
+      });
+    } else {
+      res.json({ isConnected: false });
+    }
+  } catch (error) {
+    console.error('Error getting Xero config:', error);
+    res.status(500).json({ error: 'Failed to get Xero config' });
+  }
+});
+
+// Save Xero config
+app.post('/api/xero/config', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { appName, clientId, clientSecret, redirectUri } = req.body;
+
+  // For platform admins, allow saving configs for other providers
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  try {
+    await client.query(`
+      INSERT INTO xero_config (client_id, xero_app_name, xero_client_id, xero_client_secret, xero_redirect_uri, is_active)
+      VALUES ($1, $2, $3, $4, $5, true)
+      ON CONFLICT (client_id) 
+      DO UPDATE SET 
+        xero_app_name = $2,
+        xero_client_id = $3,
+        xero_client_secret = $4,
+        xero_redirect_uri = $5,
+        is_active = true
+    `, [targetClientId, appName, clientId, clientSecret, redirectUri]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error saving Xero config:', error);
+    res.status(500).json({ error: 'Failed to save Xero config' });
+  }
+});
+
+// Disconnect from Xero
+app.post('/api/xero/disconnect', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  // For platform admins, allow disconnecting other providers
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  try {
+    await client.query(
+      'UPDATE xero_config SET is_active = false WHERE client_id = $1',
+      [targetClientId]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error disconnecting from Xero:', error);
+    res.status(500).json({ error: 'Failed to disconnect from Xero' });
+  }
+});
+
+// Get clients for mapping
+app.get('/api/xero/clients', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  try {
+    const result = await client.query(`
+      SELECT DISTINCT company_name as company
+      FROM clients 
+      WHERE is_archived = false
+      ORDER BY company_name
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error getting clients:', error);
+    res.status(500).json({ error: 'Failed to get clients' });
+  }
+});
+
+// Contact mappings CRUD
+app.get('/api/xero/contact-mappings', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  // For platform admins, allow viewing other providers' mappings
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  try {
+    const result = await client.query(
+      'SELECT * FROM xero_contact_mapping WHERE client_id = $1 ORDER BY client_company',
+      [targetClientId]
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error getting contact mappings:', error);
+    res.status(500).json({ error: 'Failed to get contact mappings' });
+  }
+});
+
+app.post('/api/xero/contact-mappings', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { clientCompany, xeroContactName, billingRate } = req.body;
+
+  // For platform admins, allow adding mappings for other providers
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  try {
+    await client.query(`
+      INSERT INTO xero_contact_mapping (client_id, client_company, xero_contact_name, billing_rate)
+      VALUES ($1, $2, $3, $4)
+    `, [targetClientId, clientCompany, xeroContactName, billingRate]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error adding contact mapping:', error);
+    res.status(500).json({ error: 'Failed to add contact mapping' });
+  }
+});
+
+app.delete('/api/xero/contact-mappings/:id', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const mappingId = parseInt(req.params.id);
+
+  // For platform admins, allow deleting mappings for other providers
+  let targetClientId = decoded.client_id;
+  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+    targetClientId = parseInt(req.query.providerId);
+  }
+
+  try {
+    await client.query(
+      'DELETE FROM xero_contact_mapping WHERE id = $1 AND client_id = $2',
+      [mappingId, targetClientId]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting contact mapping:', error);
+    res.status(500).json({ error: 'Failed to delete contact mapping' });
+  }
+});
+
+// This endpoint is no longer used - providers are now fetched from /api/clients?category=provider
+
+// Invoice history
+app.get('/api/xero/invoice-history', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  try {
+    const result = await client.query(
+      'SELECT * FROM invoice_generation_history WHERE provider_id = $1 ORDER BY created_at DESC LIMIT 50',
+      [decoded.userId]
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error getting invoice history:', error);
+    res.status(500).json({ error: 'Failed to get invoice history' });
+  }
+});
+
+// Preview invoice
+app.post('/api/xero/preview-invoice', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { company, startDate, endDate, clients, invoiceType = 'bulk' } = req.body;
+
+  try {
+    // Get invoice data
+    const result = await client.query(`
+      SELECT 
+        h.id,
+        COALESCE(r.first_name, u.first_name) AS first_name,
+        COALESCE(r.last_name, u.last_name) AS last_name,
+        h.timestamp,
+        COALESCE(u.company, employer.company, c.company_name) as client_company
+      FROM history h
+      LEFT JOIN users u ON h.user_id = u.id
+      LEFT JOIN referrals r ON h.referral_id = r.id
+      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN clients c ON employer.client_id = c.id
+      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+        AND h.timestamp >= $2
+        AND h.timestamp <= $3
+      ORDER BY h.timestamp DESC
+    `, [company, startDate, endDate]);
+
+    // Get billing rates
+    const ratesResult = await client.query(
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1',
+      [decoded.userId]
+    );
+
+    const rates = {};
+    ratesResult.rows.forEach(row => {
+      rates[row.client_company] = row.billing_rate;
+    });
+
+    // Calculate totals
+    const totalAssessments = result.rows.length;
+    const totalAmount = result.rows.reduce((sum, row) => {
+      const rate = rates[row.client_company] || 0;
+      return sum + rate;
+    }, 0);
+
+    // Group by client
+    const clientBreakdown = {};
+    result.rows.forEach(row => {
+      const clientName = row.client_company || 'Unknown';
+      if (!clientBreakdown[clientName]) {
+        clientBreakdown[clientName] = {
+          name: clientName,
+          assessments: 0,
+          rate: rates[clientName] || 0,
+          amount: 0
+        };
+      }
+      clientBreakdown[clientName].assessments++;
+      clientBreakdown[clientName].amount += rates[clientName] || 0;
+    });
+
+    res.json({
+      company,
+      startDate,
+      endDate,
+      invoiceType,
+      totalAssessments,
+      totalAmount,
+      clients: Object.values(clientBreakdown)
+    });
+  } catch (error) {
+    console.error('Error previewing invoice:', error);
+    res.status(500).json({ error: 'Failed to preview invoice' });
+  }
+});
+
+// Generate Xero invoice
+app.post('/api/xero/generate-invoice', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { company, startDate, endDate, clients, invoiceType = 'bulk' } = req.body;
+
+  try {
+    // Get Xero config
+    const config = await getXeroConfig(decoded.userId);
+    if (!config || !config.xero_access_token) {
+      return res.status(400).json({ error: 'Xero not connected' });
+    }
+
+    // Get invoice data (same as preview)
+    const result = await client.query(`
+      SELECT 
+        h.id,
+        COALESCE(r.first_name, u.first_name) AS first_name,
+        COALESCE(r.last_name, u.last_name) AS last_name,
+        h.timestamp,
+        COALESCE(u.company, employer.company, c.company_name) as client_company
+      FROM history h
+      LEFT JOIN users u ON h.user_id = u.id
+      LEFT JOIN referrals r ON h.referral_id = r.id
+      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN clients c ON employer.client_id = c.id
+      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+        AND h.timestamp >= $2
+        AND h.timestamp <= $3
+      ORDER BY h.timestamp DESC
+    `, [company, startDate, endDate]);
+
+    // Get billing rates
+    const ratesResult = await client.query(
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1',
+      [decoded.userId]
+    );
+
+    const rates = {};
+    ratesResult.rows.forEach(row => {
+      rates[row.client_company] = row.billing_rate;
+    });
+
+    // Calculate total
+    const totalAmount = result.rows.reduce((sum, row) => {
+      const rate = rates[row.client_company] || 0;
+      return sum + rate;
+    }, 0);
+
+    // Create Xero invoice based on type
+    let lineItems = [];
+    
+    if (invoiceType === 'bulk') {
+      // Single line item for bulk invoice
+      lineItems = [{
+        Description: `Drug Interaction Assessments (${startDate} to ${endDate})`,
+        Quantity: result.rows.length,
+        UnitAmount: totalAmount / result.rows.length,
+        AccountCode: '200' // Revenue account code
+      }];
+    } else {
+      // Multiple line items for itemised invoice
+      const clientBreakdown = {};
+      result.rows.forEach(row => {
+        const clientName = row.client_company || 'Unknown';
+        if (!clientBreakdown[clientName]) {
+          clientBreakdown[clientName] = {
+            assessments: 0,
+            rate: rates[clientName] || 0
+          };
+        }
+        clientBreakdown[clientName].assessments++;
+      });
+
+      // Create line items for each client
+      Object.entries(clientBreakdown).forEach(([clientName, data]) => {
+        if (data.assessments > 0) {
+          lineItems.push({
+            Description: `Drug Interaction Assessments - ${clientName} (${startDate} to ${endDate})`,
+            Quantity: data.assessments,
+            UnitAmount: data.rate,
+            AccountCode: '200' // Revenue account code
+          });
+        }
+      });
+    }
+
+    const invoiceData = {
+      Type: 'ACCREC',
+      Contact: {
+        Name: company
+      },
+      LineItems: lineItems,
+      Date: new Date().toISOString().split('T')[0],
+      DueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      Reference: `INV-${company}-${Date.now()}`,
+      Status: 'DRAFT'
+    };
+
+    // Call Xero API to create invoice
+    const xeroResponse = await fetch(`${XERO_API_URL}/Invoices`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${config.xero_access_token}`,
+        'Xero-tenant-id': config.xero_tenant_id,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ Invoices: [invoiceData] })
+    });
+
+    if (!xeroResponse.ok) {
+      throw new Error('Failed to create Xero invoice');
+    }
+
+    const xeroResult = await xeroResponse.json();
+    const xeroInvoiceId = xeroResult.Invoices[0].InvoiceID;
+
+    // Save to invoice_generation_history first
+    const invoiceHistoryResult = await client.query(`
+      INSERT INTO invoice_generation_history 
+      (provider_id, client_company, start_date, end_date, total_amount, xero_invoice_id, status, invoice_type)
+      VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7)
+      RETURNING id
+    `, [decoded.userId, company, startDate, endDate, totalAmount, xeroInvoiceId, invoiceType]);
+
+    const invoiceGenerationId = invoiceHistoryResult.rows[0].id;
+
+    // Update individual history records
+    await client.query(`
+      UPDATE history 
+      SET invoice_id = $1, 
+          invoiced_at = NOW(),
+          billing_rate = $2,
+          invoice_batch_id = $3
+      WHERE id = ANY($4)
+    `, [xeroInvoiceId, totalAmount / result.rows.length, invoiceGenerationId, result.rows.map(r => r.id)]);
+
+    // Create invoice details records for granular tracking
+    for (const row of result.rows) {
+      await client.query(`
+        INSERT INTO invoice_details (invoice_generation_id, history_id, billing_rate)
+        VALUES ($1, $2, $3)
+      `, [invoiceGenerationId, row.id, rates[row.client_company] || 0]);
+    }
+
+    res.json({
+      success: true,
+      xeroInvoiceId,
+      totalAmount,
+      assessmentsIncluded: result.rows.length
+    });
+  } catch (error) {
+    console.error('Error generating Xero invoice:', error);
+    res.status(500).json({ error: 'Failed to generate Xero invoice' });
+  }
+});
+
+// Get invoice history with detailed breakdown
+app.get('/api/xero/invoice-history-detailed', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  try {
+    const result = await client.query(`
+      SELECT 
+        igh.id,
+        igh.client_company,
+        igh.start_date,
+        igh.end_date,
+        igh.total_amount,
+        igh.xero_invoice_id,
+        igh.status,
+        igh.created_at,
+        igh.invoice_type,
+        COUNT(id.history_id) as assessments_included,
+        STRING_AGG(DISTINCT h.invoice_id, ', ') as invoice_ids
+      FROM invoice_generation_history igh
+      LEFT JOIN invoice_details id ON igh.id = id.invoice_generation_id
+      LEFT JOIN history h ON id.history_id = h.id
+      WHERE igh.provider_id = $1
+      GROUP BY igh.id, igh.client_company, igh.start_date, igh.end_date, 
+               igh.total_amount, igh.xero_invoice_id, igh.status, igh.created_at
+      ORDER BY igh.created_at DESC
+    `, [decoded.userId]);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching detailed invoice history:', error);
+    res.status(500).json({ error: 'Failed to fetch invoice history' });
+  }
+});
+
+// Check for already invoiced assessments
+app.post('/api/xero/check-invoiced', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { company, startDate, endDate } = req.body;
+
+  try {
+    // Check for already invoiced assessments in the date range
+    const result = await client.query(`
+      SELECT 
+        COUNT(*) as total_assessments,
+        COUNT(CASE WHEN h.invoice_id IS NOT NULL THEN 1 END) as invoiced_count,
+        COUNT(CASE WHEN h.invoice_id IS NULL THEN 1 END) as not_invoiced_count
+      FROM history h
+      LEFT JOIN users u ON h.user_id = u.id
+      LEFT JOIN referrals r ON h.referral_id = r.id
+      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN clients c ON employer.client_id = c.id
+      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+        AND h.timestamp >= $2
+        AND h.timestamp <= $3
+    `, [company, startDate, endDate]);
+
+    const stats = result.rows[0];
+    
+    res.json({
+      totalAssessments: parseInt(stats.total_assessments),
+      invoicedCount: parseInt(stats.invoiced_count),
+      notInvoicedCount: parseInt(stats.not_invoiced_count),
+      alreadyInvoiced: parseInt(stats.invoiced_count) > 0
+    });
+  } catch (error) {
+    console.error('Error checking invoiced status:', error);
+    res.status(500).json({ error: 'Failed to check invoiced status' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/GenerateInvoice (Legacy - keep for backward compatibility)
  **************************************************************************************************************************************************************************/
 app.post('/api/generateInvoice', async (req, res) => {
   const { company } = req.body;
@@ -1780,13 +3905,13 @@ const result = await client.query(`
 
 
 /**************************************************************************************************************************************************************************
- * /api/tables/:table (GET + PUT for admin table editing)
+ * /api/tables/:table (GET + PUT for admin tablae editing)
  **************************************************************************************************************************************************************************/
 app.get('/api/tables/:table', async (req, res) => {
   const { table } = req.params;
   const SAFE_TABLES = [
     'brands', 'drugs', 'drugs_not_found', 'generics',
-    'history', 'interactions', 'referrals', 'users'
+    'history', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
   ];
   if (!SAFE_TABLES.includes(table)) {
     return res.status(403).json({ error: 'Table access not allowed' });
@@ -1855,7 +3980,6 @@ app.post('/api/accessCodeLogin', async (req, res) => {
   }
 
   try {
-    // Match access code to a client
     const clientRes = await client.query(
       `SELECT id FROM clients WHERE access_code = $1`,
       [accessCode.trim()]
@@ -1867,7 +3991,6 @@ app.post('/api/accessCodeLogin', async (req, res) => {
 
     const client_id = clientRes.rows[0].id;
 
-    // Find a referrer (non-admin, non-clinician) from this client
     const employerRes = await client.query(
       `SELECT id, email FROM users
        WHERE client_id = $1
@@ -1883,13 +4006,12 @@ app.post('/api/accessCodeLogin', async (req, res) => {
 
     const employer_id = employerRes.rows[0].id;
 
-    // Create referral record
     const { rows: refRows } = await client.query(
       `INSERT INTO referrals (
          employer_id, first_name, last_name, email, role, site, date_of_birth, token, can_submit
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, gen_random_uuid()::text, true)
-       RETURNING token`,
+       RETURNING id, token`,
       [
         employer_id,
         first_name.trim(),
@@ -1901,15 +4023,44 @@ app.post('/api/accessCodeLogin', async (req, res) => {
       ]
     );
 
+    const referralId = refRows[0].id;
     const token = refRows[0].token;
-    res.json({ token });
 
+    // ✅ Audit
+    await logAudit(client, {
+      userId: null,
+      action: 'access_code_login',
+      targetTable: 'referrals',
+      targetId: referralId,
+      metadata: {
+        accessCode,
+        first_name,
+        last_name,
+        email,
+        role,
+        site,
+        date_of_birth
+      }
+    });
+
+
+    // Get company information for the access code
+    const companyRes = await client.query(
+      `SELECT id, company_name FROM clients WHERE access_code = $1`,
+      [accessCode.trim()]
+    );
+    const companyInfo = companyRes.rows[0];
+
+    res.json({ 
+      token, 
+      company_id: companyInfo.id,
+      company_name: companyInfo.company_name 
+    });
   } catch (err) {
     console.error('/api/accessCodeLogin error:', err);
     res.status(500).json({ error: 'Server error during access code login.' });
   }
 });
-
 
 
 
@@ -1960,17 +4111,43 @@ app.post('/api/checkClientCode', async (req, res) => {
  * /api/me
  **************************************************************************************************************************************************************************/
 app.get('/api/me', async (req, res) => {
+  const token = req.cookies.session;
+  if (!token) {
+    // TEMPORARY: Return mock data for OAuth testing
+    console.log('⚠️  WARNING: No token in /api/me, returning mock data for OAuth testing');
+    return res.json({
+      id: 6,
+      username: 'esmith',
+      category: 'provider',
+      client_id: 3,
+      company: 'Resile',
+      is_admin: true,
+      timezone: 'Australia/Sydney',
+      is_approver: true,
+      client_access_code: 'RESILE-1023',
+      company_timezone: 'Australia/Sydney'
+    });
+  }
+  
   const user = verifyToken(req, res);
   if (!user) return;
 
   try {
     const result = await client.query(
       `SELECT 
-         u.id, u.username, u.role, u.client_id, u.company,
-         c.access_code AS client_access_code
-       FROM users u
-       JOIN clients c ON u.client_id = c.id
-       WHERE u.id = $1`,
+        u.id, 
+        u.username, 
+        u.category, 
+        u.client_id, 
+        u.company, 
+        u.is_admin,
+        u.timezone,
+        u.is_approver,
+        c.access_code AS client_access_code,
+        c.timezone AS company_timezone
+      FROM users u
+      LEFT JOIN clients c ON u.client_id = c.id
+      WHERE u.id = $1`,
       [user.userId]
     );
 
@@ -1985,6 +4162,144 @@ app.get('/api/me', async (req, res) => {
   }
 });
 
+/**************************************************************************************************************************************************************************
+ * /api/timezone - Get available timezones
+ **************************************************************************************************************************************************************************/
+app.get('/api/timezone', async (req, res) => {
+  try {
+    // Return a curated list of common timezones
+    const timezones = [
+      { value: 'America/Los_Angeles', label: 'UTC -8 (Los Angeles)' },
+      { value: 'America/Denver', label: 'UTC -7 (Denver)' },
+      { value: 'America/Chicago', label: 'UTC -6 (Chicago)' },
+      { value: 'America/New_York', label: 'UTC -5 (New York)' },
+      { value: 'UTC', label: 'UTC +0 (UTC)' },
+      { value: 'Europe/London', label: 'UTC +0 (London)' },
+      { value: 'Europe/Paris', label: 'UTC +1 (Paris)' },
+      { value: 'Europe/Berlin', label: 'UTC +1 (Berlin)' },
+      { value: 'Asia/Shanghai', label: 'UTC +8 (Shanghai)' },
+      { value: 'Australia/Perth', label: 'UTC +8 (Perth)' },
+      { value: 'Asia/Tokyo', label: 'UTC +9 (Tokyo)' },
+      { value: 'Australia/Sydney', label: 'UTC +10 (Sydney)' },
+      { value: 'Pacific/Auckland', label: 'UTC +12 (Auckland)' }
+    ];
+    
+    res.json(timezones);
+  } catch (err) {
+    console.error('/api/timezone error:', err);
+    res.status(500).json({ error: 'Failed to fetch timezones' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/timezone/update - Update user timezone
+ **************************************************************************************************************************************************************************/
+app.post('/api/timezone/update', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user) return;
+
+  const { timezone } = req.body;
+  if (!timezone) {
+    return res.status(400).json({ error: 'Timezone is required' });
+  }
+
+  try {
+    // Validate timezone format
+    const validTimezones = [
+      'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+      'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Tokyo', 'Asia/Shanghai',
+      'Australia/Sydney', 'Australia/Perth', 'Pacific/Auckland'
+    ];
+    
+    if (!validTimezones.includes(timezone)) {
+      return res.status(400).json({ error: 'Invalid timezone' });
+    }
+
+    const result = await client.query(
+      `UPDATE users SET timezone = $1 WHERE id = $2 RETURNING timezone`,
+      [timezone, user.userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // ✅ Audit log
+    await logAudit(client, {
+      userId: user.userId,
+      action: 'update_timezone',
+      targetTable: 'users',
+      targetId: user.userId,
+      metadata: { timezone }
+    });
+
+    res.json({ timezone: result.rows[0].timezone });
+  } catch (err) {
+    console.error('/api/timezone/update error:', err);
+    res.status(500).json({ error: 'Failed to update timezone' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/timezone/company - Update company timezone (admin only)
+ **************************************************************************************************************************************************************************/
+app.post('/api/timezone/company', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+
+  const { timezone, client_id } = req.body;
+  if (!timezone || !client_id) {
+    return res.status(400).json({ error: 'Timezone and client_id are required' });
+  }
+
+  try {
+    // Validate timezone format
+    const validTimezones = [
+      'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+      'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Tokyo', 'Asia/Shanghai',
+      'Australia/Sydney', 'Australia/Perth', 'Pacific/Auckland'
+    ];
+    
+    if (!validTimezones.includes(timezone)) {
+      return res.status(400).json({ error: 'Invalid timezone' });
+    }
+
+    // Check if user has access to this client
+    const accessCheck = await client.query(
+      `SELECT 1 FROM users WHERE id = $1 AND (client_id = $2 OR is_admin = true)`,
+      [user.userId, client_id]
+    );
+
+    if (accessCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Access denied to this client' });
+    }
+
+    const result = await client.query(
+      `UPDATE clients SET timezone = $1 WHERE id = $2 RETURNING timezone`,
+      [timezone, client_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Client not found' });
+    }
+
+    // ✅ Audit log
+    await logAudit(client, {
+      userId: user.userId,
+      action: 'update_company_timezone',
+      targetTable: 'clients',
+      targetId: client_id,
+      metadata: { timezone }
+    });
+
+    res.json({ timezone: result.rows[0].timezone });
+  } catch (err) {
+    console.error('/api/timezone/company error:', err);
+    res.status(500).json({ error: 'Failed to update company timezone' });
+  }
+});
 
 
 
@@ -1994,6 +4309,1967 @@ app.get('/api/me', async (req, res) => {
 
 
 
+
+/**************************************************************************************************************************************************************************
+ * '/api/assignClientToProvider' used on Providers page in under admin dashboard folder
+ **************************************************************************************************************************************************************************/
+app.post('/api/assignClientToProvider', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+
+  const { provider_id, client_id } = req.body;
+  if (!provider_id || !client_id) return res.status(400).send('Missing fields');
+
+  try {
+    await pool.query(`
+      INSERT INTO provider_clients (provider_id, client_id, created_at)
+      VALUES ($1, $2, CURRENT_TIMESTAMP)
+      ON CONFLICT DO NOTHING
+    `, [provider_id, client_id]);
+
+    res.send('Client assigned successfully');
+  } catch (err) {
+    console.error('Assignment error:', err);
+    res.status(500).send('Error assigning client');
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * '/api/removeClientFromProvider' used on Providers page in under admin dashboard folder
+ **************************************************************************************************************************************************************************/
+app.delete('/api/removeClientFromProvider', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+
+  const { provider_id, client_id } = req.body;
+  if (!provider_id || !client_id) return res.status(400).send('Missing fields');
+
+  try {
+    const result = await pool.query(`
+      DELETE FROM provider_clients 
+      WHERE provider_id = $1 AND client_id = $2
+    `, [provider_id, client_id]);
+
+    if (result.rowCount === 0) {
+      return res.status(404).send('Relationship not found');
+    }
+
+    res.send('Client removed from provider successfully');
+  } catch (err) {
+    console.error('Removal error:', err);
+    res.status(500).send('Error removing client from provider');
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * '/api/updateDrugsNotFoundStatus' used on Drugs Not Found page in under admin dashboard folder
+ **************************************************************************************************************************************************************************/
+app.post('/api/updateDrugsNotFoundStatus', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+
+  const { recordIds, completed } = req.body;
+  if (!recordIds || !Array.isArray(recordIds) || typeof completed !== 'boolean') {
+    return res.status(400).send('Missing or invalid fields');
+  }
+
+  try {
+    const result = await pool.query(`
+      UPDATE drugs_not_found
+      SET completed = $1
+      WHERE id = ANY($2)
+    `, [completed, recordIds]);
+
+    res.json({
+      message: `${result.rowCount} record(s) updated successfully`,
+      updatedCount: result.rowCount
+    });
+  } catch (err) {
+    console.error('Update error:', err);
+    res.status(500).send('Error updating records');
+  }
+});
+
+app.post('/api/updateEnquiriesStatus', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+
+  const { recordIds, completed } = req.body;
+  if (!recordIds || !Array.isArray(recordIds) || typeof completed !== 'boolean') {
+    return res.status(400).send('Missing or invalid fields');
+  }
+
+  try {
+    const result = await pool.query(`
+      UPDATE enquiries
+      SET completed = $1
+      WHERE id = ANY($2)
+    `, [completed, recordIds]);
+
+    res.json({
+      message: `${result.rowCount} record(s) updated successfully`,
+      updatedCount: result.rowCount
+    });
+  } catch (err) {
+    console.error('Update error:', err);
+    res.status(500).send('Error updating records');
+  }
+});
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * '/api/providerClients
+ **************************************************************************************************************************************************************************/
+app.get('/api/providerClients', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || user.category !== 'provider') {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+
+  try {
+    const userResult = await pool.query(
+      'SELECT client_id FROM users WHERE id = $1',
+      [user.userId]
+    );
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const providerClientId = userResult.rows[0].client_id;
+
+    const clientIdsResult = await pool.query(
+      'SELECT client_id FROM provider_clients WHERE provider_id = $1',
+      [providerClientId]
+    );
+
+    const clientIds = clientIdsResult.rows.map(r => r.client_id);
+    if (clientIds.length === 0) return res.json([]);
+
+    const companyResult = await pool.query(`
+      SELECT
+        c.id,
+        c.company_name AS company,
+        c.created_at,
+        c.parent_company_id,
+        parent.company_name AS parent_company_name,
+        COUNT(DISTINCT r.id)::int AS usage,
+        COUNT(DISTINCT u.id)::int AS user_count,
+        COUNT(DISTINCT ref.id)::int AS referral_count
+      FROM clients c
+      LEFT JOIN clients parent ON c.parent_company_id = parent.id
+      LEFT JOIN users u ON u.client_id = c.id AND u.is_admin = false
+      LEFT JOIN referrals ref ON ref.employer_id = u.id
+      LEFT JOIN history r ON r.user_id = -ref.id
+      WHERE c.id = ANY($1) AND c.is_archived = false
+      GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, parent.company_name
+      ORDER BY c.company_name
+    `, [clientIds]);
+
+    res.json(companyResult.rows);
+  } catch (err) {
+    console.error('Error fetching provider clients:', err.stack);
+    res.status(500).json({ error: 'Failed to load client companies' });
+  }
+});
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * '/api/audittrail
+ **************************************************************************************************************************************************************************/
+app.get('/api/auditTrail', async (req, res) => {
+  try {
+    const token = req.cookies?.session;
+    if (!token) {
+      return res.status(401).json({ error: 'Unauthenticated' });
+    }
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (
+      !decoded ||
+      (decoded.category !== 'admin' && !(decoded.category === 'provider' && decoded.is_admin))
+    ) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const result = await client.query(`
+      SELECT
+        at.*,
+        u.username,
+        u.category AS user_category,
+        c.company_name AS user_company
+      FROM audit_trail at
+      LEFT JOIN users u ON u.id = at.user_id
+      LEFT JOIN clients c ON u.client_id = c.id
+      ORDER BY at.timestamp DESC
+      LIMIT 200
+    `);
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error('/api/auditTrail error:', err);
+    res.status(500).json({ error: 'Server error fetching audit logs' });
+  }
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * /api/resetPassword
+ **************************************************************************************************************************************************************************/
+
+app.post('/api/resetPassword', async (req, res) => {
+  console.log('✅ /api/resetPassword called');
+  const decoded = verifyToken(req, res);
+  if (!decoded || !decoded.is_admin) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ error: 'Missing email' });
+
+  try {
+    // Step 1: Find user by email
+    const userRes = await client.query(
+      `SELECT id, first_name, client_id FROM users WHERE email ILIKE $1 LIMIT 1`,
+      [email]
+    );
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = userRes.rows[0];
+    const token = crypto.randomUUID();
+    const expiresAt = dayjs().add(1, 'hour').toISOString();
+
+    // Step 2: Insert token into password_resets
+    await client.query(
+      `INSERT INTO password_resets (user_id, token, expires_at)
+       VALUES ($1, $2, $3)`,
+      [user.id, token, expiresAt]
+    );
+
+    // Step 3: Fetch SMTP settings
+    let transporter;
+    try {
+      const smtpResult = await client.query(
+        `SELECT smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from
+         FROM smtp_settings
+         WHERE client_id = $1 LIMIT 1`,
+        [user.client_id]
+      );
+
+      if (smtpResult.rows.length > 0) {
+        const smtp = smtpResult.rows[0];
+        transporter = nodemailer.createTransport({
+          host: smtp.host,
+          port: smtp.port,
+          secure: smtp.secure ?? false,
+          auth: {
+            user: smtp.username,
+            pass: smtp.password
+          }
+        });
+      } else {
+        // Fallback to default
+        transporter = nodemailer.createTransport({
+          host: process.env.SMTP_HOST,
+          port: parseInt(process.env.SMTP_PORT || '587'),
+          secure: process.env.SMTP_SECURE === 'true',
+          auth: {
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS
+          }
+        });
+      }
+    } catch (smtpErr) {
+      console.error('SMTP setup error:', smtpErr);
+      return res.status(500).json({ error: 'Failed to configure email delivery' });
+    }
+
+    // Step 4: Send email
+    const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const link = `${FRONTEND}/reset-password?token=${token}`;
+
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
+      to: email,
+      subject: 'Reset Your Password',
+      html: `
+        <p>Hello ${user.first_name || ''},</p>
+        <p>An admin has requested a password reset for your account.</p>
+        <p>You can reset your password by clicking the link below:</p>
+        <p><a href="${link}">${link}</a></p>
+        <p>This link will expire in 1 hour.</p>
+        <p>If you did not request this, you can ignore this email.</p>
+        <p>— The ReadyMedGo Team</p>
+      `
+    });
+
+    // Audit log
+    await logAudit(client, {
+      userId: decoded.userId,
+      action: 'trigger_password_reset',
+      targetTable: 'users',
+      targetId: user.id,
+      metadata: { email }
+    });
+
+    res.json({ message: 'Password reset email sent' });
+  } catch (err) {
+    console.error('/api/resetPassword error:', err);
+    res.status(500).json({ error: 'Server error triggering password reset' });
+  }
+});
+
+
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * /api/allUsers
+ **************************************************************************************************************************************************************************/
+app.get('/api/allUsers', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+
+  try {
+    let query;
+    let params;
+
+    if (user.category === 'admin') {
+      // Full admin: return all users
+      query = `
+        SELECT 
+          u.id, u.first_name, u.last_name, u.role, u.category, u.email, u.date_of_birth, u.two_factor_enabled, u.username,
+          u.created_at, c.company_name AS company, u.timezone, u.is_approver, u.notify_of_approvals
+        FROM users u
+        JOIN clients c ON u.client_id = c.id
+        ORDER BY c.company_name, u.last_name, u.first_name
+      `;
+      params = [];
+    } else if (user.category === 'provider') {
+      // Provider admin: return only users from linked companies
+      query = `
+        SELECT 
+          u.id, u.first_name, u.last_name, u.role, u.category, u.email, u.date_of_birth, u.two_factor_enabled, u.username,
+          u.created_at, c.company_name AS company, u.timezone, u.is_approver, u.notify_of_approvals
+        FROM users u
+        JOIN clients c ON u.client_id = c.id
+        JOIN provider_clients pc ON pc.client_id = c.id
+        WHERE pc.provider_id = $1
+        ORDER BY c.company_name, u.last_name, u.first_name
+      `;
+      params = [user.client_id];
+    } else {
+      return res.status(403).json({ error: 'Unauthorized category' });
+    }
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('/api/allUsers error:', err);
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * /api/asubmitReset
+ **************************************************************************************************************************************************************************/
+app.post('/api/submitReset', async (req, res) => {
+  const { token, password } = req.body;
+  if (!token || !password) {
+    return res.status(400).json({ error: 'Missing token or password' });
+  }
+
+  try {
+    const resetRes = await client.query(
+      `SELECT user_id, expires_at FROM password_resets WHERE token = $1 LIMIT 1`,
+      [token]
+    );
+
+    if (resetRes.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
+
+    const { user_id, expires_at } = resetRes.rows[0];
+    if (new Date(expires_at) < new Date()) {
+      return res.status(400).json({ error: 'Token has expired' });
+    }
+
+    const hashed = await bcrypt.hash(password, 10);
+    await client.query(`UPDATE users SET password = $1 WHERE id = $2`, [hashed, user_id]);
+    await client.query(`DELETE FROM password_resets WHERE token = $1`, [token]);
+
+    res.json({ message: 'Password updated' });
+  } catch (err) {
+    console.error('/api/submitReset error:', err);
+    res.status(500).json({ error: 'Server error updating password' });
+  }
+});
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ /api/clients for conditional lookup field on referral page
+ **************************************************************************************************************************************************************************/
+app.get('/api/clients', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user) return;
+  
+  // Allow non-admin users to query their own company
+  if (!user.is_admin) {
+    const { query } = req.query;
+    if (query) {
+      try {
+        // Allow non-admin users to look up their own company by name or ID
+        const result = await pool.query(
+          'SELECT id, company_name FROM clients WHERE id = $1 AND is_archived = false AND (LOWER(company_name) LIKE $2 OR id = $1)',
+          [user.client_id, `%${query.toLowerCase()}%`]
+        );
+        return res.json(result.rows);
+      } catch (err) {
+        console.error('/api/clients lookup error for non-admin:', err);
+        return res.status(500).json({ error: 'Failed to fetch company info' });
+      }
+    }
+    return res.status(403).json({ error: 'Access denied' });
+  }
+
+  const q = req.query.query?.toString().toLowerCase() ?? '';
+  const category = req.query.category?.toString().toLowerCase();
+
+  const isAdminAdmin = user.category === 'admin';
+  const isProviderAdmin = user.category === 'provider';
+
+  try {
+    let result;
+
+    if (isAdminAdmin) {
+      // unrestricted lookup for platform admins
+      const values = [`%${q}%`];
+      let sql = `
+        SELECT id, company_name FROM clients
+        WHERE is_archived = false AND LOWER(company_name) LIKE $1
+      `;
+      if (category) {
+        sql += ` AND category = $2`;
+        values.push(category);
+      }
+      sql += ` ORDER BY company_name LIMIT 10`;
+      result = await pool.query(sql, values);
+
+    } else if (isProviderAdmin) {
+      // restrict provider admin to non-platform clients either linked or created by their own users
+      const values = [user.client_id, `%${q}%`];
+      let sql = `
+        SELECT DISTINCT c.id, c.company_name
+        FROM clients c
+        LEFT JOIN provider_clients pc ON pc.client_id = c.id AND pc.provider_id = $1
+        LEFT JOIN users u ON u.id = c.created_by
+        WHERE c.is_archived = false
+          AND c.category <> 'platform'
+          AND LOWER(c.company_name) LIKE $2
+          AND (
+            pc.provider_id IS NOT NULL
+            OR u.client_id = $1
+          )
+      `;
+      if (category) {
+        sql += ` AND c.category = $3`;
+        values.push(category);
+      }
+      sql += ` ORDER BY c.company_name LIMIT 10`;
+      result = await pool.query(sql, values);
+
+    } else {
+      return res.status(403).json({ error: 'Invalid admin category' });
+    }
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error('/api/clients lookup error:', err);
+    res.status(500).json({ error: 'Failed to search clients' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/sites - Sites management endpoints
+ **************************************************************************************************************************************************************************/
+
+// GET /api/sites - Get all sites (optionally filtered by company_id)
+app.get('/api/sites', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user) return;
+
+  const { company_id } = req.query;
+
+  try {
+    let query = `
+      SELECT s.*, c.company_name as client_name
+      FROM sites s
+      LEFT JOIN clients c ON s.client_id = c.id
+      WHERE s.is_active = true
+    `;
+    
+    const params = [];
+    
+    if (company_id) {
+      query += ` AND s.client_id = $1`;
+      params.push(company_id);
+      
+      // For non-admin users, ensure they can only access sites for their own company
+      if (!user.is_admin) {
+        query += ` AND s.client_id = $2`;
+        params.push(user.client_id);
+      }
+    } else if (!user.is_admin) {
+      // Non-admin users can only see sites for their own company
+      query += ` AND s.client_id = $1`;
+      params.push(user.client_id);
+    } else if (user.category === 'provider') {
+      // Provider admins can only see sites for companies linked to their provider
+      query += ` AND s.client_id IN (
+        SELECT client_id FROM provider_clients WHERE provider_id = $1
+      )`;
+      params.push(user.client_id);
+    }
+    
+    query += ` ORDER BY c.company_name, s.name`;
+    
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('/api/sites GET error:', err);
+    res.status(500).json({ error: 'Failed to fetch sites' });
+  }
+});
+
+// POST /api/sites - Create new site
+app.post('/api/sites', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) {
+    return res.status(403).json({ error: 'Only admins can create sites' });
+  }
+
+  const { name, client_id, address, city, state, postal_code, country } = req.body;
+  
+  if (!name || !client_id) {
+    return res.status(400).json({ error: 'Site name and company are required' });
+  }
+
+  try {
+    const result = await pool.query(`
+      INSERT INTO sites (name, client_id, address, city, state, postal_code, country, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING *
+    `, [name, client_id, address || null, city || null, state || null, postal_code || null, country || 'Australia', user.userId]);
+    
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('/api/sites POST error:', err);
+    res.status(500).json({ error: 'Failed to create site' });
+  }
+});
+
+// PUT /api/sites/:id - Update site
+app.put('/api/sites/:id', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) {
+    return res.status(403).json({ error: 'Only admins can update sites' });
+  }
+
+  const siteId = req.params.id;
+  const { name, client_id, address, city, state, postal_code, country } = req.body;
+  
+  if (!name || !client_id) {
+    return res.status(400).json({ error: 'Site name and company are required' });
+  }
+
+  try {
+    const result = await pool.query(`
+      UPDATE sites 
+      SET name = $1, client_id = $2, address = $3, city = $4, state = $5, postal_code = $6, country = $7
+      WHERE id = $8
+      RETURNING *
+    `, [name, client_id, address || null, city || null, state || null, postal_code || null, country || 'Australia', siteId]);
+    
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Site not found' });
+    }
+    
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('/api/sites PUT error:', err);
+    res.status(500).json({ error: 'Failed to update site' });
+  }
+});
+
+// DELETE /api/sites/:id - Delete site (soft delete)
+app.delete('/api/sites/:id', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user || !user.is_admin) {
+    return res.status(403).json({ error: 'Only admins can delete sites' });
+  }
+
+  const siteId = req.params.id;
+
+  try {
+    const result = await pool.query(`
+      UPDATE sites 
+      SET is_active = false
+      WHERE id = $1
+      RETURNING *
+    `, [siteId]);
+    
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Site not found' });
+    }
+    
+    res.json({ success: true });
+  } catch (err) {
+    console.error('/api/sites DELETE error:', err);
+    res.status(500).json({ error: 'Failed to delete site' });
+  }
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ // /api/archiveReferral.js
+ **************************************************************************************************************************************************************************/
+app.post('/api/archiveReferral', async (req, res) => {
+  const { token } = req.body;
+  if (!token) return res.status(400).json({ error: 'Missing token' });
+
+  try {
+    const result = await pool.query(
+      `UPDATE referrals SET is_archived = TRUE WHERE token = $1`,
+      [token]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Referral not found' });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error archiving referral:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+/**************************************************************************************************************************************************************************
+ // /api/email setting endpoints
+ **************************************************************************************************************************************************************************/
+app.get('/api/tables/smtp_settings', authenticateAdmin, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    console.log('Resolved user from token:', req.user);
+
+    const clientResult = await client.query(
+      `SELECT c.id, c.category FROM clients c
+       JOIN users u ON u.client_id = c.id
+       WHERE u.id = $1`,
+      [userId]
+    );
+
+    if (!clientResult.rows.length) return res.status(403).json({ error: 'Client not found' });
+
+    const { id: clientId, category } = clientResult.rows[0];
+    let rows;
+
+    if (category === 'platform') {
+      rows = (await client.query(`SELECT * FROM smtp_settings ORDER BY client_id`)).rows;
+    } else if (category === 'provider') {
+      rows = (await client.query(`SELECT * FROM smtp_settings WHERE client_id = $1`, [clientId])).rows;
+    } else {
+      console.log('Access blocked for client category:', category);
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    res.json(rows);
+  } catch (err) {
+    console.error('/api/tables/smtp_settings GET error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+
+
+app.put('/api/tables/smtp_settings', authenticateAdmin, async (req, res) => {
+  try {
+    const user = req.user;
+    const { id, field, value } = req.body;
+
+    const allowed = ['smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'auth_type'];
+    if (!allowed.includes(field)) {
+      return res.status(400).json({ error: 'Invalid field' });
+    }
+
+    const result = await client.query(
+      `SELECT category FROM clients WHERE id = $1`,
+      [user.client_id]
+    );
+    const clientCategory = result.rows[0]?.category;
+
+    if (clientCategory !== 'platform' && clientCategory !== 'provider') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    // Provider can only update their own row
+    if (clientCategory === 'provider') {
+      const check = await client.query(
+        `SELECT client_id FROM smtp_settings WHERE id = $1`,
+        [id]
+      );
+      if (!check.rows.length || check.rows[0].client_id !== user.client_id) {
+        return res.status(403).json({ error: 'Not allowed to edit this row' });
+      }
+    }
+
+    await client.query(`UPDATE smtp_settings SET ${field} = $1 WHERE id = $2`, [value, id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+
+app.post('/api/tables/smtp_settings', authenticateAdmin, async (req, res) => {
+  try {
+    const user = req.user;
+    console.log('Incoming POST to smtp_settings with body:', req.body);
+
+    const result = await client.query(
+      `SELECT category FROM clients WHERE id = $1`,
+      [user.client_id]
+    );
+    const clientCategory = result.rows[0]?.category;
+
+    if (clientCategory !== 'platform' && clientCategory !== 'provider') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const {
+      client_id,
+      smtp_host,
+      smtp_port,
+      smtp_user,
+      smtp_pass,
+      smtp_from,
+      auth_type = 'basic'
+    } = req.body;
+
+    if (!client_id || !smtp_host || smtp_port === null || smtp_port === '' || isNaN(parseInt(smtp_port))) {
+      return res.status(400).json({ error: 'Missing or invalid host or port' });
+    }
+
+    // For basic auth, enforce full credential fields
+    if (
+      auth_type === 'basic' &&
+      (!smtp_user || !smtp_pass || !smtp_from)
+    ) {
+      return res.status(400).json({ error: 'Missing SMTP credentials for basic auth' });
+    }
+
+    const numericClientId = parseInt(client_id);
+    const numericPort = parseInt(smtp_port);
+
+    const insert = await client.query(
+      `INSERT INTO smtp_settings
+       (client_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, company_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, (SELECT company_name FROM clients WHERE id = $1))
+       RETURNING *`,
+      [numericClientId, smtp_host, numericPort, smtp_user, smtp_pass, smtp_from, auth_type]
+    );
+
+    res.json(insert.rows[0]);
+
+  } catch (err) {
+    console.error('/api/tables/smtp_settings POST error:', err);
+
+    if (err.code === '23505') {
+      return res.status(400).json({ error: 'This client already has an SMTP configuration.' });
+    }
+
+    res.status(500).json({ error: 'Insert failed' });
+  }
+});
+
+
+
+
+
+
+app.delete('/api/tables/smtp_settings/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const user = req.user;
+
+    const result = await client.query(
+      `SELECT category FROM clients WHERE id = $1`,
+      [user.client_id]
+    );
+    const clientCategory = result.rows[0]?.category;
+
+    if (clientCategory !== 'platform' && clientCategory !== 'provider') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const id = req.params.id;
+
+    // Provider can only delete their own row
+    if (clientCategory === 'provider') {
+      const check = await client.query(
+        `SELECT client_id FROM smtp_settings WHERE id = $1`,
+        [id]
+      );
+      if (!check.rows.length || check.rows[0].client_id !== user.client_id) {
+        return res.status(403).json({ error: 'Not allowed to delete this row' });
+      }
+    }
+
+    await client.query(`DELETE FROM smtp_settings WHERE id = $1`, [id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('/api/tables/smtp_settings DELETE error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
+  const {
+    to,
+    client_id,
+    smtp_host,
+    smtp_port,
+    smtp_user,
+    smtp_pass,
+    smtp_from,
+    auth_type = 'basic'
+  } = req.body;
+
+  if (!to) return res.status(400).json({ error: 'No recipient email specified.' });
+
+  try {
+    let transporter;
+
+    // If full SMTP config provided, use it directly
+    if (smtp_host && smtp_port && smtp_user && smtp_pass && smtp_from) {
+      transporter = nodemailer.createTransport({
+        host: smtp_host,
+        port: smtp_port,
+        auth: {
+          user: smtp_user,
+          pass: smtp_pass
+        },
+        secure: false,
+        tls: { rejectUnauthorized: false }
+      });
+    } else {
+      // Fallback to stored config
+      const resolvedClientId = client_id || req.user.client_id;
+      transporter = await getSmtpTransporter(resolvedClientId, client)
+    }
+
+    await transporter.sendMail({
+      from: smtp_from || process.env.SMTP_FROM || 'noreply@readymedgo.com',
+      to,
+      subject: 'SMTP Test – ReadyMedGo',
+      text: 'This is a test email sent using your configured SMTP/OAuth2 settings.'
+    });
+
+    res.json({ message: `Test email sent to ${to}` });
+  } catch (err) {
+    console.error('/api/testEmail error:', err);
+    res.status(500).json({ error: 'Failed to send test email' });
+  }
+});
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ // /api/branding setting endpoints
+ **************************************************************************************************************************************************************************/
+app.get('/api/branding-settings', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const { client_id: override } = req.query;
+    const { userId } = jwt.verify(token, JWT_SECRET);
+
+    const u = await client.query(
+      'SELECT id, is_admin, category, client_id FROM users WHERE id = $1',
+      [userId]
+    );
+    if (!u.rows.length) return res.status(404).json({ error: 'User not found' });
+
+    const me = u.rows[0];
+    let target = me.client_id;
+
+    if (override) {
+      const overrideStr = String(override);
+      
+      // Handle default branding case
+      if (overrideStr === 'default' || overrideStr === 'null') {
+        if (me.category === 'admin' && me.is_admin) {
+          target = 1; // Use 1 (ReadyMedGo) for default branding
+        } else {
+          return res.status(403).json({ error: 'Unauthorised' });
+        }
+      } else {
+        const isSelf = overrideStr === String(me.client_id);
+
+        if (me.category === 'admin' && me.is_admin) {
+          // Admin users can access any client's branding settings
+          target = overrideStr;
+        } else if (me.category === 'provider' && me.is_admin) {
+          if (isSelf) {
+            target = overrideStr;
+          } else {
+            const link = await client.query(
+              'SELECT 1 FROM provider_clients WHERE provider_id = $1 AND client_id = $2 LIMIT 1',
+              [me.client_id, overrideStr]
+            );
+            if (!link.rows.length) return res.status(403).json({ error: 'Unauthorised client' });
+            target = overrideStr;
+          }
+        } else {
+          return res.status(403).json({ error: 'Unauthorised' });
+        }
+      }
+    }
+
+    // Get branding for the selected client (or default if target is null)
+    const b = await client.query(
+      'SELECT * FROM branding_settings WHERE client_id = $1',
+      [target]
+    );
+
+    // For default branding, we don't need provider-specific logo
+    let logoUrl = '';
+    if (target !== 1) {
+      // Get the provider_id for the client (or fallback to the client itself)
+      const providerRes = await client.query(
+        'SELECT provider_id FROM provider_clients WHERE client_id = $1 LIMIT 1',
+        [target]
+      );
+      const providerId = providerRes.rows[0]?.provider_id ?? target;
+
+      // Get logo for the provider
+      const l = await client.query(
+        'SELECT logo_url, updated_at FROM provider_logos WHERE client_id = $1 LIMIT 1',
+        [providerId]
+      );
+
+      logoUrl = l.rows[0]?.logo_url || '';
+    }
+
+    if (!b.rows.length) {
+      return res.json({ logo_url: logoUrl });
+    }
+
+    res.json({ ...b.rows[0], logo_url: logoUrl });
+  } catch (err) {
+    console.error('branding-settings', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+
+
+app.post('/api/saveBranding', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const { userId } = jwt.verify(token, JWT_SECRET);
+    const u = await client.query(
+      'SELECT is_admin, category, client_id FROM users WHERE id = $1',
+      [userId]
+    );
+    if (!u.rows.length) return res.status(404).json({ error: 'User not found' });
+
+    const me = u.rows[0];
+    const { targetClientId, ...colours } = req.body;
+
+    let target = me.client_id;
+
+    if (targetClientId !== undefined && targetClientId !== null) {
+      const targetStr = String(targetClientId);
+      
+      // Handle default branding case
+      if (targetStr === 'default' || targetStr === 'null') {
+        if (me.category === 'admin' && me.is_admin) {
+          target = 1; // Use 1 (ReadyMedGo) for default branding
+        } else {
+          return res.status(403).json({ error: 'Unauthorised' });
+        }
+      } else {
+        const isSelf = targetStr === String(me.client_id);
+
+        if (me.category === 'admin' && me.is_admin) {
+          // Admin users can save branding for any client
+          target = targetStr;
+        } else if (me.category === 'provider' && me.is_admin) {
+          if (isSelf) {
+            target = targetStr;
+          } else {
+            const ok = await client.query(
+              'SELECT 1 FROM provider_clients WHERE provider_id = $1 AND client_id = $2 LIMIT 1',
+              [me.client_id, targetStr]
+            );
+            if (!ok.rows.length) return res.status(403).json({ error: 'Unauthorised client' });
+            target = targetStr;
+          }
+        } else {
+          return res.status(403).json({ error: 'Unauthorised' });
+        }
+      }
+    }
+
+    const keys = [
+      'primary_colour',
+      'primary_colour_hover',
+      'primary_colour_dark',
+      'primary_colour_light',
+      'primary_colour_rgb',
+      'brand_bg',
+      'secondary_bg',
+      'logo_primary_color',
+      'logo_secondary_color',
+      'logo_shadow_color'
+    ];
+    const vals = keys.map(k => colours[k] ?? null);
+
+    await client.query(
+      `
+      INSERT INTO branding_settings (client_id, ${keys.join(',')})
+      VALUES ($1, ${keys.map((_, i) => '$' + (i + 2)).join(',')})
+      ON CONFLICT (client_id) DO UPDATE SET ${keys.map(k => `${k} = EXCLUDED.${k}`).join(',')}
+    `,
+      [target, ...vals]
+    );
+
+    res.json({ message: 'Branding saved' });
+  } catch (err) {
+    console.error('saveBranding', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+
+import multer from 'multer';
+const upload = multer({ dest: 'uploads/' });
+
+app.post('/api/uploadLogo', upload.single('logo'), async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const userId = decoded.userId;
+
+    const userRes = await client.query(`SELECT client_id, category, is_admin FROM users WHERE id = $1`, [userId]);
+    const { category, is_admin } = userRes.rows[0];
+    if ((category !== 'provider' && category !== 'admin') || !is_admin) {
+      return res.status(403).json({ error: 'Only provider admins or platform admins can upload logos' });
+    }
+
+    // Read targetClientId from form
+    const targetClientId = parseInt(req.body.targetClientId, 10);
+    if (isNaN(targetClientId)) return res.status(400).json({ error: 'Invalid client ID' });
+
+    // Resolve provider_id for this client
+    console.log('🔍 Logo upload - targetClientId:', targetClientId);
+    const providerRes = await client.query(
+      `SELECT provider_id FROM provider_clients WHERE client_id = $1 LIMIT 1`,
+      [targetClientId]
+    );
+    console.log('📊 Provider lookup result:', providerRes.rows);
+    
+    const providerClientId = providerRes.rows[0]?.provider_id ?? targetClientId;
+    console.log('🎯 Logo will be stored with client_id:', providerClientId);
+
+    const filename = `provider-logo-${providerClientId}${path.extname(req.file.originalname)}`;
+    const destPath = path.join('uploads', filename);
+    fs.renameSync(req.file.path, destPath);
+
+    const logoUrl = `/uploads/${filename}`;
+    console.log('💾 Storing logo with URL:', logoUrl, 'for client_id:', providerClientId);
+
+    await client.query(
+      `INSERT INTO provider_logos (client_id, logo_url, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (client_id) DO UPDATE SET logo_url = EXCLUDED.logo_url, updated_at = NOW()`,
+      [providerClientId, logoUrl]
+    );
+
+    res.json({ message: 'Logo uploaded', logo_url: logoUrl });
+  } catch (err) {
+    console.error('Error in /api/uploadLogo:', err);
+    res.status(500).json({ error: 'Upload failed' });
+  }
+});
+
+
+
+app.get('/api/linked-clients', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const { userId } = jwt.verify(token, JWT_SECRET);
+    const result = await client.query('SELECT client_id, category, is_admin FROM users WHERE id = $1', [userId]);
+    const { client_id, category, is_admin } = result.rows[0];
+
+    if (category === 'admin' && is_admin) {
+      const all = await client.query(`SELECT id, company_name, category FROM clients WHERE is_archived = false`);
+      return res.json({ rows: all.rows });
+    }
+
+    if (category === 'provider' && is_admin) {
+      // Get the provider's own company
+      const providerCompany = await client.query(`
+        SELECT id, company_name, category
+        FROM clients
+        WHERE id = $1 AND is_archived = false
+      `, [client_id]);
+      
+      // Get linked clients
+      const linked = await client.query(`
+        SELECT c.id, c.company_name, c.category
+        FROM clients c
+        JOIN provider_clients pc ON pc.client_id = c.id
+        WHERE pc.provider_id = $1 AND c.is_archived = false AND c.category = 'client'
+      `, [client_id]);
+      
+      // Combine provider company with linked clients
+      const allRows = [...providerCompany.rows, ...linked.rows];
+      return res.json({ rows: allRows });
+    }
+
+    return res.status(403).json({ error: 'Forbidden' });
+  } catch (err) {
+    console.error('/api/linked-clients error', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+app.get('/api/debug-test', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.get('/api/debug-logos', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const { userId } = jwt.verify(token, JWT_SECRET);
+    
+    // Get all logos
+    const logosRes = await client.query('SELECT * FROM provider_logos ORDER BY client_id');
+    
+    // Get all clients
+    const clientsRes = await client.query('SELECT id, company_name, category FROM clients WHERE is_archived = false ORDER BY id');
+    
+    // Get provider-client relationships
+    const providerClientsRes = await client.query('SELECT * FROM provider_clients ORDER BY client_id');
+    
+    res.json({
+      logos: logosRes.rows,
+      clients: clientsRes.rows,
+      providerClients: providerClientsRes.rows
+    });
+  } catch (err) {
+    console.error('/api/debug-logos error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.post('/api/loginAs', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const { userId } = jwt.verify(token, JWT_SECRET);
+    const { targetUserId } = req.body;
+
+    if (!targetUserId) {
+      return res.status(400).json({ error: 'Target user ID required' });
+    }
+
+    // Get the admin user's details
+    const adminRes = await client.query(
+      'SELECT id, is_admin, category, client_id FROM users WHERE id = $1',
+      [userId]
+    );
+
+    if (!adminRes.rows.length) {
+      return res.status(404).json({ error: 'Admin user not found' });
+    }
+
+    const admin = adminRes.rows[0];
+
+    // Check if admin has permission to impersonate
+    if (!admin.is_admin) {
+      return res.status(403).json({ error: 'Only admins can impersonate users' });
+    }
+
+    // Get the target user's details
+    const targetRes = await client.query(
+      'SELECT id, username, first_name, last_name, category, client_id, is_approver FROM users WHERE id = $1',
+      [targetUserId]
+    );
+
+    if (!targetRes.rows.length) {
+      return res.status(404).json({ error: 'Target user not found' });
+    }
+
+    const targetUser = targetRes.rows[0];
+
+    // Check permissions based on admin type
+    if (admin.category === 'admin') {
+      // Platform admin can impersonate anyone
+    } else if (admin.category === 'provider') {
+      // Provider admin can only impersonate users from their provider or linked clients
+      if (targetUser.category === 'admin') {
+        return res.status(403).json({ error: 'Provider admins cannot impersonate platform admins' });
+      }
+
+      // Check if target user belongs to the provider's company or linked clients
+      if (targetUser.category === 'provider' && targetUser.client_id !== admin.client_id) {
+        return res.status(403).json({ error: 'Cannot impersonate users from other providers' });
+      }
+
+      if (targetUser.category === 'referrer' || targetUser.category === 'clinician') {
+        // Check if target user's company is linked to this provider
+        const linkRes = await client.query(
+          'SELECT 1 FROM provider_clients WHERE provider_id = $1 AND client_id = $2 LIMIT 1',
+          [admin.client_id, targetUser.client_id]
+        );
+
+        if (!linkRes.rows.length) {
+          return res.status(403).json({ error: 'Cannot impersonate users from unlinked companies' });
+        }
+      }
+    } else {
+      return res.status(403).json({ error: 'Only admins can impersonate users' });
+    }
+
+    // Create impersonation session
+    const impersonationToken = jwt.sign(
+      {
+        userId: targetUser.id,
+        username: targetUser.username,
+        is_admin: false, // Always false for impersonation
+        category: targetUser.category,
+        originalAdminId: admin.id,
+        isImpersonation: true,
+        is_approver: targetUser.is_approver
+      },
+      JWT_SECRET,
+      { expiresIn: '1h' } // Short expiration for security
+    );
+
+    // Set the impersonation cookie
+    res.cookie('session', impersonationToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 60 * 60 * 1000 // 1 hour
+    });
+
+    res.json({ success: true, message: 'Impersonation started' });
+  } catch (err) {
+    console.error('/api/loginAs error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.post('/api/stopImpersonation', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    
+    if (!decoded.isImpersonation || !decoded.originalAdminId) {
+      return res.status(400).json({ error: 'Not in impersonation mode' });
+    }
+
+    // Get the original admin user
+    const adminRes = await client.query(
+      'SELECT id, username, is_admin, category FROM users WHERE id = $1',
+      [decoded.originalAdminId]
+    );
+
+    if (!adminRes.rows.length) {
+      return res.status(404).json({ error: 'Original admin not found' });
+    }
+
+    const admin = adminRes.rows[0];
+
+    // Create new session for the original admin
+    const adminToken = jwt.sign(
+      {
+        userId: admin.id,
+        username: admin.username,
+        is_admin: admin.is_admin,
+        category: admin.category
+      },
+      JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    // Set the admin cookie
+    res.cookie('session', adminToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    });
+
+    res.json({ success: true, message: 'Impersonation stopped' });
+  } catch (err) {
+    console.error('/api/stopImpersonation error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.post('/api/logout', async (req, res) => {
+  try {
+    // Clear the session cookie
+    res.clearCookie('session', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax'
+    });
+    
+    res.clearCookie('token', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax'
+    });
+
+    res.json({ success: true, message: 'Logged out successfully' });
+  } catch (err) {
+    console.error('/api/logout error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ // oauth setting endpoints
+ **************************************************************************************************************************************************************************/
+/* GET /api/oauth/app */
+app.get('/api/oauth/app', authenticateAdmin, async (req, res) => {
+  const { client_id, provider } = req.query;
+  const providerKey = provider === 'ms365' ? 'microsoft' : provider;
+
+  const row = (await client.query(
+    `SELECT oauth_client_id, oauth_client_secret, redirect_uri
+     FROM oauth_app_config
+     WHERE client_id = $1 AND provider = $2
+     LIMIT 1`,
+    [client_id, providerKey]
+  )).rows[0];
+
+  if (!row) return res.json({});
+
+  res.json({
+    provider: providerKey,
+    oauth_client_id: row.oauth_client_id,
+    oauth_client_secret: decrypt(row.oauth_client_secret),
+    redirect_uri: row.redirect_uri
+  });
+});
+
+
+
+
+
+/* upsert the provider‑supplied app credentials */
+/* POST /api/oauth/app */
+app.post('/api/oauth/app', authenticateAdmin, async (req, res) => {
+  let { client_id, provider, oauth_client_id, oauth_client_secret, redirect_uri } = req.body;
+  provider = provider === 'ms365' ? 'microsoft' : provider;      // normalise
+
+  if (!client_id || !provider || !oauth_client_id || !redirect_uri)
+    return res.status(400).json({ error: 'Missing fields' });
+
+  // If secret omitted, look up existing one
+  if (!oauth_client_secret) {
+    const prev = await client.query(
+      'SELECT oauth_client_secret FROM oauth_app_config WHERE client_id=$1 AND provider=$2 LIMIT 1',
+      [client_id, provider]
+    );
+    oauth_client_secret = prev.rows[0]?.oauth_client_secret || '';  // still NOT NULL
+  } else {
+    oauth_client_secret = encrypt(oauth_client_secret);
+  }
+
+  await client.query(`
+    INSERT INTO oauth_app_config (client_id, provider, oauth_client_id, oauth_client_secret, redirect_uri)
+    VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (client_id, provider)
+    DO UPDATE SET oauth_client_id     = EXCLUDED.oauth_client_id,
+                  oauth_client_secret = EXCLUDED.oauth_client_secret,
+                  redirect_uri        = EXCLUDED.redirect_uri,
+                  updated_at          = NOW()
+  `, [client_id, provider, oauth_client_id, oauth_client_secret, redirect_uri]);
+
+  res.json({ ok: true });
+});
+
+
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * /api/clients (used to retrieve provider clients for email settings admin page)
+ **************************************************************************************************************************************************************************/
+app.get('/api/clients', async (req, res) => {
+  const category = req.query.category;
+
+  try {
+    let result;
+    if (category) {
+      result = await client.query(
+        `SELECT id, name FROM clients WHERE category = $1 ORDER BY name ASC`,
+        [category]
+      );
+    } else {
+      result = await client.query(`SELECT id, name FROM clients ORDER BY name ASC`);
+    }
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error('/api/clients error:', err);
+    res.status(500).json({ error: 'Failed to fetch clients' });
+  }
+});
+
+
+
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * /api/updateUser (used to edit User records on the admin page
+ **************************************************************************************************************************************************************************/
+app.post('/api/updateUser', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const {
+    id,
+    first_name,
+    last_name,
+    username,
+    date_of_birth,
+    company,
+    two_factor_enabled,
+    timezone,
+    is_approver,
+    notify_of_approvals
+  } = req.body;
+
+  console.log('Received updateUser request:', { id, first_name, last_name, username, date_of_birth, company, two_factor_enabled, timezone });
+
+  try {
+    const { rows } = await client.query(
+      'SELECT category, client_id, two_factor_enabled FROM users WHERE id = $1',
+      [id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+
+    const target = rows[0];
+
+    if (decoded.category === 'provider') {
+      if (target.category !== 'referrer' && company !== target.company)
+        return res.status(403).json({ error: 'Cannot change company for this user' });
+
+      const allowed = await client.query(
+        `SELECT 1 FROM provider_clients pc
+         JOIN clients c ON c.id = pc.client_id
+         WHERE pc.provider_id = $1 AND c.company_name = $2`,
+        [decoded.client_id, company]
+      );
+
+      if (allowed.rowCount === 0 && company !== target.company)
+        return res.status(403).json({ error: 'Invalid company selection' });
+    }
+
+    console.log('Executing UPDATE query with params:', [first_name, last_name, username, date_of_birth, company, two_factor_enabled, timezone || 'UTC', is_approver || false, notify_of_approvals || false, id]);
+
+    await client.query(
+      `UPDATE users
+       SET first_name = $1,
+           last_name = $2,
+           username = $3,
+           date_of_birth = $4,
+           company = $5,
+           two_factor_enabled = $6,
+           timezone = $7,
+           is_approver = $8,
+           notify_of_approvals = $9
+       WHERE id = $10`,
+      [first_name, last_name, username, date_of_birth, company, two_factor_enabled, timezone || 'UTC', is_approver || false, notify_of_approvals || false, id]
+    );
+
+    if (!target.two_factor_enabled && two_factor_enabled) {
+      await send2faCode(client, id, decoded.client_id);
+    }
+
+    await logAudit(client, {
+      userId: decoded.userId,
+      action: 'update_user',
+      targetTable: 'users',
+      targetId: id
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('❌ /api/updateUser error:', err);
+    res.status(500).json({ error: 'Server error updating user' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/updateReferral (used to edit referral records on the dashboard page)
+ **************************************************************************************************************************************************************************/
+app.post('/api/updateReferral', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const {
+    referralId,
+    first_name,
+    last_name,
+    role,
+    site,
+    email,
+    date_of_birth,
+    company
+  } = req.body;
+
+  try {
+    // Check if referral exists and get current data
+    const { rows } = await client.query(
+      'SELECT * FROM referrals WHERE id = $1',
+      [referralId]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Referral not found' });
+
+    const referral = rows[0];
+
+    // Check permissions based on user category
+    if (decoded.category === 'provider') {
+      // Provider admins can only edit referrals from their company or linked clients
+      const allowed = await client.query(
+        `SELECT 1 FROM provider_clients pc
+         JOIN clients c ON c.id = pc.client_id
+         WHERE pc.provider_id = $1 AND c.company_name = $2`,
+        [decoded.client_id, company]
+      );
+
+      if (allowed.rowCount === 0) {
+        return res.status(403).json({ error: 'Cannot edit referral from this company' });
+      }
+    } else if (decoded.category === 'referrer') {
+      // Referrers can only edit their own referrals
+      if (referral.created_by !== decoded.userId)
+        return res.status(403).json({ error: 'Cannot edit referral created by another user' });
+    }
+    // Platform admins can edit any referral
+
+    // Look up site_id if site name is provided
+    let siteId = null;
+    if (site && company) {
+      const siteResult = await client.query(
+        `SELECT s.id FROM sites s 
+         JOIN clients c ON s.client_id = c.id 
+         WHERE s.name = $1 AND c.company_name = $2`,
+        [site, company]
+      );
+      if (siteResult.rows.length > 0) {
+        siteId = siteResult.rows[0].id;
+      }
+    }
+
+    // Update the referral - only update fields that exist in the referrals table
+    await client.query(
+      `UPDATE referrals
+       SET first_name = $1,
+           last_name = $2,
+           role = $3,
+           site_id = $4,
+           email = $5,
+           date_of_birth = $6
+       WHERE id = $7`,
+      [first_name, last_name, role, siteId, email, date_of_birth, referralId]
+    );
+
+    // Log the audit trail
+    await logAudit(client, {
+      userId: decoded.userId,
+      action: 'update_referral',
+      targetTable: 'referrals',
+      targetId: referralId
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('❌ /api/updateReferral error:', err);
+    res.status(500).json({ error: 'Server error updating referral' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/createCompany
+ **************************************************************************************************************************************************************************/
+app.post('/api/checkCompanyDuplicates', async (req, res) => {
+  const { companyName } = req.body;
+  if (!companyName) return res.status(400).json({ error: 'companyName required' });
+  const u = req.user;
+  if (!(u?.is_admin && (u.category === 'admin' || u.category === 'provider')))
+    return res.status(403).json({ error: 'forbidden' });
+
+  try {
+    let query;
+    let params;
+
+    if (u.category === 'provider') {
+      // For provider admins, check companies created by users from their company OR linked via provider_clients
+      query = `
+        SELECT DISTINCT c.*, 
+               creator.company_name as created_by_company
+        FROM clients c
+        LEFT JOIN users creator ON c.created_by = creator.id
+        WHERE c.company_name ILIKE $1 
+        AND (
+          creator.client_id = $2 
+          OR c.id IN (
+            SELECT client_id 
+            FROM provider_clients 
+            WHERE provider_id = $2
+          )
+        )`;
+      params = [companyName.trim(), u.client_id];
+    } else {
+      // For admin users, check all companies with the same name
+      query = `
+        SELECT c.*, 
+               creator.company_name as created_by_company
+        FROM clients c
+        LEFT JOIN users creator ON c.created_by = creator.id
+        WHERE c.company_name ILIKE $1`;
+      params = [companyName.trim()];
+    }
+
+    const { rows } = await client.query(query, params);
+    
+    if (rows.length > 0) {
+      res.json({
+        hasDuplicates: true,
+        duplicates: rows
+      });
+    } else {
+      res.json({
+        hasDuplicates: false,
+        duplicates: []
+      });
+    }
+  } catch (err) {
+    console.error('❌ /api/checkCompanyDuplicates error:', err);
+    res.status(500).json({ error: 'Server error checking duplicates' });
+  }
+});
+
+app.post('/api/createCompany', async (req, res) => {
+  const { companyName, parentCompanyId, category = 'client' } = req.body;
+  if (!companyName) return res.status(400).json({ error: 'companyName required' });
+  const u = req.user;
+  if (!(u?.is_admin && (u.category === 'admin' || u.category === 'provider')))
+    return res.status(403).json({ error: 'forbidden' });
+
+  // Validate category for provider admins
+  if (u.category === 'provider' && category !== 'client') {
+    return res.status(403).json({ error: 'Provider admins can only create client companies' });
+  }
+
+  // Validate that providers don't have parent companies
+  if (category === 'provider' && parentCompanyId) {
+    return res.status(400).json({ error: 'Providers should not have parent companies' });
+  }
+
+  try {
+    const text = `
+      INSERT INTO clients (company_name, access_code, category, is_provider, created_by, parent_company_id, approval_required_for_retest)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`;
+    const code = `${companyName.toUpperCase().replace(/\s+/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const isProvider = category === 'provider';
+    
+    const { rows } = await client.query(text, [
+      companyName.trim(), 
+      code, 
+      category, 
+      isProvider, 
+      u.id, 
+      category === 'provider' ? null : parentCompanyId,
+      false // Default to no approval required
+    ]);
+
+    if (u.category === 'provider') {
+      // link new client to provider
+      await client.query('INSERT INTO provider_clients (provider_id, client_id) VALUES ($1,$2)',
+        [u.client_id, rows[0].id]);
+    }
+
+    res.json({ id: rows[0].id });
+  } catch (err) {
+    console.error('❌ /api/createCompany error:', err);
+    res.status(500).json({ error: 'Server error creating company' });
+  }
+});
+
+
+
+
+
+
+
+/**************************************************************************************************************************************************************************
+ * /api/approvals – get all approvals for the user
+ **************************************************************************************************************************************************************************/
+app.get('/api/approvals', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user) return;
+
+  try {
+    let query;
+    let params;
+
+    if (user.category === 'admin') {
+      // Admin can see all approvals
+      query = `
+        SELECT 
+          a.id,
+          a.referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          a.approval_type,
+          a.created_date,
+          a.approved,
+          a.approval_date,
+          u.first_name || ' ' || u.last_name as approver_name,
+          a.status,
+          c.company_name as company
+        FROM approvals a
+        JOIN referrals r ON r.id = a.referral_id
+        JOIN users r_user ON r_user.id = r.employer_id
+        JOIN clients c ON c.id = r_user.client_id
+        LEFT JOIN users u ON u.id = a.approver_id
+        ORDER BY a.created_date DESC
+      `;
+      params = [];
+    } else if (user.category === 'referrer') {
+      // Referrer can see approvals for their referrals
+      query = `
+        SELECT 
+          a.id,
+          a.referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          a.approval_type,
+          a.created_date,
+          a.approved,
+          a.approval_date,
+          u.first_name || ' ' || u.last_name as approver_name,
+          a.status,
+          c.company_name as company
+        FROM approvals a
+        JOIN referrals r ON r.id = a.referral_id
+        JOIN users r_user ON r_user.id = r.employer_id
+        JOIN clients c ON c.id = r_user.client_id
+        LEFT JOIN users u ON u.id = a.approver_id
+        WHERE r.employer_id = $1
+        ORDER BY a.created_date DESC
+      `;
+      params = [user.userId];
+    } else if (user.category === 'provider') {
+      // Provider can see approvals for their clients' referrals
+      query = `
+        SELECT 
+          a.id,
+          a.referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          a.approval_type,
+          a.created_date,
+          a.approved,
+          a.approval_date,
+          u.first_name || ' ' || u.last_name as approver_name,
+          a.status,
+          c.company_name as company
+        FROM approvals a
+        JOIN referrals r ON r.id = a.referral_id
+        JOIN users r_user ON r_user.id = r.employer_id
+        JOIN clients c ON c.id = r_user.client_id
+        LEFT JOIN users u ON u.id = a.approver_id
+        WHERE r_user.client_id IN (
+          SELECT client_id FROM provider_clients WHERE provider_id = $1
+        )
+        ORDER BY a.created_date DESC
+      `;
+      params = [user.client_id];
+    } else {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const result = await client.query(query, params);
+    
+    // Separate open and past approvals
+    const openApprovals = result.rows.filter(a => a.status === 'open');
+    const pastApprovals = result.rows.filter(a => a.status === 'closed');
+
+    res.json({
+      open: openApprovals,
+      past: pastApprovals
+    });
+  } catch (err) {
+    console.error('/api/approvals error:', err);
+    res.status(500).json({ error: 'Server error fetching approvals' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/approve – process approval decision
+ **************************************************************************************************************************************************************************/
+app.post('/api/approve', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user) return;
+
+  const { approvalId, approved, action } = req.body;
+  if (!approvalId || approved === undefined) {
+    return res.status(400).json({ error: 'Missing approvalId or approved status' });
+  }
+
+  try {
+    // Check if user is an approver
+    if (!user.is_approver) {
+      return res.status(403).json({ error: 'User is not designated as an approver' });
+    }
+
+    // Process the approval
+    await client.query(
+      'SELECT process_approval($1, $2, $3)',
+      [approvalId, user.userId, approved]
+    );
+
+    res.json({ 
+      message: `Approval ${action} successfully`,
+      approved: approved
+    });
+  } catch (err) {
+    console.error('/api/approve error:', err);
+    res.status(500).json({ error: 'Server error processing approval' });
+  }
+});
 
 /**************************************************************************************************************************************************************************
  * SvelteKit Build "handler" (serves your Svelte app)
@@ -2006,3 +6282,108 @@ app.use(handler);
 app.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });
+
+/**************************************************************************************************************************************************************************
+ * notify_approval_users - Send email notifications to users with notify_of_approvals = true
+ **************************************************************************************************************************************************************************/
+async function notify_approval_users(referral_id, approval_id) {
+  try {
+    // Get approval details
+    const approvalResult = await client.query(
+      `SELECT a.approval_type, a.created_date, r.first_name, r.last_name, r.role, r.email,
+              u.company, c.company_name
+       FROM approvals a
+       JOIN referrals r ON r.id = a.referral_id
+       JOIN users u ON u.id = r.employer_id
+       JOIN clients c ON c.id = u.client_id
+       WHERE a.id = $1`,
+      [approval_id]
+    );
+
+    if (approvalResult.rows.length === 0) {
+      console.log('Approval not found for notification:', approval_id);
+      return;
+    }
+
+    const approval = approvalResult.rows[0];
+    const companyId = approval.company;
+
+    // Get all users in the company with notify_of_approvals = true
+    const usersResult = await client.query(
+      `SELECT id, email, first_name, last_name, username
+       FROM users
+       WHERE client_id = $1 AND notify_of_approvals = true AND email IS NOT NULL`,
+      [companyId]
+    );
+
+    if (usersResult.rows.length === 0) {
+      console.log('No users to notify for company:', companyId);
+      return;
+    }
+
+    // Get provider info for SMTP configuration
+    let providerId = 1;
+    let providerName = 'ReadyMedGo';
+
+    const providerRes = await client.query(
+      `SELECT pc.provider_id, c.company_name AS provider_name
+       FROM provider_clients pc
+       JOIN clients c ON pc.provider_id = c.id
+       WHERE pc.client_id = $1 LIMIT 1`,
+      [companyId]
+    );
+
+    if (providerRes.rows.length) {
+      providerId = providerRes.rows[0].provider_id;
+      providerName = providerRes.rows[0].provider_name;
+    }
+
+    // Get SMTP transporter
+    const transporter = await getSmtpTransporter(providerId);
+    if (!transporter) {
+      console.error('Failed to get SMTP transporter for provider:', providerId);
+      return;
+    }
+
+    const fromAddress = transporter.options?.auth?.user || process.env.SMTP_FROM || 'noreply@readymedgo.com';
+
+    // Send notifications to each user
+    for (const user of usersResult.rows) {
+      try {
+        const approvalTypeText = approval.approval_type === 'retest' ? 'Retest Approval' : 'Clinical Case Approval';
+        const subject = `New ${approvalTypeText} Required - ${approval.company_name}`;
+        
+        const emailContent = `
+          <p>Hello ${user.first_name || user.username},</p>
+          
+          <p>A new approval request has been created for your company:</p>
+          
+          <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin: 15px 0;">
+            <strong>Employee:</strong> ${approval.first_name} ${approval.last_name}<br>
+            <strong>Role:</strong> ${approval.role || 'N/A'}<br>
+            <strong>Approval Type:</strong> ${approvalTypeText}<br>
+            <strong>Date:</strong> ${new Date(approval.created_date).toLocaleDateString()}
+          </div>
+          
+          <p>Please log into your ReadyMedGo dashboard to review and process this approval request.</p>
+          
+          <p>Best regards,<br>The ${providerName} Team</p>
+        `;
+
+        await transporter.sendMail({
+          from: fromAddress,
+          to: user.email,
+          subject: subject,
+          html: emailContent
+        });
+
+        console.log(`Approval notification sent to ${user.email} for approval ${approval_id}`);
+      } catch (emailErr) {
+        console.error(`Failed to send approval notification to ${user.email}:`, emailErr);
+      }
+    }
+  } catch (err) {
+    console.error('Error in notify_approval_users:', err);
+  }
+}
+
