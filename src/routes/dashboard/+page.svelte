@@ -1401,7 +1401,7 @@ async function fetchEmployeesAndAllInteractions() {
             <td class="typo-body" title="{formatDateDDMMYYYY(emp.date_of_birth)}">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
             <td class="typo-body" title="{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
               <td class="typo-body status-cell" 
-                  on:mouseover={(e) => showCurrentStatus(emp, e)}
+                  on:mouseenter={(e) => showCurrentStatus(emp, e)}
                   on:mouseleave={hideCurrentStatus}
                   title="{emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? statusText(emp) : '—'}">
                 {#if emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok'}
@@ -1411,7 +1411,7 @@ async function fetchEmployeesAndAllInteractions() {
                 {/if}
               </td>
               <td class="typo-body phase-status-cell" 
-                  on:mouseover={(e) => showPhaseStatus(emp, e)}
+                  on:mouseenter={(e) => showPhaseStatus(emp, e)}
                   on:mouseleave={hidePhaseStatus}
                   title="Phase Status from most recent history record: {emp.phase_status || '—'}">
                 <span class="phase-status-text">{emp.phase_status || '—'}</span>
@@ -1847,45 +1847,27 @@ async function fetchEmployeesAndAllInteractions() {
     </div>
 
     <!-- Approval Status Section -->
-    {#if activeJourneyEmployee.pending_approval || activeJourneyEmployee.case_type}
+    {#if activeJourneyEmployee.pending_approval}
       <div class="approval-status-section">
         <div class="approval-header">
           <h5>Approval Status</h5>
         </div>
         
-        {#if activeJourneyEmployee.pending_approval}
-          <div class="approval-item pending">
-            <div class="approval-icon">⏳</div>
-            <div class="approval-content">
-              <div class="approval-title">Pending Approval</div>
-              <div class="approval-description">
-                {#if activeJourneyEmployee.approval_type === 'retest'}
-                  Retest approval required from employer
-                {:else if activeJourneyEmployee.approval_type === 'clinical'}
-                  Clinical case approval required from employer
-                {:else}
-                  Approval required from employer
-                {/if}
-              </div>
+        <div class="approval-item pending">
+          <div class="approval-icon">⏳</div>
+          <div class="approval-content">
+            <div class="approval-title">Pending Approval</div>
+            <div class="approval-description">
+              {#if activeJourneyEmployee.approval_type === 'retest'}
+                Retest approval required from employer
+              {:else if activeJourneyEmployee.approval_type === 'clinical'}
+                Clinical case approval required from employer
+              {:else}
+                Approval required from employer
+              {/if}
             </div>
           </div>
-        {:else if activeJourneyEmployee.case_type === 'retest'}
-          <div class="approval-item retest">
-            <div class="approval-icon">🔄</div>
-            <div class="approval-content">
-              <div class="approval-title">Retest Case</div>
-              <div class="approval-description">This is a retest case (no approval required)</div>
-            </div>
-          </div>
-        {:else if activeJourneyEmployee.case_type === 'clinical'}
-          <div class="approval-item clinical">
-            <div class="approval-icon">🏥</div>
-            <div class="approval-content">
-              <div class="approval-title">Clinical Case</div>
-              <div class="approval-description">This is a clinical case (no approval required)</div>
-            </div>
-          </div>
-        {/if}
+        </div>
       </div>
     {/if}
   </div>
@@ -2373,6 +2355,8 @@ async function fetchEmployeesAndAllInteractions() {
   .phase-status-cell {
     cursor: pointer;
     position: relative;
+    transition: background-color 0.15s ease;
+    will-change: background-color;
   }
 
   .phase-status-text {
@@ -2382,6 +2366,17 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   .phase-status-cell:hover {
+    background-color: rgba(0, 123, 255, 0.05);
+  }
+
+  .status-cell {
+    cursor: pointer;
+    position: relative;
+    transition: background-color 0.15s ease;
+    will-change: background-color;
+  }
+
+  .status-cell:hover {
     background-color: rgba(0, 123, 255, 0.05);
   }
 
