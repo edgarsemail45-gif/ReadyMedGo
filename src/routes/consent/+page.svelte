@@ -9,12 +9,8 @@
   let isSubmitting = false;
 
   onMount(() => {
-    // Check if user has already consented in this session
-    const consented = sessionStorage.getItem('hasConsented');
-    if (consented === 'true') {
-      // User has already consented, redirect to tool
-      window.location.href = '/tool';
-    }
+    // Consent page should always be displayed - no bypassing
+    // Users must explicitly consent every time they access the tool
   });
 
   function goToHome() {
@@ -42,10 +38,7 @@
     isSubmitting = true;
     
     try {
-      // Store consent in session storage
-      sessionStorage.setItem('hasConsented', 'true');
-      
-
+      // Consent is not stored - users must consent every time
       
       // Check if we have pending tokens from the home page
       const pendingToken = sessionStorage.getItem('pendingToken');
@@ -53,6 +46,10 @@
       const pendingAccessCode = sessionStorage.getItem('pendingAccessCode');
       const pendingCompanyId = sessionStorage.getItem('pendingCompanyId');
       const pendingCompanyName = sessionStorage.getItem('pendingCompanyName');
+      
+      // Generate a temporary consent token that expires immediately
+      const consentToken = `consent_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      sessionStorage.setItem('tempConsentToken', consentToken);
       
       let redirectUrl = '/tool';
       
@@ -67,15 +64,15 @@
           sessionStorage.removeItem('pendingCompanyName');
           sessionStorage.setItem('companyName', pendingCompanyName);
         }
-        redirectUrl = `/tool?token=${encodeURIComponent(pendingToken)}`;
+        redirectUrl = `/tool?token=${encodeURIComponent(pendingToken)}&consent=${encodeURIComponent(consentToken)}`;
       } else if (pendingReferralToken) {
         // Clear the pending referral token and redirect with it
         sessionStorage.removeItem('pendingReferralToken');
-        redirectUrl = `/tool?ref=${encodeURIComponent(pendingReferralToken)}`;
+        redirectUrl = `/tool?ref=${encodeURIComponent(pendingReferralToken)}&consent=${encodeURIComponent(consentToken)}`;
       } else if (pendingAccessCode) {
         // Clear the pending access code and redirect to tool with access code
         sessionStorage.removeItem('pendingAccessCode');
-        redirectUrl = `/tool?accessCode=${encodeURIComponent(pendingAccessCode)}`;
+        redirectUrl = `/tool?accessCode=${encodeURIComponent(pendingAccessCode)}&consent=${encodeURIComponent(consentToken)}`;
       }
       
       // Redirect to tool page with appropriate parameters

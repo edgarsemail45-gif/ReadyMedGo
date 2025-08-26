@@ -265,12 +265,19 @@
   }
 
     onMount(async () => {
-    // Check if user has consented - redirect to consent page if not
-    const hasConsented = sessionStorage.getItem('hasConsented');
-    if (hasConsented !== 'true') {
+    // Check for valid consent token - users must come from consent page
+    const p = new URLSearchParams(window.location.search);
+    const consentToken = p.get('consent');
+    const storedConsentToken = sessionStorage.getItem('tempConsentToken');
+    
+    if (!consentToken || !storedConsentToken || consentToken !== storedConsentToken) {
+      // No valid consent token - redirect to consent page
       goto('/consent');
       return;
     }
+    
+    // Clear the consent token immediately - it's single-use
+    sessionStorage.removeItem('tempConsentToken');
 
     // Check if user has already completed questionnaire - prevent back navigation
     const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
@@ -280,7 +287,6 @@
       return;
     }
 
-    const p = new URLSearchParams(window.location.search);
     const ref = p.get('ref');
     const accessCodeParam = p.get('accessCode');
 

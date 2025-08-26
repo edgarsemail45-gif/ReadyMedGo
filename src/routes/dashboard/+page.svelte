@@ -1932,31 +1932,31 @@ async function fetchEmployeesAndAllInteractions() {
       <h3>Filter Employees</h3>
       <div class="filter-grid">
         <div class="form-group">
-          <label class="input-label">Company</label>
+          <label class="filter-label">Company</label>
           <input class="input-base typo-body" bind:value={filterCriteria.company} placeholder="Filter by company" />
         </div>
         <div class="form-group">
-          <label class="input-label">Role</label>
+          <label class="filter-label">Role</label>
           <input class="input-base typo-body" bind:value={filterCriteria.role} placeholder="Filter by role" />
         </div>
         <div class="form-group">
-          <label class="input-label">Site</label>
+          <label class="filter-label">Site</label>
           <input class="input-base typo-body" bind:value={filterCriteria.site} placeholder="Filter by site" />
         </div>
         <div class="form-group">
-          <label class="input-label">Email</label>
+          <label class="filter-label">Email</label>
           <input class="input-base typo-body" bind:value={filterCriteria.email} placeholder="Filter by email" />
         </div>
         <div class="form-group">
-          <label class="input-label">Status</label>
+          <label class="filter-label">Status</label>
           <input class="input-base typo-body" bind:value={filterCriteria.status} placeholder="Filter by status" />
         </div>
         <div class="form-group">
-          <label class="input-label">Phase Status</label>
+          <label class="filter-label">Phase Status</label>
           <input class="input-base typo-body" bind:value={filterCriteria.phase_status} placeholder="Filter by phase status" />
         </div>
         <div class="form-group">
-          <label class="input-label">Access Code</label>
+          <label class="filter-label">Access Code</label>
           <input class="input-base typo-body" bind:value={filterCriteria.access_code} placeholder="Filter by access code" />
         </div>
       </div>
@@ -1997,6 +1997,16 @@ async function fetchEmployeesAndAllInteractions() {
   .button.active {
     background-color: var(--color-primary-dark, #388e3c);
     box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
+  }
+
+  /* Filter label styling - clean labels without (optional) indicators */
+  .filter-label {
+    display: block;
+    margin-top: 0.1px;
+    margin-bottom: 0.1px;
+    font-weight: 600;
+    color: #333;
+    text-align: left;
   }
 
   .company-edit-container {

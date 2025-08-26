@@ -1077,6 +1077,7 @@ async function fetchCompanies() {
       if (companyFilters.parent_company && !comp.parent_company_name?.toLowerCase().includes(companyFilters.parent_company.toLowerCase())) return false;
       return true;
     });
+    showCompanyFilterModal = false; // Close modal after applying filters
   }
 
   function applySiteFilters() {
@@ -1089,6 +1090,7 @@ async function fetchCompanies() {
       if (siteFilters.is_active !== '' && site.is_active !== (siteFilters.is_active === 'true')) return false;
       return true;
     });
+    showSiteFilterModal = false; // Close modal after applying filters
   }
 
   function applyUserFilters() {
@@ -1107,6 +1109,7 @@ async function fetchCompanies() {
       if (userFilters.notify_of_approvals !== '' && user.notify_of_approvals !== (userFilters.notify_of_approvals === 'true')) return false;
       return true;
     });
+    showUserFilterModal = false; // Close modal after applying filters
   }
 
   // Clear filters function
@@ -2042,15 +2045,15 @@ async function fetchCompanies() {
       <h3>Filter Companies</h3>
       <div class="filter-grid">
         <div class="form-group">
-          <label class="input-label">Company Name</label>
+          <label class="filter-label">Company Name</label>
           <input class="input-base typo-body" bind:value={companyFilters.company} placeholder="Filter by company name" />
         </div>
         <div class="form-group">
-          <label class="input-label">Access Code</label>
+          <label class="filter-label">Access Code</label>
           <input class="input-base typo-body" bind:value={companyFilters.access_code} placeholder="Filter by access code" />
         </div>
         <div class="form-group">
-          <label class="input-label">Category</label>
+          <label class="filter-label">Category</label>
           <select class="input-base typo-body" bind:value={companyFilters.category}>
             <option value="">All Categories</option>
             <option value="client">Client</option>
@@ -2058,39 +2061,39 @@ async function fetchCompanies() {
           </select>
         </div>
         <div class="form-group">
-          <label class="input-label">Usage Min</label>
+          <label class="filter-label">Usage Min</label>
           <input class="input-base typo-body" type="number" bind:value={companyFilters.usage_min} placeholder="Min usage" />
         </div>
         <div class="form-group">
-          <label class="input-label">Usage Max</label>
+          <label class="filter-label">Usage Max</label>
           <input class="input-base typo-body" type="number" bind:value={companyFilters.usage_max} placeholder="Max usage" />
         </div>
         <div class="form-group">
-          <label class="input-label">Users Min</label>
+          <label class="filter-label">Users Min</label>
           <input class="input-base typo-body" type="number" bind:value={companyFilters.user_count_min} placeholder="Min users" />
         </div>
         <div class="form-group">
-          <label class="input-label">Users Max</label>
+          <label class="filter-label">Users Max</label>
           <input class="input-base typo-body" type="number" bind:value={companyFilters.user_count_max} placeholder="Max users" />
         </div>
         <div class="form-group">
-          <label class="input-label">Referrals Min</label>
+          <label class="filter-label">Referrals Min</label>
           <input class="input-base typo-body" type="number" bind:value={companyFilters.referral_count_min} placeholder="Min referrals" />
         </div>
         <div class="form-group">
-          <label class="input-label">Referrals Max</label>
+          <label class="filter-label">Referrals Max</label>
           <input class="input-base typo-body" type="number" bind:value={companyFilters.referral_count_max} placeholder="Max referrals" />
         </div>
         <div class="form-group">
-          <label class="input-label">Created From</label>
+          <label class="filter-label">Created From</label>
           <input class="input-base typo-body" type="date" bind:value={companyFilters.created_at_from} />
         </div>
         <div class="form-group">
-          <label class="input-label">Created To</label>
+          <label class="filter-label">Created To</label>
           <input class="input-base typo-body" type="date" bind:value={companyFilters.created_at_to} />
         </div>
         <div class="form-group">
-          <label class="input-label">Parent Company</label>
+          <label class="filter-label">Parent Company</label>
           <input class="input-base typo-body" bind:value={companyFilters.parent_company} placeholder="Filter by parent company" />
         </div>
       </div>
@@ -2110,27 +2113,27 @@ async function fetchCompanies() {
       <h3>Filter Sites</h3>
       <div class="filter-grid">
         <div class="form-group">
-          <label class="input-label">Site Name</label>
+          <label class="filter-label">Site Name</label>
           <input class="input-base typo-body" bind:value={siteFilters.name} placeholder="Filter by site name" />
         </div>
         <div class="form-group">
-          <label class="input-label">Company</label>
+          <label class="filter-label">Company</label>
           <input class="input-base typo-body" bind:value={siteFilters.company} placeholder="Filter by company" />
         </div>
         <div class="form-group">
-          <label class="input-label">Address</label>
+          <label class="filter-label">Address</label>
           <input class="input-base typo-body" bind:value={siteFilters.address} placeholder="Filter by address" />
         </div>
         <div class="form-group">
-          <label class="input-label">City</label>
+          <label class="filter-label">City</label>
           <input class="input-base typo-body" bind:value={siteFilters.city} placeholder="Filter by city" />
         </div>
         <div class="form-group">
-          <label class="input-label">State</label>
+          <label class="filter-label">State</label>
           <input class="input-base typo-body" bind:value={siteFilters.state} placeholder="Filter by state" />
         </div>
         <div class="form-group">
-          <label class="input-label">Status</label>
+          <label class="filter-label">Status</label>
           <select class="input-base typo-body" bind:value={siteFilters.is_active}>
             <option value="">All Statuses</option>
             <option value="true">Active</option>
@@ -2154,43 +2157,43 @@ async function fetchCompanies() {
       <h3>Filter Users</h3>
       <div class="filter-grid">
         <div class="form-group">
-          <label class="input-label">First Name</label>
+          <label class="filter-label">First Name</label>
           <input class="input-base typo-body" bind:value={userFilters.first_name} placeholder="Filter by first name" />
         </div>
         <div class="form-group">
-          <label class="input-label">Last Name</label>
+          <label class="filter-label">Last Name</label>
           <input class="input-base typo-body" bind:value={userFilters.last_name} placeholder="Filter by last name" />
         </div>
         <div class="form-group">
-          <label class="input-label">Username</label>
+          <label class="filter-label">Username</label>
           <input class="input-base typo-body" bind:value={userFilters.username} placeholder="Filter by username" />
         </div>
         <div class="form-group">
-          <label class="input-label">Date of Birth From</label>
+          <label class="filter-label">Date of Birth From</label>
           <input class="input-base typo-body" type="date" bind:value={userFilters.date_of_birth_from} />
         </div>
         <div class="form-group">
-          <label class="input-label">Date of Birth To</label>
+          <label class="filter-label">Date of Birth To</label>
           <input class="input-base typo-body" type="date" bind:value={userFilters.date_of_birth_to} />
         </div>
         <div class="form-group">
-          <label class="input-label">Role</label>
+          <label class="filter-label">Role</label>
           <input class="input-base typo-body" bind:value={userFilters.role} placeholder="Filter by role" />
         </div>
         <div class="form-group">
-          <label class="input-label">Site</label>
+          <label class="filter-label">Site</label>
           <input class="input-base typo-body" bind:value={userFilters.site} placeholder="Filter by site" />
         </div>
         <div class="form-group">
-          <label class="input-label">Company</label>
+          <label class="filter-label">Company</label>
           <input class="input-base typo-body" bind:value={userFilters.company} placeholder="Filter by company" />
         </div>
         <div class="form-group">
-          <label class="input-label">Email</label>
+          <label class="filter-label">Email</label>
           <input class="input-base typo-body" bind:value={userFilters.email} placeholder="Filter by email" />
         </div>
         <div class="form-group">
-          <label class="input-label">2FA Enabled</label>
+          <label class="filter-label">2FA Enabled</label>
           <select class="input-base typo-body" bind:value={userFilters.two_factor_enabled}>
             <option value="">All</option>
             <option value="true">Enabled</option>
@@ -2198,7 +2201,7 @@ async function fetchCompanies() {
           </select>
         </div>
         <div class="form-group">
-          <label class="input-label">Approver</label>
+          <label class="filter-label">Approver</label>
           <select class="input-base typo-body" bind:value={userFilters.is_approver}>
             <option value="">All</option>
             <option value="true">Yes</option>
@@ -2206,7 +2209,7 @@ async function fetchCompanies() {
           </select>
         </div>
         <div class="form-group">
-          <label class="input-label">Notify of Approvals</label>
+          <label class="filter-label">Notify of Approvals</label>
           <select class="input-base typo-body" bind:value={userFilters.notify_of_approvals}>
             <option value="">All</option>
             <option value="true">Yes</option>
@@ -2523,6 +2526,16 @@ async function fetchCompanies() {
     .button.active {
       background-color: var(--color-primary-dark, #388e3c);
       box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
+    }
+
+    /* Filter label styling - clean labels without (optional) indicators */
+    .filter-label {
+      display: block;
+      margin-top: 0.1px;
+      margin-bottom: 0.1px;
+      font-weight: 600;
+      color: #333;
+      text-align: left;
     }
 
    .checkbox-label input[type="checkbox"] {

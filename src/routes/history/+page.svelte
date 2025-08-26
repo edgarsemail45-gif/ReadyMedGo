@@ -136,6 +136,7 @@
         (!filterCriteria.date_to || new Date(record.timestamp) <= new Date(filterCriteria.date_to))
       );
     });
+    showFilterModal = false; // Close modal after applying filters
   }
 
   function clearFilters() {
@@ -439,7 +440,7 @@
         
 
         <div class="form-group">
-          <label for="filter-severity">Status</label>
+          <label class="filter-label">Status</label>
           <input
             id="filter-severity"
             type="text"
@@ -450,7 +451,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-case-status">Stage</label>
+          <label class="filter-label">Stage</label>
           <input
             id="filter-case-status"
             type="text"
@@ -461,7 +462,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-case-type">Type</label>
+          <label class="filter-label">Type</label>
           <input
             id="filter-case-type"
             type="text"
@@ -472,7 +473,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-referral">Referral Name</label>
+          <label class="filter-label">Referral Name</label>
           <input
             id="filter-referral"
             type="text"
@@ -483,7 +484,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-company">Company</label>
+          <label class="filter-label">Company</label>
           <input
             id="filter-company"
             type="text"
@@ -494,7 +495,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-role">Role</label>
+          <label class="filter-label">Role</label>
           <input
             id="filter-role"
             type="text"
@@ -505,7 +506,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-site">Site</label>
+          <label class="filter-label">Site</label>
           <input
             id="filter-site"
             type="text"
@@ -516,7 +517,7 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-email">Email</label>
+          <label class="filter-label">Email</label>
           <input
             id="filter-email"
             type="text"
@@ -623,6 +624,16 @@
   .button.active {
     background-color: var(--color-primary-dark, #388e3c);
     box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
+  }
+
+  /* Filter label styling - clean labels without (optional) indicators */
+  .filter-label {
+    display: block;
+    margin-top: 0.1px;
+    margin-bottom: 0.1px;
+    font-weight: 600;
+    color: #333;
+    text-align: left;
   }
 
   /* Table container */
