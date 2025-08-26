@@ -1003,27 +1003,55 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   // Phase Status modal functions
+  let phaseStatusTimeout: ReturnType<typeof setTimeout>;
+  
   function showPhaseStatus(emp: Employee, event: MouseEvent) {
-    activeJourneyEmployee = emp;
-    journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 400); // width: 300, height: 400
-    showJourneyModal = true;
+    // Clear any existing timeout
+    if (phaseStatusTimeout) {
+      clearTimeout(phaseStatusTimeout);
+    }
+    
+    // Small delay to prevent rapid firing
+    phaseStatusTimeout = setTimeout(() => {
+      activeJourneyEmployee = emp;
+      journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 400); // width: 300, height: 400
+      showJourneyModal = true;
+    }, 50);
   }
 
   function hidePhaseStatus() {
     showJourneyModal = false;
     activeJourneyEmployee = null;
+    // Clear timeout when hiding
+    if (phaseStatusTimeout) {
+      clearTimeout(phaseStatusTimeout);
+    }
   }
 
   // Current Status modal functions
+  let currentStatusTimeout: ReturnType<typeof setTimeout>;
+  
   function showCurrentStatus(emp: Employee, event: MouseEvent) {
-    activeCurrentStatusEmployee = emp;
-    currentStatusModalPosition = calculateModalPosition(event.clientX, event.clientY, 320, 280); // width: 320, height: 280
-    showCurrentStatusModal = true;
+    // Clear any existing timeout
+    if (currentStatusTimeout) {
+      clearTimeout(currentStatusTimeout);
+    }
+    
+    // Small delay to prevent rapid firing
+    currentStatusTimeout = setTimeout(() => {
+      activeCurrentStatusEmployee = emp;
+      currentStatusModalPosition = calculateModalPosition(event.clientX, event.clientY, 320, 280); // width: 320, height: 280
+      showCurrentStatusModal = true;
+    }, 50);
   }
 
   function hideCurrentStatus() {
     showCurrentStatusModal = false;
     activeCurrentStatusEmployee = null;
+    // Clear timeout when hiding
+    if (currentStatusTimeout) {
+      clearTimeout(currentStatusTimeout);
+    }
   }
 
   // Calculate modal position to keep it within viewport bounds
@@ -1353,7 +1381,7 @@ async function fetchEmployeesAndAllInteractions() {
             <td class="typo-body" title="{formatDateDDMMYYYY(emp.date_of_birth)}">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
             <td class="typo-body" title="{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
               <td class="typo-body status-cell" 
-                  on:mouseenter={(e) => showCurrentStatus(emp, e)}
+                  on:mouseover={(e) => showCurrentStatus(emp, e)}
                   on:mouseleave={hideCurrentStatus}
                   title="{emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? statusText(emp) : '—'}">
                 {#if emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok'}
@@ -1363,10 +1391,10 @@ async function fetchEmployeesAndAllInteractions() {
                 {/if}
               </td>
               <td class="typo-body phase-status-cell" 
-                  on:mouseenter={(e) => showPhaseStatus(emp, e)}
+                  on:mouseover={(e) => showPhaseStatus(emp, e)}
                   on:mouseleave={hidePhaseStatus}
                   title="Phase Status from most recent history record: {emp.phase_status || '—'}">
-                {emp.phase_status || '—'}
+                <span class="phase-status-text">{emp.phase_status || '—'}</span>
               </td>
               <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
               <td class="button-cell">
@@ -2282,6 +2310,16 @@ async function fetchEmployeesAndAllInteractions() {
   .phase-status-cell {
     cursor: pointer;
     position: relative;
+  }
+
+  .phase-status-text {
+    display: inline-block;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .phase-status-cell:hover {
+    background-color: rgba(0, 123, 255, 0.05);
   }
 
   .journey-modal {
