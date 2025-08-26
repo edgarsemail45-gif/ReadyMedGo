@@ -184,7 +184,7 @@
               bind:value={endDate}
               placeholder="End Date"
             />
-            <button class="button small" on:click={applyDateRange}>
+            <button class="button small wide-button" on:click={applyDateRange}>
               Apply Filter
             </button>
             {#if useDateRange}
@@ -338,6 +338,12 @@
   .employer-table td:first-child {
     min-width: 180px;
     width: 180px;
+  }
+
+  /* Wide button for Apply Filter */
+  .wide-button {
+    min-width: 120px;
+    white-space: nowrap;
   }
 
   /* Ensure table has minimum width for horizontal scroll */

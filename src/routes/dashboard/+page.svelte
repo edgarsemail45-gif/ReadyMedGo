@@ -1308,12 +1308,13 @@ async function fetchEmployeesAndAllInteractions() {
                 bind:value={searchTerm}
                 on:input={filterEmployees}
               />
-              <button
-                class="button small"
-                on:click={() => showFilterModal = true}
-              >
-                Filter
-              </button>
+                      <button
+          class="button small"
+          class:active={Object.values(filterCriteria).some(v => v !== '' && v !== null && v !== undefined)}
+          on:click={() => showFilterModal = true}
+        >
+          Filter {Object.values(filterCriteria).some(v => v !== '' && v !== null && v !== undefined) ? '●' : ''}
+        </button>
             </div>
 
             <div class="button-group">
@@ -1990,6 +1991,12 @@ async function fetchEmployeesAndAllInteractions() {
   
   .filter-grid .form-group {
     margin-bottom: 0;
+  }
+
+  /* Active filter button styling */
+  .button.active {
+    background-color: var(--color-primary-dark, #388e3c);
+    box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
   }
 
   .company-edit-container {

@@ -1414,9 +1414,10 @@ async function fetchCompanies() {
         <div class="button-group" style="gap: 0.5rem;">
       <button
         class="button small"
+        class:active={Object.values(companyFilters).some(v => v !== '' && v !== null && v !== undefined)}
         on:click={() => showCompanyFilterModal = true}
       >
-        Filter
+        Filter {Object.values(companyFilters).some(v => v !== '' && v !== null && v !== undefined) ? '●' : ''}
       </button>
       <button
         class="button small"
@@ -1503,9 +1504,10 @@ async function fetchCompanies() {
         <div class="button-group" style="gap: 0.5rem;">
           <button
             class="button small"
+            class:active={Object.values(siteFilters).some(v => v !== '' && v !== null && v !== undefined)}
             on:click={() => showSiteFilterModal = true}
           >
-            Filter
+            Filter {Object.values(siteFilters).some(v => v !== '' && v !== null && v !== undefined) ? '●' : ''}
           </button>
           <button
             class="button small"
@@ -1582,12 +1584,13 @@ async function fetchCompanies() {
          />
        </div>
        <div class="button-group" style="gap: 0.5rem;">
-         <button
-           class="button small"
-           on:click={() => showUserFilterModal = true}
-         >
-           Filter
-         </button>
+                   <button
+            class="button small"
+            class:active={Object.values(userFilters).some(v => v !== '' && v !== null && v !== undefined)}
+            on:click={() => showUserFilterModal = true}
+          >
+            Filter {Object.values(userFilters).some(v => v !== '' && v !== null && v !== undefined) ? '●' : ''}
+          </button>
          <button
            class="button small"
            on:click={() => (window.location.href = '/createaccount')}
@@ -2514,12 +2517,12 @@ async function fetchCompanies() {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.5rem;
-      cursor: pointer;
-      font-size: 0.9rem;
-      line-height: 1.4;
-      text-align: center;
-      width: 100%;
+    }
+
+    /* Active filter button styling */
+    .button.active {
+      background-color: var(--color-primary-dark, #388e3c);
+      box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
     }
 
    .checkbox-label input[type="checkbox"] {
