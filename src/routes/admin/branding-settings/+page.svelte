@@ -127,11 +127,11 @@ onMount(async () => {
   async function save() {
     try {
       const response = await fetch(`${BASE_URL}/api/saveBranding`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ targetClientId: selectedClient, ...colours })
-      });
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ targetClientId: selectedClient, ...colours })
+    });
       
       if (response.ok) {
         successMessage = 'Branding settings saved successfully!';
