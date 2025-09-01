@@ -484,7 +484,8 @@
         showMessage('Validation Error', 'Invalid company ID for testing. Please ensure you have a valid company association.', 'error');
         return;
       }
-      body.company_id = testTargetClientId;
+      // Only send company_id and to - don't send empty SMTP fields
+      body = { to, company_id: testTargetClientId };
     }
 
     try {

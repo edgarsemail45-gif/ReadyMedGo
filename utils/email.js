@@ -28,8 +28,25 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
     // Step 2: Handle Basic Authentication
     if (smtpRow.auth_type === 'basic') {
       if (!smtpRow.smtp_host || !smtpRow.smtp_port || !smtpRow.smtp_user || !smtpRow.smtp_pass) {
-        const errorMsg = `Basic SMTP config incomplete for company_id: ${clientId}`;
+        const errorMsg = `Basic SMTP config incomplete for company_id: ${clientId}. Missing: ${[
+          !smtpRow.smtp_host ? 'host' : '',
+          !smtpRow.smtp_port ? 'port' : '',
+          !smtpRow.smtp_user ? 'user' : '',
+          !smtpRow.smtp_pass ? 'password' : ''
+        ].filter(Boolean).join(', ')}`;
         console.warn(`⚠️ [getSmtpTransporter] ${errorMsg}`);
+        if (allowFallback) {
+          console.log(`⚠️ [getSmtpTransporter] Using system defaults`);
+          return createFallbackTransporter();
+        } else {
+          throw new Error(errorMsg);
+        }
+      }
+
+      // Additional validation to ensure password is not null/undefined before decrypting
+      if (smtpRow.smtp_pass === null || smtpRow.smtp_pass === undefined || smtpRow.smtp_pass === '') {
+        const errorMsg = `SMTP password is missing or empty for company_id: ${clientId}`;
+        console.error(`❌ [getSmtpTransporter] ${errorMsg}`);
         if (allowFallback) {
           console.log(`⚠️ [getSmtpTransporter] Using system defaults`);
           return createFallbackTransporter();
@@ -113,6 +130,18 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
           },
           tls: { rejectUnauthorized: false }
         };
+
+        // Validate OAuth credentials before creating transport
+        if (!creds.access_token || !oauthAppConfig.oauth_client_id || !oauthAppConfig.oauth_client_secret || !creds.refresh_token) {
+          const errorMsg = `OAuth credentials incomplete for company_id: ${clientId}, provider: ${provider}`;
+          console.error(`❌ [getSmtpTransporter] ${errorMsg}`);
+          if (allowFallback) {
+            console.log(`⚠️ [getSmtpTransporter] Falling back to system defaults`);
+            return createFallbackTransporter();
+          } else {
+            throw new Error(errorMsg);
+          }
+        }
 
         console.log(`✅ [getSmtpTransporter] Creating OAuth2 transport for ${provider}`);
         return nodemailer.createTransport(transportConfig);

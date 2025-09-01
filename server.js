@@ -6153,6 +6153,9 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
   try {
     const user = req.user;
     console.log('Incoming POST to smtp-settings with body:', req.body);
+    console.log('Request body keys:', Object.keys(req.body));
+    console.log('smtp_pass value:', req.body.smtp_pass);
+    console.log('smtp_pass type:', typeof req.body.smtp_pass);
 
     const companyResult = await client.query(
       `SELECT category FROM companies WHERE id = $1 AND is_archived = false`,
@@ -6174,6 +6177,15 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
       auth_type,
       oauthConfig
     } = req.body;
+    
+    console.log('Destructured values:');
+    console.log('  company_id:', company_id);
+    console.log('  smtp_host:', smtp_host);
+    console.log('  smtp_port:', smtp_port);
+    console.log('  smtp_user:', smtp_user);
+    console.log('  smtp_pass:', smtp_pass);
+    console.log('  smtp_from:', smtp_from);
+    console.log('  auth_type:', auth_type);
 
     // Provider can only create/update settings for their own company
     if (clientCategory === 'provider' && company_id !== user.company_id) {
@@ -6583,7 +6595,16 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
     auth_type = 'basic'
   } = req.body;
 
-  console.log('📧 Request params:', { to, company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type });
+  // Only log the fields that are actually provided
+  const providedFields = {};
+  if (smtp_host) providedFields.smtp_host = smtp_host;
+  if (smtp_port) providedFields.smtp_port = smtp_port;
+  if (smtp_user) providedFields.smtp_user = smtp_user;
+  if (smtp_pass) providedFields.smtp_pass = smtp_pass;
+  if (smtp_from) providedFields.smtp_from = smtp_from;
+  if (auth_type) providedFields.auth_type = auth_type;
+  
+  console.log('📧 Request params:', { to, company_id, ...providedFields });
 
   if (!to) return res.status(400).json({ error: 'No recipient email specified.' });
   
