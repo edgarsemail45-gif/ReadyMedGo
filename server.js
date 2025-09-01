@@ -6586,6 +6586,13 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
   console.log('📧 Request params:', { to, company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type });
 
   if (!to) return res.status(400).json({ error: 'No recipient email specified.' });
+  
+  // Validate that we have either full SMTP config or a valid company_id
+  if (!smtp_host && !company_id) {
+    return res.status(400).json({ 
+      error: 'Either provide full SMTP configuration or a company_id to test existing settings.' 
+    });
+  }
 
   try {
     let transporter;
@@ -6612,6 +6619,14 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
       // Use stored config - NO FALLBACK to system defaults
       const resolvedClientId = company_id;
       console.log('🔍 Calling getSmtpTransporter with company_id:', resolvedClientId);
+      
+      // Validate company_id is a valid number
+      if (!resolvedClientId || isNaN(resolvedClientId) || resolvedClientId <= 0) {
+        console.log('❌ Invalid company_id provided:', resolvedClientId);
+        return res.status(400).json({ 
+          error: 'Invalid company ID provided. Please ensure you have a valid company association.' 
+        });
+      }
       
       transporter = await getSmtpTransporter(resolvedClientId, client, false); // NO FALLBACK for test emails
       console.log('🔍 getSmtpTransporter returned transporter:', transporter ? 'SUCCESS' : 'FAILED');

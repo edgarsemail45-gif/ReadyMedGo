@@ -441,6 +441,12 @@
 
   /* ------------------- Test‑email modal -------------------------------- */
   function openTestEmailModal(target: 'new' | number) {
+    // Validate that we have a valid company ID for testing existing settings
+    if (target !== 'new' && (!target || target === null || target === undefined)) {
+      showMessage('Error', 'Cannot test email: No valid company ID found. Please ensure you have a company association.', 'error');
+      return;
+    }
+    
     isNewRowTest = target === 'new';
     testTargetClientId = isNewRowTest ? null : (target as number);
     testEmailAddress = '';
@@ -474,8 +480,8 @@
                smtp_pass: newRow.smtp_pass, smtp_from: newRow.smtp_from };
     } else {
       // Testing existing row - just send company_id, backend will use saved settings
-      if (!testTargetClientId) {
-        showMessage('Validation Error', 'Invalid company ID for testing', 'error');
+      if (!testTargetClientId || testTargetClientId === null) {
+        showMessage('Validation Error', 'Invalid company ID for testing. Please ensure you have a valid company association.', 'error');
         return;
       }
       body.company_id = testTargetClientId;
@@ -810,7 +816,14 @@
         
                  <div class="form-actions">
            <button class="button" on:click={saveProviderSettings}>Save Settings</button>
-           <button class="button small" on:click={() => openTestEmailModal(data.userClientId)}>Test Email</button>
+           <button class="button small" on:click={() => openTestEmailModal(data.userClientId)} disabled={!data.userClientId}>
+          Test Email
+        </button>
+        {#if !data.userClientId}
+          <div class="text-sm text-gray-500 mt-1">
+            ⚠️ Test Email disabled: No company association found
+          </div>
+        {/if}
          </div>
       </div>
 

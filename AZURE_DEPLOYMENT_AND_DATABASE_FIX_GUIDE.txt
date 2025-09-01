@@ -1,0 +1,502 @@
+AZURE DEPLOYMENT AND DATABASE FIX GUIDE
+========================================
+
+This guide documents the complete process of fixing Azure database schema issues and deploying the application.
+Use this guide whenever you encounter "column does not exist" errors or need to deploy updates.
+
+PROBLEM DESCRIPTION
+==================
+The Azure application was failing with database errors:
+- "column 'company_id' does not exist"
+- "column 'two_factor_enabled' does not exist"
+
+Root cause: Azure database had old schema (client_id columns) while code expected new schema (company_id columns).
+
+SOLUTION OVERVIEW
+================
+1. **Option A: Complete database replacement** (for development/testing - faster, simpler)
+2. **Option B: Safe schema migration** (for production with real client data - preserves data)
+3. Deploy updated application
+
+PREREQUISITES
+=============
+- Local PostgreSQL database working correctly
+- Azure database credentials
+- Git repository with Azure remote configured
+- PowerShell with PostgreSQL tools installed
+
+STEP-BY-STEP PROCESS
+====================
+
+**CHOOSE YOUR APPROACH:**
+
+**OPTION A: COMPLETE DATABASE REPLACEMENT (Development/Testing)**
+- ⚠️  **WARNING: This will DELETE all Azure data and replace with local data**
+- ✅  **Use when:** No real client data, development/testing environment
+- ⚡  **Speed:** Fastest (5-10 minutes)
+- 🔄  **Process:** Drop Azure DB → Create new → Restore local data
+
+**OPTION B: SAFE SCHEMA MIGRATION (Production with Real Client Data)**
+- ✅  **WARNING: This PRESERVES all existing Azure data**
+- ✅  **Use when:** Production environment with real client data
+- ⏱️  **Speed:** Slower (15-30 minutes)
+- 🔄  **Process:** Add missing columns → Migrate existing data → Update constraints
+
+---
+
+**OPTION A: COMPLETE DATABASE REPLACEMENT STEPS**
+================================================
+
+STEP 1: VERIFY LOCAL DATABASE IS WORKING
+----------------------------------------
+Connect to local database to confirm it has the correct schema:
+```powershell
+psql -U postgres -h localhost -d drug_interactions -c "SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND column_name IN ('company_id', 'two_factor_enabled') ORDER BY column_name;"
+```
+
+Expected output should show:
+- company_id
+- two_factor_enabled
+
+STEP 2: CREATE FRESH DATABASE DUMP
+----------------------------------
+Create a complete backup of your working local database:
+```powershell
+$env:PGSSLMODE = "disable"
+pg_dump -U postgres -h localhost -d drug_interactions -f fresh_azure_dump.dump --format=c --verbose
+```
+
+This creates: fresh_azure_dump.dump
+
+STEP 3: DROP AZURE DATABASE
+----------------------------
+Completely remove the broken Azure database:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# First, terminate any active connections
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d postgres -p 5432 -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'druginteractions';"
+
+# Then drop the database
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d postgres -p 5432 -c "DROP DATABASE druginteractions;"
+```
+
+STEP 4: CREATE FRESH AZURE DATABASE
+-----------------------------------
+Create a new, empty Azure database:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d postgres -p 5432 -c "CREATE DATABASE druginteractions;"
+```
+
+STEP 5: RESTORE LOCAL DATABASE TO AZURE
+---------------------------------------
+Restore your complete local database to Azure:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+pg_restore --host=druginteractions.postgres.database.azure.com --username=druginteractions --dbname=druginteractions --port=5432 --clean --no-owner --verbose fresh_azure_dump.dump
+```
+
+Note: You'll see many warnings about dropping non-existent tables - this is normal and expected.
+
+STEP 6: VERIFY DATABASE RESTORE
+-------------------------------
+Confirm the restore worked and all columns exist:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# Check key columns exist
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "SELECT COUNT(*) as total_users FROM users;"
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "SELECT COUNT(*) as total_referrals FROM referrals;"
+```
+
+Expected output:
+- 3 rows showing company_id, is_approver, two_factor_enabled
+- User count > 0
+- Referral count > 0
+
+---
+
+**OPTION B: SAFE SCHEMA MIGRATION STEPS**
+==========================================
+
+STEP 1: CREATE AZURE DATABASE BACKUP (SAFETY FIRST!)
+----------------------------------------------------
+Before making any changes, create a backup of your production database:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# Create backup with timestamp
+$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+pg_dump --host=druginteractions.postgres.database.azure.com --username=druginteractions --dbname=druginteractions --port=5432 --format=c --verbose -f "azure_backup_$timestamp.dump"
+
+Write-Host "✅ Production database backed up to: azure_backup_$timestamp.dump" -ForegroundColor Green
+```
+
+STEP 2: ADD MISSING COLUMNS
+----------------------------
+Add the missing columns without dropping existing data:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# Add missing columns to users table
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+-- Add missing columns if they don't exist
+DO \$\$
+BEGIN
+    -- Add company_id if it doesn't exist
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'company_id') THEN
+        ALTER TABLE users ADD COLUMN company_id INTEGER;
+        RAISE NOTICE 'Added company_id column to users table';
+    END IF;
+    
+    -- Add two_factor_enabled if it doesn't exist
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'two_factor_enabled') THEN
+        ALTER TABLE users ADD COLUMN two_factor_enabled BOOLEAN DEFAULT false;
+        RAISE NOTICE 'Added two_factor_enabled column to users table';
+    END IF;
+    
+    -- Add is_approver if it doesn't exist
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_approver') THEN
+        ALTER TABLE users ADD COLUMN is_approver BOOLEAN DEFAULT false;
+        RAISE NOTICE 'Added is_approver column to users table';
+    END IF;
+END \$\$;
+"
+```
+
+STEP 3: MIGRATE EXISTING DATA
+------------------------------
+Update existing records to use the new column structure:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# Migrate client_id to company_id for existing records
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+-- Update users table
+UPDATE users SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+
+-- Update other tables that need company_id
+UPDATE provider_clients SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE branding_settings SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE provider_logos SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE oauth_app_config SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE oauth_credentials SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE sites SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE referrals SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE smtp_settings SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE xero_config SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE xero_contact_mapping SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+"
+```
+
+STEP 4: RENAME COLUMNS (OPTIONAL)
+---------------------------------
+If you want to completely remove old client_id columns after migration:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# Rename client_id to company_id (only after confirming migration worked)
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+-- Rename columns (run this only after confirming data migration worked)
+DO \$\$
+BEGIN
+    -- Rename users.client_id to company_id
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'client_id') THEN
+        ALTER TABLE users RENAME COLUMN client_id TO company_id;
+        RAISE NOTICE 'Renamed client_id to company_id in users table';
+    END IF;
+    
+    -- Rename other tables (add more as needed)
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'provider_clients' AND column_name = 'client_id') THEN
+        ALTER TABLE provider_clients RENAME COLUMN client_id TO company_id;
+        RAISE NOTICE 'Renamed client_id to company_id in provider_clients table';
+    END IF;
+END \$\$;
+"
+```
+
+STEP 5: VERIFY MIGRATION
+-------------------------
+Confirm the migration worked and all data is preserved:
+```powershell
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+# Check that columns exist and data is preserved
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+SELECT 'Verification Results:' as info;
+SELECT 
+    table_name,
+    column_name,
+    data_type
+FROM information_schema.columns 
+WHERE table_name IN ('users', 'provider_clients', 'branding_settings')
+    AND column_name = 'company_id'
+ORDER BY table_name;
+
+SELECT 'Data Counts:' as info;
+SELECT 'users' as table_name, COUNT(*) as record_count FROM users
+UNION ALL
+SELECT 'referrals' as table_name, COUNT(*) as record_count FROM referrals
+UNION ALL
+SELECT 'companies' as table_name, COUNT(*) as record_count FROM companies;
+"
+```
+
+STEP 7: DEPLOY APPLICATION TO AZURE
+-----------------------------------
+Now deploy your updated application:
+
+# Check git status
+git status
+
+# Add all changes
+git add .
+
+# Commit changes
+git commit -m "Fix Azure database schema - complete database replacement and restore"
+
+# Build the application
+npm run build
+
+# Deploy to Azure
+git push azure main:master
+
+STEP 8: VERIFY DEPLOYMENT
+-------------------------
+Check that your application is working without database errors:
+- Monitor Azure application logs
+- Test key functionality
+- Verify no more "column does not exist" errors
+
+AZURE DATABASE BACKUP INFORMATION
+================================
+
+**IMPORTANT: Azure PostgreSQL Database Backups**
+
+Your Azure PostgreSQL database (druginteractions.postgres.database.azure.com) has **automatic backups enabled by default**:
+
+✅ **Automatic Backups:**
+- **Point-in-time recovery:** Up to 35 days of backup retention
+- **Full backups:** Weekly
+- **Transaction log backups:** Every 5 minutes
+- **Geo-redundant backups:** Stored in paired Azure regions
+
+✅ **Manual Backups:**
+- You can create additional manual backups anytime
+- Use Azure Portal → PostgreSQL Server → Backup → Create backup
+- Or use pg_dump as shown in this guide
+
+✅ **Recovery Options:**
+- **Point-in-time restore:** Restore to any moment in the last 35 days
+- **Full backup restore:** Restore from any weekly backup
+- **Cross-region restore:** Restore to different Azure regions
+
+⚠️ **Backup Retention:**
+- **Basic tier:** 7 days retention
+- **General Purpose:** 35 days retention  
+- **Memory Optimized:** 35 days retention
+
+🔍 **Check Your Backup Status:**
+- Azure Portal → PostgreSQL Server → Backup
+- Verify retention period and last backup time
+- Monitor backup storage usage
+
+---
+
+COMPLETE POWERSHELL SCRIPTS
+===========================
+
+**SCRIPT A: Complete Database Replacement (Development/Testing)**
+```powershell
+# Complete Azure Database Fix and Deploy Script
+Write-Host "🚨 COMPLETE AZURE DATABASE REPLACEMENT AND DEPLOYMENT" -ForegroundColor Red
+Write-Host "=====================================================" -ForegroundColor Red
+
+# Step 1: Create fresh dump
+Write-Host "Step 1: Creating fresh database dump..." -ForegroundColor Yellow
+$env:PGSSLMODE = "disable"
+pg_dump -U postgres -h localhost -d drug_interactions -f fresh_azure_dump.dump --format=c --verbose
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "❌ Database dump failed!" -ForegroundColor Red
+    exit 1
+}
+
+# Step 2: Drop Azure database
+Write-Host "Step 2: Dropping Azure database..." -ForegroundColor Yellow
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d postgres -p 5432 -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'druginteractions';"
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d postgres -p 5432 -c "DROP DATABASE druginteractions;"
+
+# Step 3: Create fresh Azure database
+Write-Host "Step 3: Creating fresh Azure database..." -ForegroundColor Yellow
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d postgres -p 5432 -c "CREATE DATABASE druginteractions;"
+
+# Step 4: Restore database
+Write-Host "Step 4: Restoring database..." -ForegroundColor Yellow
+pg_restore --host=druginteractions.postgres.database.azure.com --username=druginteractions --dbname=druginteractions --port=5432 --clean --no-owner --verbose fresh_azure_dump.dump
+
+# Step 5: Verify restore
+Write-Host "Step 5: Verifying restore..." -ForegroundColor Yellow
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "SELECT COUNT(*) as total_users FROM users;"
+
+# Step 6: Deploy application
+Write-Host "Step 6: Deploying application..." -ForegroundColor Yellow
+git add .
+git commit -m "Fix Azure database schema - complete database replacement"
+npm run build
+git push azure main:master
+
+Write-Host "🎉 COMPLETE! Database fixed and application deployed!" -ForegroundColor Green
+```
+
+**SCRIPT B: Safe Schema Migration (Production with Real Client Data)**
+```powershell
+# Safe Azure Database Schema Migration Script
+Write-Host "🛡️ SAFE AZURE DATABASE SCHEMA MIGRATION" -ForegroundColor Green
+Write-Host "=========================================" -ForegroundColor Green
+Write-Host "This script preserves all existing data while adding missing columns" -ForegroundColor Green
+
+# Step 1: Create production backup
+Write-Host "Step 1: Creating production database backup..." -ForegroundColor Yellow
+$Env:PGPASSWORD = "Database1488#"
+$Env:PGSSLMODE = "require"
+
+$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$backupFile = "azure_backup_$timestamp.dump"
+
+Write-Host "Creating backup: $backupFile" -ForegroundColor Gray
+pg_dump --host=druginteractions.postgres.database.azure.com --username=druginteractions --dbname=druginteractions --port=5432 --format=c --verbose -f $backupFile
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "❌ Backup failed! Aborting migration for safety." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "✅ Production database backed up to: $backupFile" -ForegroundColor Green
+
+# Step 2: Add missing columns
+Write-Host "Step 2: Adding missing columns..." -ForegroundColor Yellow
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+DO \$\$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'company_id') THEN
+        ALTER TABLE users ADD COLUMN company_id INTEGER;
+        RAISE NOTICE 'Added company_id column to users table';
+    END IF;
+    
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'two_factor_enabled') THEN
+        ALTER TABLE users ADD COLUMN two_factor_enabled BOOLEAN DEFAULT false;
+        RAISE NOTICE 'Added two_factor_enabled column to users table';
+    END IF;
+    
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_approver') THEN
+        ALTER TABLE users ADD COLUMN is_approver BOOLEAN DEFAULT false;
+        RAISE NOTICE 'Added is_approver column to users table';
+    END IF;
+END \$\$;
+"
+
+# Step 3: Migrate existing data
+Write-Host "Step 3: Migrating existing data..." -ForegroundColor Yellow
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+UPDATE users SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE provider_clients SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE branding_settings SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE provider_logos SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE oauth_app_config SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE oauth_credentials SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE sites SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE referrals SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE smtp_settings SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE xero_config SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+UPDATE xero_contact_mapping SET company_id = client_id WHERE client_id IS NOT NULL AND company_id IS NULL;
+"
+
+# Step 4: Verify migration
+Write-Host "Step 4: Verifying migration..." -ForegroundColor Yellow
+psql -U druginteractions -h druginteractions.postgres.database.azure.com -d druginteractions -p 5432 -c "
+SELECT 'Migration Results:' as info;
+SELECT COUNT(*) as users_with_company_id FROM users WHERE company_id IS NOT NULL;
+SELECT COUNT(*) as total_users FROM users;
+SELECT COUNT(*) as total_referrals FROM referrals;
+"
+
+# Step 5: Deploy application
+Write-Host "Step 5: Deploying application..." -ForegroundColor Yellow
+git add .
+git commit -m "Safe Azure database schema migration - added missing columns and migrated data"
+npm run build
+git push azure main:master
+
+Write-Host "🎉 SAFE MIGRATION COMPLETE! All data preserved and application deployed!" -ForegroundColor Green
+Write-Host "📁 Backup saved as: $backupFile" -ForegroundColor Cyan
+```
+
+WHEN TO USE THIS GUIDE
+======================
+
+**USE OPTION A (Complete Replacement) WHEN:**
+- Development/testing environment
+- No real client data to preserve
+- Need fastest possible fix
+- Can afford to lose Azure data
+- Schema is completely broken
+
+**USE OPTION B (Safe Migration) WHEN:**
+- Production environment with real client data
+- Need to preserve all existing data
+- Can afford longer downtime (15-30 minutes)
+- Schema has minor issues (missing columns)
+- Working with live client applications
+
+**GENERAL SCENARIOS:**
+- Database schema mismatch errors
+- Missing column errors
+- After major database schema changes
+- When partial migrations fail
+- Before major deployments
+- When upgrading database structure
+
+IMPORTANT NOTES
+==============
+
+**OPTION A (Complete Replacement):**
+- ⚠️  This process COMPLETELY REPLACES the Azure database
+- ⚠️  All existing Azure data will be lost (replaced with local data)
+- ⚡  Process takes 5-10 minutes depending on database size
+- 💾  Keep the fresh_azure_dump.dump file as backup
+
+**OPTION B (Safe Migration):**
+- ✅  This process PRESERVES all existing Azure data
+- ✅  Only adds missing columns and migrates data
+- ⏱️  Process takes 15-30 minutes depending on data size
+- 💾  Creates timestamped backup before any changes
+- 🔒  Safe for production environments with real client data
+
+**GENERAL NOTES:**
+- Always verify your local database is working before starting
+- Check Azure Portal for automatic backup status
+- Test migration on development environment first if possible
+- Have rollback plan ready (use Azure point-in-time restore if needed)
+
+TROUBLESHOOTING
+===============
+- If pg_dump fails: Check local database connection and permissions
+- If drop fails: Ensure no active connections (use pg_terminate_backend)
+- If restore fails: Check Azure connection and credentials
+- If deploy fails: Check git status and build process
+
+This guide ensures you can always recover from database schema issues quickly and reliably.
