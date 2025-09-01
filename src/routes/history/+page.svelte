@@ -480,139 +480,141 @@
       </div>
       
       <div class="modal-content">
-        
+        <div class="filter-grid">
+          <div class="filter-column">
+            <div class="form-group">
+              <label class="filter-label">Status</label>
+              <input
+                id="filter-severity"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.severity}
+                placeholder="Filter by status: Minor (✓), Moderate (—), Major (✕)..."
+              />
+            </div>
 
-        <div class="form-group">
-          <label class="filter-label">Status</label>
-          <input
-            id="filter-severity"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.severity}
-            placeholder="Filter by status: Minor (✓), Moderate (—), Major (✕)..."
-          />
-        </div>
+            <div class="form-group">
+              <label class="filter-label">Stage</label>
+              <input
+                id="filter-case-status"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.case_status}
+                placeholder="Filter by stage..."
+              />
+            </div>
 
-        <div class="form-group">
-          <label class="filter-label">Stage</label>
-          <input
-            id="filter-case-status"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.case_status}
-            placeholder="Filter by stage..."
-          />
-        </div>
+            <div class="form-group">
+              <label class="filter-label">Type</label>
+              <input
+                id="filter-case-type"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.case_type}
+                placeholder="Filter by type..."
+              />
+            </div>
 
-        <div class="form-group">
-          <label class="filter-label">Type</label>
-          <input
-            id="filter-case-type"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.case_type}
-            placeholder="Filter by type..."
-          />
-        </div>
+            <div class="form-group">
+              <label class="filter-label">Referral ID</label>
+              <input
+                id="filter-referral-id"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.referral_id}
+                placeholder="Filter by referral ID..."
+              />
+            </div>
 
-        <div class="form-group">
-          <label class="filter-label">Referral ID</label>
-          <input
-            id="filter-referral-id"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.referral_id}
-            placeholder="Filter by referral ID..."
-          />
-        </div>
+            <div class="form-group">
+              <label class="filter-label">Referral Name</label>
+              <input
+                id="filter-referral"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.referral_name}
+                placeholder="Filter by referral name..."
+              />
+            </div>
 
-        <div class="form-group">
-          <label class="filter-label">Referral Name</label>
-          <input
-            id="filter-referral"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.referral_name}
-            placeholder="Filter by referral name..."
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="filter-label">Company</label>
-          <input
-            id="filter-company"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.company}
-            placeholder="Filter by company..."
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="filter-label">Role</label>
-          <input
-            id="filter-role"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.role}
-            placeholder="Filter by role..."
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="filter-label">Site</label>
-          <input
-            id="filter-site"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.site}
-            placeholder="Filter by site..."
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="filter-label">Email</label>
-          <input
-            id="filter-email"
-            type="text"
-            class="input-base"
-            bind:value={filterCriteria.email}
-            placeholder="Filter by email..."
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="filter-active">Active Status</label>
-          <select
-            id="filter-active"
-            class="input-base"
-            bind:value={filterCriteria.is_active}
-          >
-            <option value="">All</option>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
-          </select>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="filter-date-from">Date From</label>
-            <input
-              id="filter-date-from"
-              type="date"
-              class="input-base"
-              bind:value={filterCriteria.date_from}
-            />
+            <div class="form-group">
+              <label class="filter-label">Company</label>
+              <input
+                id="filter-company"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.company}
+                placeholder="Filter by company..."
+              />
+            </div>
           </div>
 
-          <div class="form-group">
-            <label for="filter-date-to">Date To</label>
-            <input
-              id="filter-date-to"
-              type="date"
-              class="input-base"
-              bind:value={filterCriteria.date_to}
-            />
+          <div class="filter-column">
+            <div class="form-group">
+              <label class="filter-label">Role</label>
+              <input
+                id="filter-role"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.role}
+                placeholder="Filter by role..."
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="filter-label">Site</label>
+              <input
+                id="filter-site"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.site}
+                placeholder="Filter by site..."
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="filter-label">Email</label>
+              <input
+                id="filter-email"
+                type="text"
+                class="input-base"
+                bind:value={filterCriteria.email}
+                placeholder="Filter by email..."
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="filter-active">Active Status</label>
+              <select
+                id="filter-active"
+                class="input-base"
+                bind:value={filterCriteria.is_active}
+              >
+                <option value="">All</option>
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="filter-date-from">Date From</label>
+              <input
+                id="filter-date-from"
+                type="date"
+                class="input-base"
+                bind:value={filterCriteria.date_from}
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="filter-date-to">Date To</label>
+              <input
+                id="filter-date-to"
+                type="date"
+                class="input-base"
+                bind:value={filterCriteria.date_to}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -874,6 +876,20 @@
   .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+
+  /* Filter grid for modal */
+  .filter-grid {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 1rem;
+  }
+  
+  .filter-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
     gap: 1rem;
   }
 

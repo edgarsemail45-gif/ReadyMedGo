@@ -31,3 +31,56 @@
     <p class="typo-body">Your employer will be in touch with you shortly.</p>
   </div>
 </div>
+
+<style>
+  /* Mobile Responsiveness */
+  @media (max-width: 768px) {
+    .form-screen {
+      padding: 3rem 0.5rem 1rem;
+      min-height: calc(100vh - 60px);
+    }
+
+    .form-card {
+      padding: 2rem 1.5rem;
+      margin: 0 0.5rem;
+      width: calc(100% - 1rem);
+      max-width: none;
+      text-align: center;
+    }
+
+    .typo-title {
+      font-size: 2rem;
+      margin-bottom: 1.5rem;
+      color: var(--color-primary, #2563eb);
+    }
+
+    .typo-body {
+      font-size: 1.1rem;
+      line-height: 1.6;
+      color: var(--color-text, #374151);
+      margin: 0;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .form-screen {
+      padding: 2.5rem 0.25rem 1rem;
+    }
+
+    .form-card {
+      padding: 1.5rem 1rem;
+      margin: 0 0.25rem;
+      width: calc(100% - 0.5rem);
+    }
+
+    .typo-title {
+      font-size: 1.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .typo-body {
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+  }
+</style>

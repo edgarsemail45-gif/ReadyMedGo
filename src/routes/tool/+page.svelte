@@ -37,7 +37,7 @@
   id: number;
   name: string;
   level_value?: number;
-  recentUse?: boolean;
+  recentUse?: boolean | null;
   appears_on_standard_panel?: boolean;
 }
 
@@ -235,8 +235,8 @@
       if (!res.ok) throw new Error('Fetch failed');
       const data = await res.json();
       allDrugs = data;
-      idToNameMap = new Map(data.map(d => [d.id, d.name]));
-      const ids = data.map(d => d.id);
+      idToNameMap = new Map(data.map((d: Drug) => [d.id, d.name]));
+      const ids = data.map((d: Drug) => d.id);
       idToLevel = await fetchDrugLevels(ids);
     } catch (e) {
       console.error(e);
@@ -248,7 +248,7 @@
     try {
       const res = await fetch(`${BASE_URL}/api/search?query=${encodeURIComponent(searchQuery)}`);
       if (!res.ok) throw new Error('Search failed');
-      drugs = (await res.json()).sort((a,b)=>a.name.localeCompare(b.name));
+      drugs = (await res.json()).sort((a: Drug, b: Drug) => a.name.localeCompare(b.name));
       showDropdown=true;
     } catch(e){ console.error(e); }
   }
@@ -384,13 +384,15 @@
     <button class="button absolute-top-left" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
     {#if showSuccessMessage}<div class="success-message"><p>Success!</p></div>{/if}
     
-    <!-- Dynamic logo based on referral branding -->
+    <!-- Dynamic header based on referral branding -->
     {#if $referralBrandingStore.branding?.logoUrl}
-      <div class="logo">
+      <div class="tool-header">
         <img src={$referralBrandingStore.branding.logoUrl} alt="Company Logo" class="company-logo" />
       </div>
     {:else}
-      <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+      <div class="tool-header">
+        <h1 class="tool-title">Submit Medication Here</h1>
+      </div>
     {/if}
     
     {#if referralToken}
@@ -432,14 +434,13 @@
   </div>
 
   <!-- Selected drugs -->
-
   {#if selectedDrugs.length}
     <div class="selected-drugs typo-body" in:slide out:slide>
       <h3 class="typo-subtitle" style="color: var(--color-black)">Selected Drugs</h3>
 
       <ul>
         {#each selectedDrugs as drug (drug.id)}
-          <li in:fly={{ x: 40 }} animate:height={height}>
+          <li in:fly={{ x: 40 }}>
             <div class="drug-pill typo-body">
               <div class="pill-grid">
                 <!-- Row 1 -->
@@ -465,30 +466,28 @@
       </ul>
     </div>
   {/if}
-
 </div>
 
-
-
-
-
-    <div class="buttons">
-      <button on:click={() => {selectedDrugs = []; interactionResults = []; hasFetchedInteractions = false;}}>Clear</button>
-      {#if referralToken}<button on:click={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>{/if}
-    </div>
-    
-    {#if isSubmitting}
-      <p class="submitting-note typo-body">
-        ⏳ Please wait while we generate your report. This typically takes 25-30 seconds.
-      </p>
-    {/if}
+<!-- Fixed submit section that's always visible -->
+<div class="submit-section">
+  <div class="buttons">
+    <button on:click={() => {selectedDrugs = []; interactionResults = []; hasFetchedInteractions = false;}}>Clear</button>
+    {#if referralToken}<button on:click={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>{/if}
+  </div>
+  
+  {#if isSubmitting}
+    <p class="submitting-note typo-body">
+      ⏳ Please wait while we generate your report. This typically takes 25-30 seconds.
+    </p>
+  {/if}
+</div>
 
     {#if hasFetchedInteractions}
       <div class="interaction-results" in:slide out:slide>
         <h3>{interactionResults.length} {interactionResults.length === 1 ? ' Interaction Found' : ' Interactions Found'}</h3>
         <hr class="white-line" />
         {#if interactionResults.length}
-          <ul>{#each interactionResults as itx, i (itx.id)}<li in:fly={{x:40, delay:i*75}} animate:height={height}>
+          <ul>{#each interactionResults as itx, i (itx.id)}<li in:fly={{x:40, delay:i*75}}>
             <div class="interaction-row">
               <span class="severity-pill {itx.level}">{itx.level}</span>
               <span class="drug-name">{idToNameMap.get(itx.drug_a_id)}</span>
@@ -592,10 +591,213 @@
     font-style: italic;
     grid-column: 1 / -1;
   }
+
+  /* Fixed submit section styling */
+  .submit-section {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-background, white);
+    padding: 1rem 0;
+    margin-top: 2rem;
+    border-top: 1px solid var(--color-border, #e5e7eb);
+    z-index: 10;
+  }
+
+  /* Ensure container has proper scrolling */
+  .container {
+    overflow-y: auto;
+    max-height: 100vh;
+    padding-bottom: 120px; /* Space for sticky submit section */
+  }
+
+  /* Drug tool container scrolling */
+  .drug-tool-container {
+    overflow-y: auto;
+    max-height: calc(100vh - 300px); /* Leave space for header and submit section */
+  }
   
   .company-logo {
     max-height: 60px;
     max-width: 200px;
     object-fit: contain;
+  }
+  
+  .tool-header {
+    text-align: center;
+    margin-bottom: 2rem;
+    padding: 1rem;
+  }
+  
+  .tool-title {
+    font-size: 2rem;
+    font-weight: 600;
+    color: var(--color-primary, #2563eb);
+    margin: 0;
+    letter-spacing: 0.5px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(135deg, var(--color-primary, #2563eb), var(--color-secondary, #7c3aed));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-align: center;
+    padding: 0.5rem 0;
+  }
+
+  /* Mobile Responsiveness */
+  @media (max-width: 768px) {
+    .tool-title {
+      font-size: 1.5rem;
+      padding: 0.25rem 0;
+    }
+
+    .tool-header {
+      margin-bottom: 1rem;
+      padding: 0.5rem;
+    }
+
+    .container {
+      padding: 0.5rem;
+    }
+
+    .drug-tool-container {
+      max-width: 100%;
+      margin: 0;
+      padding: 0 0.5rem;
+    }
+
+    .search-container {
+      margin: 0 0 1rem 0;
+    }
+
+    .search-container input {
+      font-size: 16px; /* Prevents zoom on iOS */
+      padding: 0.75rem;
+      border-radius: 8px;
+    }
+
+    .dropdown {
+      margin: 0;
+      max-height: 150px;
+      border-radius: 8px;
+    }
+
+    .dropdown-item {
+      padding: 0.75rem;
+      font-size: 16px;
+    }
+
+    .selected-drugs {
+      margin: 1rem 0;
+    }
+
+    .drug-pill {
+      padding: 0.75rem;
+      margin: 0.5rem 0;
+    }
+
+    .pill-grid {
+      grid-template-columns: 1fr;
+      gap: 0.5rem;
+    }
+
+    .cell.name {
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .cell.remove button {
+      width: 100%;
+      padding: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .buttons {
+      flex-direction: column;
+      gap: 0.75rem;
+      margin: 1rem 0;
+    }
+
+    .buttons .button {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      border-radius: 8px;
+    }
+
+    .modal-window {
+      margin: 0.5rem;
+      width: calc(100% - 1rem);
+      max-width: none;
+      padding: 1rem;
+    }
+
+    .modal-buttons {
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .modal-buttons .button {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+    }
+
+    /* Fix for Drugs Not Found button on mobile */
+    .button.absolute-top-left {
+      position: relative;
+      top: auto;
+      left: auto;
+      margin: 0.5rem 0;
+      width: 100%;
+      max-width: 300px;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      border-radius: 8px;
+      background: var(--color-primary, #2563eb);
+      color: white;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .button.absolute-top-left:hover {
+      background: var(--color-primary-dark, #1d4ed8);
+    }
+
+    .button.absolute-top-left:active {
+      background: var(--color-primary-darker, #1e40af);
+    }
+  }
+
+  @media (max-width: 480px) {
+    .tool-title {
+      font-size: 1.25rem;
+    }
+
+    .container {
+      padding: 0.25rem;
+    }
+
+    .drug-tool-container {
+      padding: 0 0.25rem;
+    }
+
+    .search-container input {
+      padding: 0.5rem;
+      font-size: 16px;
+    }
+
+    .dropdown-item {
+      padding: 0.5rem;
+    }
+
+    .drug-pill {
+      padding: 0.5rem;
+    }
+
+    .buttons .button {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.9rem;
+    }
   }
 </style>

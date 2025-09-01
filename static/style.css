@@ -214,8 +214,7 @@ body{font-family:var(--font-body);line-height:1.35;background:#fafafa;color:#222
 /* ==========================================================
    4.  BUTTONS & INPUTS
    ========================================================== */
-.button.small{padding:.5rem .6rem;font-size:.85rem}
-.button.danger{background:#cc3232;box-shadow:0 4px 0 #962323}
+
 
 .input-base{width:100%;padding:.55rem .65rem;border:1px solid var(--color-border-light,#ccc);border-radius:4px;font:var(--weight-body) var(--size-body)/1 var(--font-body);transition:border-color .3s,box-shadow .3s;background:var(--color-white,#fff);color:#333;box-sizing:border-box}
 .input-base:focus{outline:none;border-color:var(--color-primary);box-shadow:0 0 0 2px rgba(var(--color-primary-rgb),.2)}
@@ -554,7 +553,7 @@ button {
   background: var(--color-primary);
   color: var(--color-white);
   border: none;
-  border-radius: 9999px;
+  border-radius: 8px;
   padding: 10px 20px;
   width: auto;
   font: var(--weight-button) var(--size-button)/1 var(--font-title);
@@ -578,6 +577,76 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* ==========================================================
+   DASHBOARD BUTTON STYLES
+   ========================================================== */
+
+   .button.small {
+    padding: 8px 10px;
+    font-size: 14px;
+    border-radius: 8px; /* Much less rounded */
+  }
+.button.danger{background:#cc3232;box-shadow:0 4px 0 #962323}
+
+/* Dashboard-specific button sizing and variants */
+.button {
+  /* Make buttons slightly larger with smaller fonts */
+  font-size: 10px !important; /* Smaller font size */
+  padding: 8px 10px !important; /* Larger padding for bigger buttons */
+  min-height: 26px !important; /* Larger minimum height */
+}
+
+/* Table action buttons are appropriately sized */
+.employer-table .button {
+  font-size: 10px !important; /* Even smaller font for table buttons */
+  padding: 6px 12px !important; /* Compact but larger than before */
+  min-height: 15px !important; /* Larger than before */
+}
+
+/* Header buttons use consistent sizing */
+.top-bar .button,
+.table-header-bar .button {
+  font-size: 10px !important; /* Smaller font for header buttons */
+  padding: 8px 16px !important; /* Larger padding */
+  min-height: 26px !important; /* Larger minimum height */
+}
+
+/* Active filter button styling */
+.button.active {
+  background-color: var(--color-primary-dark, #388e3c);
+  box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
+}
+
+/* Disabled button states for referral edit modal */
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: #ccc !important;
+  color: #666 !important;
+}
+
+.button:disabled:hover {
+  background-color: #ccc !important;
+  color: #666 !important;
+  transform: none !important;
+}
+
+/* Button group styling */
+.button-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Copy button specific styling */
+.copy-button {
+  /* Remove all the custom sizing - let it use default button styles */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0; /* Remove any default margins */
+}
+
 /* Optional Utility Class to centre button */
 .center-button {
   display: block;
@@ -592,7 +661,7 @@ a.button {
   color: var(--color-white);
   text-decoration: none;
   border: none;
-  border-radius: 9999px;
+  border-radius: 8px;
   padding: 10px 20px;
   width: auto;
   font: var(--weight-button) var(--size-button)/1 var(--font-title);
@@ -673,7 +742,7 @@ body:not(.has-status-bar) .content-container {
   background: var(--color-primary);
   color: var(--color-white, #fff);
   border: none;
-  border-radius: 9999px;
+  border-radius: 8px;
   padding: 0.5rem 0.8rem;
   font-size: 0.85rem;
   cursor: pointer;
@@ -755,7 +824,7 @@ body:not(.has-status-bar) .content-container {
   gap: 10px;
   padding: 10px 16px;
   background: var(--color-white);
-  border-radius: 25px;
+  border-radius: 16px;
   box-shadow: var(--shadow-default);
   max-width: fit-content;
 }
@@ -767,7 +836,7 @@ body:not(.has-status-bar) .content-container {
     padding: 10px 16px;
     margin: 8px 0;
     background: var(--color-white);
-    border-radius: 25px;
+    border-radius: 16px;
     box-shadow: var(--shadow-default);
   }
   .report-pill img {

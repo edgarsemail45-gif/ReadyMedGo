@@ -38,6 +38,8 @@
   // Watch for access code changes
   $: if (accessCode && baseUrl) {
     referralBrandingStore.fetchReferralBranding(accessCode, baseUrl);
+  } else if (!accessCode) {
+    referralBrandingStore.clear();
   }
 </script>
 

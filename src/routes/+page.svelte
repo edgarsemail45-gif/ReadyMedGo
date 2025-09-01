@@ -281,95 +281,107 @@
   {#if showFallbackFields && !hasBeenRedirected}
     <form class="fallback-fields" transition:fade on:submit|preventDefault={loginWithFallback}>
       <h2 class="typo-subtitle">Enter Details</h2>
-      <label for="first-name-input" class="input-label">First Name</label>
-      <input
-        id="first-name-input"
-        class="input-base access-input typo-body"
-        bind:value={first_name}
-        required
-      />
-      <label for="last-name-input" class="input-label">Last Name</label>
-      <input
-        id="last-name-input"
-        class="input-base access-input typo-body"
-        bind:value={last_name}
-        required
-      />
-      <label for="email-input" class="input-label">Email</label>
-      <input
-        id="email-input"
-        class="input-base access-input typo-body"
-        bind:value={email}
-        type="email"
-        required
-      />
-      <label for="role-input" class="input-label">Role</label>
-      <input
-        id="role-input"
-        class="input-base access-input typo-body"
-        bind:value={role}
-        required
-      />
-
-      <label for="site-input" class="input-label">Site</label>
-      <div class="site-edit-container">
-        <input
-          id="site-input"
-          class="input-base access-input typo-body"
-          placeholder="Type to search sites"
-          bind:value={site_search}
-          on:input={(e) => {
-            const target = e.target as HTMLInputElement;
-            console.log('🔍 Site input changed to:', target.value);
-            fetchSiteSuggestions();
-          }}
-          on:focus={fetchSiteSuggestions}
-          required
-        />
-        {#if site_suggestions.length > 0}
-          <div class="suggestions">
-            {#each site_suggestions as suggestion}
-              <div 
-                class="suggestion-item typo-body" 
-                on:click={() => selectSite(suggestion)}
-                on:keydown={(e) => e.key === 'Enter' && selectSite(suggestion)}
-                tabindex="0"
-                role="button"
-              >
-                {suggestion}
+      
+      <div class="form-grid">
+        <div class="form-column">
+          <label for="first-name-input" class="input-label">First Name</label>
+          <input
+            id="first-name-input"
+            class="input-base access-input typo-body"
+            bind:value={first_name}
+            required
+          />
+          
+          <label for="last-name-input" class="input-label">Last Name</label>
+          <input
+            id="last-name-input"
+            class="input-base access-input typo-body"
+            bind:value={last_name}
+            required
+          />
+          
+          <label for="email-input" class="input-label">Email</label>
+          <input
+            id="email-input"
+            class="input-base access-input typo-body"
+            bind:value={email}
+            type="email"
+            required
+          />
+          
+          <label for="role-input" class="input-label">Role</label>
+          <input
+            id="role-input"
+            class="input-base access-input typo-body"
+            bind:value={role}
+            required
+          />
+        </div>
+        
+        <div class="form-column">
+          <label for="site-input" class="input-label">Site</label>
+          <div class="site-edit-container">
+            <input
+              id="site-input"
+              class="input-base access-input typo-body"
+              placeholder="Type to search sites"
+              bind:value={site_search}
+              on:input={(e) => {
+                const target = e.target as HTMLInputElement;
+                console.log('🔍 Site input changed to:', target.value);
+                fetchSiteSuggestions();
+              }}
+              on:focus={fetchSiteSuggestions}
+              required
+            />
+            {#if site_suggestions.length > 0}
+              <div class="suggestions">
+                {#each site_suggestions as suggestion}
+                  <div 
+                    class="suggestion-item typo-body" 
+                    on:click={() => selectSite(suggestion)}
+                    on:keydown={(e) => e.key === 'Enter' && selectSite(suggestion)}
+                    tabindex="0"
+                    role="button"
+                  >
+                    {suggestion}
+                  </div>
+                {/each}
               </div>
-            {/each}
+            {/if}
           </div>
-        {/if}
+
+          <label for="dob-input" class="input-label">Date of Birth *</label>
+          <input
+            id="dob-input"
+            class="input-base access-input typo-body"
+            type="date"
+            bind:value={date_of_birth}
+            required
+          />
+        </div>
       </div>
 
-      <label for="dob-input" class="input-label">Date of Birth *</label>
-      <input
-        id="dob-input"
-        class="input-base access-input typo-body"
-        type="date"
-        bind:value={date_of_birth}
-        required
-      />
+      <div class="form-buttons">
+        <button type="submit" class="button" disabled={isFormSubmitting}>
+          {isFormSubmitting ? 'Processing...' : 'Access Tool'}
+        </button>
 
-      <button type="submit" class="button" disabled={isFormSubmitting}>
-        {isFormSubmitting ? 'Processing...' : 'Access Tool'}
-      </button>
-
-      <button type="button" class="button cancel-button" on:click={() => {
-        showFallbackFields = false;
-        // Reset form fields when closing
-        first_name = '';
-        last_name = '';
-        email = '';
-        role = '';
-        site = '';
-        site_search = '';
-        site_suggestions = [];
-        date_of_birth = '';
-      }}>
-        Cancel
-      </button>
+        <button type="button" class="button cancel-button" on:click={() => {
+          showFallbackFields = false;
+          // Reset form fields when closing
+          first_name = '';
+          last_name = '';
+          email = '';
+          role = '';
+          site = '';
+          site_search = '';
+          site_suggestions = [];
+          date_of_birth = '';
+        }}>
+          Cancel
+        </button>
+      </div>
     </form>
   {:else if showFallbackFields && hasBeenRedirected}
     <div class="fallback-fields" transition:fade>
@@ -458,6 +470,276 @@
   .redirecting-message h2 {
     color: #007bff;
     margin-bottom: 1rem;
+  }
+
+  /* Mobile Responsiveness */
+  @media (max-width: 768px) {
+    .top-bar {
+      padding: 0.5rem 0.75rem;
+      flex-direction: column;
+      gap: 0.75rem;
+      height: auto;
+      min-height: 80px;
+    }
+
+    .top-bar-left,
+    .top-bar-right {
+      width: 100%;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .top-bar .button {
+      font-size: 0.9rem;
+      padding: 0.5rem 1rem;
+      min-width: auto;
+      flex: 1;
+      max-width: 200px;
+    }
+
+    .logo {
+      font-size: 1.5rem;
+      order: -1;
+      margin-bottom: 0.5rem;
+    }
+
+    .container {
+      padding: 0.75rem;
+      min-height: calc(100vh - 120px);
+    }
+
+    .card-wrapper {
+      height: auto;
+      min-height: 60vh;
+      padding: 0.75rem 0;
+    }
+
+    .login-card {
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 100%;
+      margin: 0;
+    }
+
+    .login-card .button {
+      width: 100%;
+      max-width: 300px;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      margin: 0.5rem auto;
+      display: block;
+    }
+
+    .divider {
+      margin: 1.5rem auto;
+      width: 80%;
+    }
+
+    .access-input {
+      width: 100%;
+      max-width: 300px;
+      font-size: 16px;
+      padding: 0.75rem;
+      margin: 0.5rem auto;
+      display: block;
+    }
+
+      .fallback-fields {
+    width: 100%;
+    padding: 0;
+  }
+
+  /* Form grid for two-column layout */
+  .form-grid {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  
+  .form-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .form-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+    .fallback-fields h2 {
+      font-size: 1.25rem;
+      margin-bottom: 1.5rem;
+      text-align: center;
+    }
+
+    .fallback-fields .input-label {
+      display: block;
+      text-align: left;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+      font-size: 0.95rem;
+    }
+
+    .fallback-fields input,
+    .fallback-fields select {
+      width: 100%;
+      max-width: 100%;
+      margin-bottom: 1rem;
+      font-size: 16px;
+      padding: 0.75rem;
+      border-radius: 6px;
+    }
+
+    /* Mobile: Stack columns vertically */
+    .form-grid {
+      flex-direction: column;
+      gap: 1rem;
+    }
+    
+    .form-column {
+      gap: 0.75rem;
+    }
+
+    .site-edit-container {
+      width: 100%;
+    }
+
+    .suggestions {
+      max-height: 120px;
+      border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .suggestion-item {
+      padding: 0.75rem;
+      font-size: 0.95rem;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+    }
+
+    .fallback-fields .button {
+      width: 100%;
+      max-width: 100%;
+      padding: 0.875rem 1rem;
+      font-size: 1rem;
+      margin: 0.5rem 0;
+      border-radius: 6px;
+    }
+
+    .cancel-button {
+      background: var(--color-secondary, #6c757d);
+      margin-top: 0.5rem;
+    }
+
+    .redirecting-message {
+      padding: 1.5rem;
+    }
+
+    .redirecting-message h2 {
+      font-size: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .modal-window {
+      margin: 1rem;
+      width: calc(100% - 2rem);
+      max-width: none;
+      padding: 1.5rem;
+    }
+
+    .modal-buttons .button {
+      width: 100%;
+      max-width: none;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .top-bar {
+      padding: 0.5rem 0.5rem;
+      gap: 0.5rem;
+    }
+
+    .top-bar .button {
+      font-size: 0.85rem;
+      padding: 0.5rem 0.75rem;
+      max-width: 150px;
+    }
+
+    .logo {
+      font-size: 1.25rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .container {
+      padding: 0.5rem;
+    }
+
+    .card-wrapper {
+      padding: 0.5rem 0;
+    }
+
+    .login-card {
+      padding: 1rem;
+    }
+
+    .login-card .button {
+      padding: 0.75rem 0.875rem;
+      font-size: 0.95rem;
+      max-width: 280px;
+    }
+
+    .access-input {
+      padding: 0.75rem;
+      max-width: 280px;
+    }
+
+    .fallback-fields h2 {
+      font-size: 1.1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .fallback-fields .input-label {
+      font-size: 0.9rem;
+    }
+
+    .fallback-fields input,
+    .fallback-fields select {
+      padding: 0.75rem;
+      font-size: 16px;
+      margin-bottom: 0.75rem;
+    }
+
+    .suggestion-item {
+      padding: 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .fallback-fields .button {
+      padding: 0.75rem 0.875rem;
+      font-size: 0.95rem;
+      margin: 0.5rem 0;
+    }
+
+    .redirecting-message {
+      padding: 1rem;
+    }
+
+    .redirecting-message h2 {
+      font-size: 1.1rem;
+    }
+
+    .modal-window {
+      margin: 0.5rem;
+      width: calc(100% - 1rem);
+      padding: 1rem;
+    }
   }
 </style>
 

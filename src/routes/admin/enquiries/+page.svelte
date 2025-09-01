@@ -317,7 +317,6 @@
      </div>
    </div>
  {/if}
-
 <style>
   .table-container {
     max-height: 60vh;
@@ -482,3 +481,4 @@
     gap: 1rem;
   }
 </style>
+

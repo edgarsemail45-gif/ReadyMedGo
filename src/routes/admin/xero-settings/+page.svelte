@@ -126,7 +126,7 @@
 
   async function loadClients() {
     try {
-      const response = await fetch(`${BASE_URL}/api/xero/clients`, {
+      const response = await fetch(`${BASE_URL}/api/xero/companies`, {
         credentials: 'include'
       });
       
@@ -542,171 +542,294 @@
 {/if}
 
 <style>
-  .card {
+  .content-container {
+    padding: 8rem 20px 100px 20px !important; /* Top: 8rem for top bar, Right: 20px, Bottom: 100px, Left: 20px */
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* Force top spacing with more specific selector */
+  div.content-container {
+    padding-top: 8rem !important;
+    margin-top: 0 !important;
+  }
+
+  .employer-panel {
     background: white;
     border-radius: 8px;
-    padding: 1.5rem;
-    margin-bottom: 1.5rem;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    padding: 30px;
   }
 
-  .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-  }
-
-  .config-form {
+  .card {
     background: #f8f9fa;
-    padding: 1rem;
-    border-radius: 4px;
-    margin-bottom: 1rem;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 25px;
+    margin-bottom: 25px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   }
 
-  .config-info {
-    background: #e7f3ff;
-    padding: 1rem;
-    border-radius: 4px;
-    margin-bottom: 1rem;
-    border-left: 4px solid #007bff;
+  .card:last-child {
+    margin-bottom: 0;
   }
 
-  .config-info a {
-    color: #007bff;
-    text-decoration: underline;
-  }
-
-  .form-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-    margin-bottom: 1rem;
+  .card h2 {
+    margin: 0 0 20px 0;
+    color: #2c3e50;
+    font-size: 1.5rem;
+    font-weight: 600;
   }
 
   .form-group {
-    margin-bottom: 1rem;
+    margin-bottom: 20px;
   }
 
   .form-group label {
     display: block;
-    margin-bottom: 0.5rem;
-    font-weight: bold;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: #495057;
   }
 
   .form-group small {
-    color: #666;
-    font-size: 0.8rem;
+    display: block;
+    margin-top: 5px;
+    color: #6c757d;
+    font-size: 0.875rem;
   }
 
-  .config-summary {
-    background: #f8f9fa;
-    padding: 1rem;
-    border-radius: 4px;
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 20px;
+    margin-bottom: 20px;
   }
 
-  .config-summary p {
-    margin: 0.5rem 0;
+  .input-base {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    font-size: 1rem;
+    transition: border-color 0.2s;
+  }
+
+  .input-base:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+  }
+
+  select.input-base {
+    background-color: white;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-decoration: none;
+    display: inline-block;
+    text-align: center;
+  }
+
+  .button.small {
+    padding: 8px 16px;
+    font-size: 0.85rem;
+  }
+
+  .button:not(.danger) {
+    background: var(--primary-color);
+    color: white;
+  }
+
+  .button:not(.danger):hover {
+    background: var(--primary-hover-color);
+    transform: translateY(-1px);
+  }
+
+  .button.danger {
+    background: #dc3545;
+    color: white;
+  }
+
+  .button.danger:hover {
+    background: #c82333;
+    transform: translateY(-1px);
+  }
+
+  .button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
   }
 
   .connection-status {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 1rem;
-    border-radius: 4px;
-    margin-bottom: 1rem;
+    gap: 15px;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
   }
 
   .connection-status.connected {
-    background-color: #d4edda;
-    color: #155724;
+    background: #d4edda;
     border: 1px solid #c3e6cb;
+    color: #155724;
   }
 
   .connection-status.disconnected {
-    background-color: #f8d7da;
-    color: #721c24;
+    background: #f8d7da;
     border: 1px solid #f5c6cb;
+    color: #721c24;
   }
 
   .status-icon {
-    font-size: 1.2em;
+    font-size: 1.5rem;
     font-weight: bold;
   }
 
   .connection-details {
-    margin-top: 1rem;
+    background: white;
+    padding: 15px;
+    border-radius: 6px;
+    border: 1px solid #e9ecef;
   }
 
-  .connection-info {
-    margin-top: 1rem;
-    color: #666;
+  .connection-details p {
+    margin: 8px 0;
+    color: #495057;
   }
 
-  .mapping-form {
-    background: #f8f9fa;
-    padding: 1rem;
-    border-radius: 4px;
-    margin-bottom: 1rem;
-  }
-
-  .form-actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 1rem;
+  .config-form, .mapping-form {
+    background: white;
+    padding: 20px;
+    border-radius: 6px;
+    border: 1px solid #e9ecef;
+    margin-top: 20px;
   }
 
   .mappings-table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 1rem;
+    margin-top: 20px;
+    background: white;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   }
 
   .mappings-table th,
   .mappings-table td {
-    padding: 0.75rem;
+    padding: 12px 15px;
     text-align: left;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid #e9ecef;
   }
 
   .mappings-table th {
-    background-color: #f8f9fa;
-    font-weight: bold;
+    background: #f8f9fa;
+    font-weight: 600;
+    color: #495057;
+  }
+
+  .mappings-table tr:hover {
+    background: #f8f9fa;
   }
 
   .no-mappings {
     text-align: center;
-    color: #666;
+    color: #6c757d;
     font-style: italic;
-    padding: 2rem;
+    padding: 20px;
   }
 
   .loading {
     text-align: center;
-    padding: 2rem;
-    color: #666;
+    padding: 40px;
+    color: #6c757d;
   }
 
-  .button.danger {
-    background-color: #dc3545;
-    color: white;
-    box-shadow: 0 4px 0 #962323;
+  /* Modal Styles */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
   }
 
-     .button.danger:hover {
-     background-color: #c82333;
-   }
+  .modal-window {
+    background: white;
+    padding: 30px;
+    border-radius: 8px;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  }
 
-   .config-button {
-     margin-bottom: 1.25rem !important;
-     display: block;
-   }
+  .modal-window h3 {
+    margin: 0 0 20px 0;
+    color: #2c3e50;
+  }
 
-   .modal-buttons {
-     display: flex;
-     gap: 0.5rem;
-     margin-top: 1rem;
-     justify-content: flex-end;
-   }
- </style> 
+  .modal-buttons {
+    display: flex;
+    gap: 15px;
+    justify-content: flex-end;
+    margin-top: 25px;
+  }
+
+
+
+  /* Responsive Design */
+  @media (max-width: 768px) {
+    .employer-panel {
+      padding: 20px;
+    }
+
+    .card {
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .form-grid {
+      grid-template-columns: 1fr;
+      gap: 15px;
+    }
+
+    .form-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .button {
+      width: 100%;
+    }
+
+    .connection-status {
+      flex-direction: column;
+      text-align: center;
+      gap: 10px;
+    }
+  }
+</style>
+
+ 

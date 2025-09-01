@@ -35,14 +35,16 @@
   let logoFile: File | null = null;
   let existingLogoUrl = '';
   let showLogoModal = false; // Change from showLogoUpload to showLogoModal
+  let showSuccessModal = false;
+  let successMessage = '';
 
 async function loadBranding(id: number | null) {
   if (id === null) {
-    // Handle default branding (client_id = 1 for ReadyMedGo)
+    // Handle default branding (company_id = 1 for ReadyMedGo)
     selectedClient = 1;
     selectedClientCategory = 'platform';
     
-    const res = await fetch(`${BASE_URL}/api/branding-settings?client_id=1`, {
+    const res = await fetch(`${BASE_URL}/api/branding-settings?company_id=1`, {
       credentials: 'include'
     });
 
@@ -74,7 +76,7 @@ async function loadBranding(id: number | null) {
   const selectedClientData = clients.find(c => c.id === id);
   selectedClientCategory = selectedClientData?.category || '';
 
-  const res = await fetch(`${BASE_URL}/api/branding-settings?client_id=${id}`, {
+        const res = await fetch(`${BASE_URL}/api/branding-settings?company_id=${id}`, {
     credentials: 'include'
   });
 
@@ -123,13 +125,26 @@ onMount(async () => {
 });
 
   async function save() {
-    await fetch(`${BASE_URL}/api/saveBranding`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ targetClientId: selectedClient, ...colours })
-    });
-    alert('Saved');
+    try {
+      const response = await fetch(`${BASE_URL}/api/saveBranding`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ targetClientId: selectedClient, ...colours })
+      });
+      
+      if (response.ok) {
+        successMessage = 'Branding settings saved successfully!';
+        showSuccessModal = true;
+      } else {
+        successMessage = 'Failed to save branding settings. Please try again.';
+        showSuccessModal = true;
+      }
+    } catch (error) {
+      console.error('Error saving branding:', error);
+      successMessage = 'Error saving branding settings. Please try again.';
+      showSuccessModal = true;
+    }
   }
 
 async function uploadLogo() {
@@ -160,16 +175,18 @@ async function uploadLogo() {
         showLogoModal = false;
       }
     } else {
-      alert('Failed to upload logo');
+      successMessage = 'Failed to upload logo. Please try again.';
+      showSuccessModal = true;
     }
   } catch (err) {
     console.error('Error uploading logo:', err);
-    alert('Error uploading logo');
+    successMessage = 'Error uploading logo. Please try again.';
+    showSuccessModal = true;
   }
 }
 
   function testLink() {
-    const clientParam = selectedClient ? `?client_id=${selectedClient}` : '';
+          const clientParam = selectedClient ? `?company_id=${selectedClient}` : '';
     const fullUrl = `/admin/branding-settings/test-page${clientParam}`;
     window.open(fullUrl, '_blank');
   }
@@ -191,18 +208,20 @@ async function uploadLogo() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'test-report.pdf';
+        a.download = 'test-report.docx';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
       } else {
         const errorData = await res.json();
-        alert(errorData.error || 'Failed to generate test report');
+        successMessage = errorData.error || 'Failed to generate test report';
+        showSuccessModal = true;
       }
     } catch (err) {
       console.error('Error generating test report:', err);
-      alert('Error generating test report');
+      successMessage = 'Error generating test report';
+      showSuccessModal = true;
     }
   }
 
@@ -215,13 +234,16 @@ async function uploadLogo() {
       if (res.ok) {
         const data = await res.json();
         console.log('Debug logos data:', data);
-        alert('Check console for debug information');
+        successMessage = 'Check console for debug information';
+        showSuccessModal = true;
       } else {
-        alert('Failed to get debug information');
+        successMessage = 'Failed to get debug information';
+        showSuccessModal = true;
       }
     } catch (err) {
       console.error('Error getting debug info:', err);
-      alert('Error getting debug information');
+      successMessage = 'Error getting debug information';
+      showSuccessModal = true;
     }
   }
 
@@ -229,105 +251,6 @@ async function uploadLogo() {
     return '/admin';
   }
 </script>
-
-<style>
-  .content-container {
-    padding-bottom: 100px; /* Add bottom padding to prevent bottom bar overlap */
-  }
-
-  /* Modal styles */
-  .modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-  }
-
-  .modal-window {
-    background: white;
-    padding: 2rem;
-    border-radius: 8px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-    max-width: 90vw;
-    max-height: 90vh;
-    overflow-y: auto;
-  }
-
-  .modal-buttons {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-end;
-    margin-top: 1.5rem;
-  }
-
-  .form-group {
-    margin-bottom: 1rem;
-  }
-
-  .input-label {
-    display: block;
-    margin-bottom: 0.5rem;
-    font-weight: 500;
-  }
-
-  .logo-actions {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .button-group {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  /* Client dropdown styling to ensure white background and black text */
-  .client-dropdown {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-    border: 1px solid #000000 !important;
-  }
-
-  .client-dropdown option {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  /* Ensure dropdown options maintain styling when opened */
-  .client-dropdown:focus option:checked {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  .client-dropdown:focus option:hover {
-    background-color: #f0f0f0 !important;
-    color: #000000 !important;
-  }
-
-  /* Override any browser default styling */
-  .client-dropdown::-ms-expand {
-    background-color: #ffffff;
-    color: #000000;
-  }
-
-  .client-dropdown option::-ms-expand {
-    background-color: #ffffff;
-    color: #000000;
-  }
-
-  /* Individual option styling */
-  .client-dropdown-option {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-  }
-</style>
 
 <!-- TOP BAR -->
 <div class="top-bar">
@@ -490,6 +413,25 @@ async function uploadLogo() {
           }} disabled={!logoFile}>Upload</button>
           <button class="button small" on:click={() => showLogoModal = false}>
             Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Success/Error Modal -->
+  {#if showSuccessModal}
+    <div class="modal-backdrop" in:fade out:fade>
+      <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+        <h3>{successMessage.includes('successfully') ? 'Success!' : 'Notice'}</h3>
+        
+        <div class="form-group">
+          <p class="typo-body">{successMessage}</p>
+        </div>
+
+        <div class="modal-buttons">
+          <button class="button small" on:click={() => showSuccessModal = false}>
+            OK
           </button>
         </div>
       </div>

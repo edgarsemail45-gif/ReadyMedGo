@@ -7,6 +7,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   const isAdmin = u.category === 'admin' && u.is_admin;
   const isProviderAdmin = u.category === 'provider' && u.is_admin;
   if (!isAdmin && !isProviderAdmin) throw error(403, 'Access Denied');
-  return { canPickClient: isAdmin || isProviderAdmin, initialClient: u.client_id };
+      return { canPickClient: isAdmin || isProviderAdmin, initialClient: u.company_id };
 
 };

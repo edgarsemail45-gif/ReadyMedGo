@@ -9,7 +9,7 @@ declare module '@sveltejs/kit' {
       role?: string;
       iat: number;
       exp: number;
-      client_id: number | null;
+      company_id: number | null;
       is_approver?: boolean;
     } | null;
   }

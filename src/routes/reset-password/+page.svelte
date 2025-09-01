@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
   let token = '';
   let password = '';
   let confirmPassword = '';
   let showPassword = false;
+
+  // Modal state
+  let showAlertModal = false;
+  let alertMessage = '';
+  let alertType: 'success' | 'error' = 'success';
 
   onMount(() => {
     const url = new URL(window.location.href);
@@ -16,14 +22,20 @@
     showPassword = !showPassword;
   }
 
+  function showAlert(message: string, type: 'success' | 'error' = 'success') {
+    alertMessage = message;
+    alertType = type;
+    showAlertModal = true;
+  }
+
   async function submitReset() {
     if (!password || !confirmPassword) {
-      alert('Please enter and confirm your password.');
+      showAlert('Please enter and confirm your password.', 'error');
       return;
     }
 
     if (password !== confirmPassword) {
-      alert('Passwords do not match.');
+      showAlert('Passwords do not match.', 'error');
       return;
     }
 
@@ -36,15 +48,18 @@
 
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Error resetting password');
+        showAlert(data.error || 'Error resetting password', 'error');
         return;
       }
 
-      alert('Password reset successfully. You can now log in.');
-      window.location.href = '/login';
+      showAlert('Password reset successfully. You can now log in.', 'success');
+      // Redirect after a short delay to show the success message
+      setTimeout(() => {
+        window.location.href = '/login';
+      }, 1500);
     } catch (err) {
       console.error('Reset error:', err);
-      alert('Server error resetting password');
+      showAlert('Server error resetting password', 'error');
     }
   }
 </script>
@@ -86,6 +101,19 @@
   </div>
 </div>
 
+<!-- ALERT MODAL -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>{alertType === 'success' ? 'Success!' : 'Error'}</h3>
+      <p>{alertMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .password-wrapper {
     display: flex;
@@ -97,5 +125,35 @@
     font-size: 0.8rem;
     padding: 0.3em 0.6em;
     margin-left: 5px;
+  }
+
+  /* Modal styles */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+  }
+
+  .modal-window {
+    background: white;
+    padding: 2rem;
+    border-radius: 8px;
+    max-width: 400px;
+    width: 90%;
+    text-align: center;
+  }
+
+  .modal-buttons {
+    margin-top: 1.5rem;
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
   }
 </style>

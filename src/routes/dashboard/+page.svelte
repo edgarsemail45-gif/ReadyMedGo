@@ -65,6 +65,7 @@
   email: string;
   date_of_birth: string;
   company?: string; // ✅ Add this line
+  referrer?: string; // Add referrer field
   last_use_date?: string;
   showInteractions?: boolean;
   interactions?: Interaction[];
@@ -124,9 +125,9 @@
   let showFilterModal = false;
   let filterCriteria = {
     company: '',
+    referrer: '',
     role: '',
     site: '',
-    email: '',
     status: '',
     phase_status: '',
     access_code: ''
@@ -368,12 +369,12 @@ async function loadAccessCode() {
 
     try {
       const query = encodeURIComponent(raw);
-      const url = `${BASE_URL}/api/clients?query=${query}`;
+      const url = `${BASE_URL}/api/clients?category=client&query=${query}`;
 
       const res = await fetch(url, { credentials: 'include' });
       const data = await res.json();
 
-      const matches = Array.isArray(data)
+      const matches = Array.isArray(data) 
         ? data.map((c: { company_name: string }) => c.company_name)
         : [];
 
@@ -411,10 +412,10 @@ async function loadAccessCode() {
 
     try {
       const query = encodeURIComponent(raw);
-      const res = await fetch(`${BASE_URL}/api/clients?query=${query}`, { credentials: 'include' });
+      const res = await fetch(`${BASE_URL}/api/clients?category=client&query=${query}`, { credentials: 'include' });
       const data = await res.json();
 
-      const matches = Array.isArray(data)
+      const matches = Array.isArray(data) 
         ? data.map((c: { company_name: string }) => c.company_name)
         : [];
 
@@ -496,7 +497,7 @@ async function loadAccessCode() {
   async function createSite() {
     try {
       // Get company ID from company name
-      const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(createSiteData.company)}`, { credentials: 'include' });
+      const companyRes = await fetch(`${BASE_URL}/api/clients?category=client&query=${encodeURIComponent(createSiteData.company)}`, { credentials: 'include' });
       const companyData = await companyRes.json();
       const companyId = companyData.find((c: any) => c.company_name === createSiteData.company)?.id;
 
@@ -505,10 +506,10 @@ async function loadAccessCode() {
         return;
       }
 
-      // Prepare data with client_id instead of company name
+              // Prepare data with company_id instead of company name
       const siteData = {
         name: createSiteData.name,
-        client_id: companyId,
+        company_id: companyId,
         address: createSiteData.address,
         city: createSiteData.city,
         state: createSiteData.state,
@@ -568,7 +569,7 @@ async function loadAccessCode() {
 
     try {
       // Get company ID first
-      const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(editReferralBuffer.company)}`, { credentials: 'include' });
+      const companyRes = await fetch(`${BASE_URL}/api/clients?category=client&query=${encodeURIComponent(editReferralBuffer.company)}`, { credentials: 'include' });
       const companyData = await companyRes.json();
       const companyId = companyData.find((c: any) => c.company_name === editReferralBuffer.company)?.id;
 
@@ -705,24 +706,11 @@ async function fetchEmployeesAndAllInteractions() {
           console.error('Interaction fetch failed for', emp.id);
         }
 
-        // Fetch most recent history record for phase_status and approval info
-        const hRes = await fetch(`${BASE_URL}/api/history?referral_name=${encodeURIComponent(emp.first_name + ' ' + emp.last_name)}&limit=1&sort=timestamp:desc`, { credentials: 'include' });
-        
-        if (hRes.ok) {
-          const hData = await hRes.json();
-          if (hData && hData.length > 0) {
-            const historyRecord = hData[0];
-            // Update phase_status from the most recent history record
-            emp.phase_status = historyRecord.phase_status || emp.phase_status;
-            // Get approval-related information
-            emp.case_type = historyRecord.case_type;
-            emp.pending_approval = historyRecord.phase_status === 'awaiting-employer-ok';
-            emp.approval_type = historyRecord.case_type === 'retest' ? 'retest' : 
-                               historyRecord.case_type === 'clinical' ? 'clinical' : undefined;
-          }
-        } else {
-          console.error('History fetch failed for', emp.id);
-        }
+        // Note: phase_status and case_type are now correctly provided by the /api/employees endpoint
+        // Calculate approval-related fields based on the data we have
+        emp.pending_approval = emp.phase_status === 'awaiting-employer-ok';
+        emp.approval_type = emp.case_type === 'retest' ? 'retest' : 
+                           emp.case_type === 'clinical' ? 'clinical' : undefined;
       } catch (err) {
         console.error('Error fetching data for employee', emp.id, err);
       }
@@ -830,10 +818,7 @@ async function fetchEmployeesAndAllInteractions() {
           const res = valA.localeCompare(valB);
           return sortAscending ? res : -res;
         }
-        case 'email': {
-          const res = a.email.localeCompare(b.email);
-          return sortAscending ? res : -res;
-        }
+
         case 'date_of_birth': {
           const res = a.date_of_birth.localeCompare(b.date_of_birth);
           return sortAscending ? res : -res;
@@ -859,6 +844,12 @@ async function fetchEmployeesAndAllInteractions() {
         case 'access_code': {
           const valA = a.access_code || '';
           const valB = b.access_code || '';
+          const res = valA.localeCompare(valB);
+          return sortAscending ? res : -res;
+        }
+        case 'referrer': {
+          const valA = a.referrer || '';
+          const valB = b.referrer || '';
           const res = valA.localeCompare(valB);
           return sortAscending ? res : -res;
         }
@@ -1052,7 +1043,7 @@ async function fetchEmployeesAndAllInteractions() {
         employee.last_name.toLowerCase().includes(search) ||
         employee.role.toLowerCase().includes(search) ||
         (employee.company && employee.company.toLowerCase().includes(search)) ||
-        employee.email.toLowerCase().includes(search) ||
+        (employee.referrer && employee.referrer.toLowerCase().includes(search)) ||
         (employee.site && employee.site.toLowerCase().includes(search))
       );
     }
@@ -1168,7 +1159,18 @@ async function fetchEmployeesAndAllInteractions() {
   // Get journey steps for a referral
   function getJourneySteps(emp: Employee) {
     // Determine the current status and build appropriate journey steps
-    const status = emp.status || 'awaiting-submission';
+    // Use phase_status from history if available, otherwise fall back to status
+    const status = emp.phase_status || emp.status || 'awaiting-submission';
+    
+    // Debug logging for Dave Dubin
+    if (emp.first_name === 'Dave' && emp.last_name === 'Dubin') {
+      console.log('🔍 Debug: Dave Dubin journey data:', {
+        phase_status: emp.phase_status,
+        status: emp.status,
+        final_status: status,
+        last_use_date: emp.last_use_date
+      });
+    }
 
     // Build steps based on status
     let steps = [
@@ -1182,7 +1184,7 @@ async function fetchEmployeesAndAllInteractions() {
       { 
         id: 'awaiting', 
         label: 'Awaiting Submission', 
-        status: status !== 'awaiting-submission' ? 'completed' : 'current', 
+        status: status === 'awaiting-submission' ? 'current' : 'completed', 
         date: emp.created_at,
         description: 'Referral is waiting for user to submit the medication assessment tool'
       },
@@ -1201,9 +1203,25 @@ async function fetchEmployeesAndAllInteractions() {
       steps.push({
         id: 'report',
         label: 'Report Sent',
-        status: 'completed',
+        status: 'current',
         date: emp.last_use_date,
         description: 'Standard report has been generated and sent to the user'
+      });
+    } else if (status === 'assessment-complete') {
+      // Case completed, no further action needed
+      steps.push({
+        id: 'report',
+        label: 'Report Sent',
+        status: 'completed',
+        date: emp.last_use_date,
+        description: 'Report has been generated and sent'
+      });
+      steps.push({
+        id: 'complete',
+        label: 'Assessment Complete',
+        status: 'current',
+        date: emp.last_use_date,
+        description: 'Assessment completed, no further action required'
       });
     } else if (status === 'awaiting-employer-ok') {
       // Case awaiting approval (consult or retest)
@@ -1333,9 +1351,9 @@ async function fetchEmployeesAndAllInteractions() {
   function applyFilters() {
     filteredEmployees = employees.filter(emp => {
       if (filterCriteria.company && !emp.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) return false;
+      if (filterCriteria.referrer && !emp.referrer?.toLowerCase().includes(filterCriteria.referrer.toLowerCase())) return false;
       if (filterCriteria.role && !emp.role.toLowerCase().includes(filterCriteria.role.toLowerCase())) return false;
       if (filterCriteria.site && !emp.site?.toLowerCase().includes(filterCriteria.site.toLowerCase())) return false;
-      if (filterCriteria.email && !emp.email.toLowerCase().includes(filterCriteria.email.toLowerCase())) return false;
       if (filterCriteria.status && !emp.status?.toLowerCase().includes(filterCriteria.status.toLowerCase())) return false;
       if (filterCriteria.phase_status && !emp.phase_status?.toLowerCase().includes(filterCriteria.phase_status.toLowerCase())) return false;
       if (filterCriteria.access_code && !emp.access_code?.toLowerCase().includes(filterCriteria.access_code.toLowerCase())) return false;
@@ -1348,9 +1366,9 @@ async function fetchEmployeesAndAllInteractions() {
   function clearFilters() {
     filterCriteria = {
       company: '',
+      referrer: '',
       role: '',
       site: '',
-      email: '',
       status: '',
       phase_status: '',
       access_code: ''
@@ -1366,7 +1384,7 @@ async function fetchEmployeesAndAllInteractions() {
 <div class="top-bar">
   <!-- Left: Access Code -->
   <div class="top-bar-left">
-    {#if accessCode}
+    {#if accessCode && userCategory !== 'provider'}
       <div class="access-code-pill">
         <span class="typo-body">Code: <strong>{accessCode}</strong></span>
         <button class="button copy-button" on:click={copyAccessCode}>
@@ -1449,7 +1467,7 @@ async function fetchEmployeesAndAllInteractions() {
          <tr>
            <th class="typo-body"></th>
            <th on:click={() => sortBy('patient_name')} class="sortable typo-body" data-sort={sortColumn === 'patient_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
-             Patient Name
+             Name
            </th>
            <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Company
@@ -1459,9 +1477,6 @@ async function fetchEmployeesAndAllInteractions() {
            </th>
            <th on:click={() => sortBy('site')} class="sortable typo-body" data-sort={sortColumn === 'site' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Site
-           </th>
-           <th on:click={() => sortBy('email')} class="sortable typo-body" data-sort={sortColumn === 'email' ? (sortAscending ? 'asc' : 'desc') : ''}>
-             Email
            </th>
            <th on:click={() => sortBy('date_of_birth')} class="sortable typo-body" data-sort={sortColumn === 'date_of_birth' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Date of Birth
@@ -1477,6 +1492,9 @@ async function fetchEmployeesAndAllInteractions() {
            </th>
            <th on:click={() => sortBy('access_code')} class="sortable typo-body" data-sort={sortColumn === 'access_code' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Access Code
+           </th>
+           <th on:click={() => sortBy('referrer')} class="sortable typo-body" data-sort={sortColumn === 'referrer' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Referrer
            </th>
            <th class="typo-body button-cell"></th>
          </tr>
@@ -1500,7 +1518,6 @@ async function fetchEmployeesAndAllInteractions() {
             <td class="typo-body" title="{emp.company}">{emp.company}</td>
             <td class="typo-body" title="{emp.role}">{emp.role}</td>
             <td class="typo-body" title="{emp.site}">{emp.site}</td>
-            <td class="typo-body" title="{emp.email}">{emp.email}</td>
             <td class="typo-body" title="{formatDateDDMMYYYY(emp.date_of_birth)}">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
             <td class="typo-body" title="{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
               <td class="typo-body status-cell" 
@@ -1525,6 +1542,7 @@ async function fetchEmployeesAndAllInteractions() {
                 <span class="phase-status-text">{emp.phase_status || '—'}</span>
               </td>
               <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
+              <td class="typo-body" title="{emp.referrer || '—'}">{emp.referrer || '—'}</td>
               <td class="button-cell">
                 <button class="button small" on:click={() => activeActionEmployee = emp}>
                   Actions
@@ -2048,34 +2066,38 @@ async function fetchEmployeesAndAllInteractions() {
     <div class="card modal-window typo-body" style="max-width: 800px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
       <h3>Filter Employees</h3>
       <div class="filter-grid">
-        <div class="form-group">
-          <label class="filter-label">Company</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.company} placeholder="Filter by company" />
+        <div class="filter-column">
+          <div class="form-group">
+            <label class="filter-label">Company</label>
+            <input class="input-base typo-body" bind:value={filterCriteria.company} placeholder="Filter by company" />
+          </div>
+          <div class="form-group">
+            <label class="filter-label">Referrer</label>
+            <input class="input-base typo-body" bind:value={filterCriteria.referrer} placeholder="Filter by referrer" />
+          </div>
+          <div class="form-group">
+            <label class="filter-label">Role</label>
+            <input class="input-base typo-body" bind:value={filterCriteria.role} placeholder="Filter by role" />
+          </div>
         </div>
-        <div class="form-group">
-          <label class="filter-label">Role</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.role} placeholder="Filter by role" />
+        <div class="filter-column">
+          <div class="form-group">
+            <label class="filter-label">Site</label>
+            <input class="input-base typo-body" bind:value={filterCriteria.site} placeholder="Filter by site" />
+          </div>
+          <div class="form-group">
+            <label class="filter-label">Status</label>
+            <input class="input-base typo-body" bind:value={filterCriteria.status} placeholder="Filter by status" />
+          </div>
+          <div class="form-group">
+            <label class="filter-label">Phase Status</label>
+            <input class="input-base typo-body" bind:value={filterCriteria.phase_status} placeholder="Filter by phase status" />
+          </div>
         </div>
-        <div class="form-group">
-          <label class="filter-label">Site</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.site} placeholder="Filter by site" />
-        </div>
-        <div class="form-group">
-          <label class="filter-label">Email</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.email} placeholder="Filter by email" />
-        </div>
-        <div class="form-group">
-          <label class="filter-label">Status</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.status} placeholder="Filter by status" />
-        </div>
-        <div class="form-group">
-          <label class="filter-label">Phase Status</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.phase_status} placeholder="Filter by phase status" />
-        </div>
-        <div class="form-group">
-          <label class="filter-label">Access Code</label>
-          <input class="input-base typo-body" bind:value={filterCriteria.access_code} placeholder="Filter by access code" />
-        </div>
+      </div>
+      <div class="form-group">
+        <label class="filter-label">Access Code</label>
+        <input class="input-base typo-body" bind:value={filterCriteria.access_code} placeholder="Filter by access code" />
       </div>
       <div class="modal-buttons">
         <button class="button small" on:click={applyFilters}>Apply Filters</button>
@@ -2095,26 +2117,29 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   .search-filter-group .search-input {
-    width: 300px;
+    width: 250px;
+    font-size: 0.85rem !important;
   }
 
   /* Filter grid for modal */
   .filter-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1rem;
+    display: flex;
+    gap: 1.5rem;
     margin-bottom: 1rem;
+  }
+  
+  .filter-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
   }
   
   .filter-grid .form-group {
     margin-bottom: 0;
   }
 
-  /* Active filter button styling */
-  .button.active {
-    background-color: var(--color-primary-dark, #388e3c);
-    box-shadow: 0 0 0 2px var(--color-primary-light, #e8f5e9);
-  }
+
 
   /* Filter label styling - clean labels without (optional) indicators */
   .filter-label {
@@ -2268,7 +2293,24 @@ async function fetchEmployeesAndAllInteractions() {
   /* Table section and container styling to match admin pages */
   /* Override global content-container max-width to allow wider tables */
   .content-container {
-    max-width: 1700px !important; /* Increase from 1200px to accommodate 1620px table */
+    max-width: 1250px !important; /* Increase to accommodate 1200px table */
+  }
+
+  /* Responsive table adjustments */
+  @media (max-width: 1300px) {
+    .table-container {
+      width: 95vw !important;
+      max-width: 95vw !important;
+    }
+    
+    .employer-table {
+      width: 95vw !important;
+      font-size: 0.7rem !important;
+    }
+    
+    .table-header-bar {
+      max-width: 95vw !important;
+    }
   }
 
   .table-section {
@@ -2285,7 +2327,7 @@ async function fetchEmployeesAndAllInteractions() {
   max-height: 60vh;
   overflow-y: auto;
   overflow-x: hidden; /* Hide horizontal scroll since table will fit */
-  width: 1620px; /* Increased width to accommodate wider Date of Birth column */
+  width: 1200px; /* Reduced width to fit browser window */
   margin: 0 auto; /* Center the table */
 }
 
@@ -2324,93 +2366,87 @@ async function fetchEmployeesAndAllInteractions() {
     align-items: center;
     width: 100%;
     margin: 0 0 0.55rem 0;
-    max-width: 1620px; /* Match table width */
+    max-width: 1200px; /* Match table width */
     margin-left: auto;
     margin-right: auto; /* Center the header bar */
-  }
-
-  /* Button group styling to match admin pages */
-  .button-group {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
   }
 
 
 
   /* Set table to fixed width for proper column sizing */
   .employer-table {
-    width: 1620px !important;
+    width: 1200px !important;
     table-layout: fixed !important;
     border-collapse: collapse !important;
     border-spacing: 0 !important;
+    font-size: 0.75rem !important; /* Even smaller font for compact layout */
   }
 
   /* Set specific column widths to accommodate sorting graphics */
   .employer-table th:first-child,
   .employer-table td:first-child {
-    width: 60px !important; /* Status indicator - enough for the dot */
+    width: 50px !important; /* Status indicator - compact */
   }
 
   .employer-table th:nth-child(2),
   .employer-table td:nth-child(2) {
-    width: 160px !important; /* Patient Name - wide enough for names + sorting */
+    width: 100px !important; /* Name - compact but readable */
   }
 
   .employer-table th:nth-child(3),
   .employer-table td:nth-child(3) {
-    width: 175px !important; /* Company - wide enough for company names + sorting */
+    width: 120px !important; /* Company - more compact to fit Stage column */
   }
 
   .employer-table th:nth-child(4),
   .employer-table td:nth-child(4) {
-    width: 120px !important; /* Role - wide enough for role + sorting */
+    width: 100px !important; /* Role - compact */
   }
 
   .employer-table th:nth-child(5),
   .employer-table td:nth-child(5) {
-    width: 120px !important; /* Site - wide enough for site names + sorting */
+    width: 110px !important; /* Site - more space for text */
   }
 
   .employer-table th:nth-child(6),
   .employer-table td:nth-child(6) {
-    width: 200px !important; /* Email - wide enough for emails + sorting */
+    width: 120px !important; /* Date of Birth - more space for header */
   }
 
   .employer-table th:nth-child(7),
   .employer-table td:nth-child(7) {
-    width: 130px !important; /* Date of Birth - wide enough for title + dates + sorting arrows */
+    width: 130px !important; /* Last Use Date - more space for header */
   }
 
   .employer-table th:nth-child(8),
   .employer-table td:nth-child(8) {
-    width: 130px !important; /* Last Use Date - wide enough for date/time + sorting */
+    width: 50px !important; /* Status - compact */
   }
 
   .employer-table th:nth-child(9),
   .employer-table td:nth-child(9) {
-    width: 60px !important; /* Status - wide enough for status icons + sorting */
+    width: 140px !important; /* Journey - more space for "Stage" header */
   }
 
   .employer-table th:nth-child(10),
   .employer-table td:nth-child(10) {
-    width: 170px !important; /* Journey - wide enough for journey text + sorting */
+    width: 100px !important; /* Access Code - compact */
   }
 
   .employer-table th:nth-child(11),
   .employer-table td:nth-child(11) {
-    width: 125px !important; /* Access Code - wide enough for codes + sorting */
+    width: 100px !important; /* Referrer - compact */
   }
 
   .employer-table th:last-child,
   .employer-table td:last-child {
-    width: 100px !important; /* Actions - wide enough for button + sorting */
+    width: 80px !important; /* Actions - compact */
   }
 
   /* Optimize column widths for better table layout */
   .employer-table th,
   .employer-table td {
-    padding: 12px 8px !important;
+    padding: 6px 4px !important; /* Even more compact padding */
     white-space: nowrap !important; /* Prevent text wrapping */
     text-align: left;
     overflow: hidden !important;
@@ -2429,6 +2465,16 @@ async function fetchEmployeesAndAllInteractions() {
   .employer-table td {
     position: relative;
   }
+
+  /* Ensure column headers are fully visible */
+  .employer-table th {
+    overflow: visible !important;
+    white-space: normal !important;
+    word-wrap: break-word !important;
+    hyphens: auto !important;
+  }
+
+
 
   .employer-table td:hover::after {
     content: attr(title);
@@ -2458,6 +2504,13 @@ async function fetchEmployeesAndAllInteractions() {
     background-color: #f5f5f5;
   }
 
+  /* Make table headers more compact */
+  .employer-table th {
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
+  }
+
   /* Access code pill styling */
   .access-code-pill {
     display: flex;
@@ -2465,17 +2518,11 @@ async function fetchEmployeesAndAllInteractions() {
     gap: 0.75rem;
     background: rgba(255, 255, 255, 0.1);
     padding: 0.5rem 0.75rem;
-    border-radius: 9999px;
+    border-radius: 16px;
     border: 1px solid rgba(255, 255, 255, 0.2);
   }
 
-  .copy-button {
-    /* Remove all the custom sizing - let it use default button styles */
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0; /* Remove any default margins */
-  }
+
 
   
   /* Add specific spacing for the gap between Sites and Users */
@@ -2581,7 +2628,6 @@ async function fetchEmployeesAndAllInteractions() {
   .journey-step:last-child {
     margin-bottom: 0;
   }
-
   .step-indicator {
     flex-shrink: 0;
     width: 24px;
@@ -2899,18 +2945,6 @@ async function fetchEmployeesAndAllInteractions() {
     text-decoration: underline;
   }
 
-  /* Disabled button states for referral edit modal */
-  .button:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    background-color: #ccc !important;
-    color: #666 !important;
-  }
 
-  .button:disabled:hover {
-    background-color: #ccc !important;
-    color: #666 !important;
-    transform: none !important;
-  }
 
 </style>

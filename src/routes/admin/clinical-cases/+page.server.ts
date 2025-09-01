@@ -4,7 +4,7 @@ import { client } from '$lib/db';
 
 export const load: PageServerLoad = async ({ locals }) => {
   // Get branding data for the user's client
-  const brandingData = await getBranding(locals.user?.client_id ?? null, client);
+  const brandingData = await getBranding(locals.user?.company_id ?? null, client);
 
   return {
     userCategory: locals.user?.category || 'user',

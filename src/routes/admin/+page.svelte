@@ -75,6 +75,7 @@ let editingUserForCompany: any = null;
     category: string;
     approval_required_for_retest: boolean;
     approval_required_for_consult: boolean;
+    send_report_to_referral: boolean;
   }
   let companies: CompanyRow[] = [];
   let providerClients: string[] = [];
@@ -88,6 +89,7 @@ let editingUserForCompany: any = null;
   let editCompanyParentSuggestions: string[] = [];
   let editCompanyApprovalRequired = false;
   let editCompanyConsultApprovalRequired = false;
+  let editCompanySendReportToReferral = false;
 
   // Filter state
   let showCompanyFilterModal = false;
@@ -194,8 +196,15 @@ let editingUserForCompany: any = null;
     await fetchCompanies();
     await fetchAllUsers();
     await fetchSites();
-    if (user.category === 'provider')
-      providerClients = companies.map(c => c.company); // already filtered by API
+    
+    // Filter companies based on user role
+    if (user.category === 'provider') {
+      // Provider admins should only see their own company and their client companies
+      // Filter out platform companies like ReadyMedGo
+      companies = companies.filter(c => c.category !== 'platform');
+      providerClients = companies.map(c => c.company);
+    }
+    // Platform admins (user.category === 'admin') can see all companies
 
     // Initialize filtered data
     filteredCompanies = [...companies];
@@ -217,7 +226,7 @@ let editingUserForCompany: any = null;
       
       editSiteBuffer = {
         name: createSite,
-        client_id: selectedCompany.company_id,
+        company_id: selectedCompany.company_id,
         company_name: company
       };
       showCreateSiteModal = true;
@@ -426,10 +435,10 @@ function sortUsersBy(column: string) {
        const errorData = await res.json();
        alert(errorData.error || 'Failed to archive company');
      } else {
-       // Remove the company from the companies array
-       companies = companies.filter(c => c.company !== companyToDelete);
-       // Also remove from filteredCompanies if it exists
-       filteredCompanies = filteredCompanies.filter(c => c.company !== companyToDelete);
+       // Refresh companies data from server to ensure consistency
+       await fetchCompanies();
+       // Update filtered companies as well
+       filterCompanies();
      }
    } catch (err) {
      console.error('Error archiving company:', err);
@@ -463,10 +472,10 @@ function confirmDeleteUser(userId: number) {
        const errorData = await res.json();
        alert(errorData.error || 'Failed to archive user');
      } else {
-       // Remove the user from the allUsers array
-       allUsers = allUsers.filter(u => u.id !== userToDeleteId);
-       // Also remove from filteredUsers if it exists
-       filteredUsers = filteredUsers.filter(u => u.id !== userToDeleteId);
+       // Refresh users data from server to ensure consistency
+       await fetchAllUsers();
+       // Update filtered users as well
+       filterUsers();
      }
    } catch (err) {
      console.error('Error archiving user:', err);
@@ -497,7 +506,8 @@ async function fetchCompanies() {
       access_code: row.access_code,
       category: row.category,
       approval_required_for_retest: row.approval_required_for_retest,
-      approval_required_for_consult: row.approval_required_for_consult
+      approval_required_for_consult: row.approval_required_for_consult,
+      send_report_to_referral: row.send_report_to_referral
     }));
   } catch (err) {
     console.error('Error fetching companies:', err);
@@ -567,12 +577,10 @@ async function fetchCompanies() {
        const newSite = await res.json();
        console.log('Site created successfully:', newSite);
        
-       // Add the new site to the sites array
-       sites = [...sites, newSite];
-       // Also add to filteredSites if it exists
-       if (filteredSites.length > 0) {
-         filteredSites = [...filteredSites, newSite];
-       }
+       // Refresh sites data from server to ensure consistency
+       await fetchSites();
+       // Update filtered sites as well
+       filterSites();
        
        showCreateSiteModal = false;
        
@@ -613,16 +621,11 @@ async function fetchCompanies() {
          return;
        }
        
-       // Update the site in the sites array
-       const idx = sites.findIndex(s => s.id === editingSite.id);
-       if (idx !== -1) {
-         sites[idx] = { ...sites[idx], ...editSiteBuffer };
-         // Also update filteredSites if it exists
-         const filteredIdx = filteredSites.findIndex(s => s.id === editingSite.id);
-         if (filteredIdx !== -1) {
-           filteredSites[filteredIdx] = { ...filteredSites[filteredIdx], ...editSiteBuffer };
-         }
-       }
+       // Refresh sites data from server to ensure consistency
+       await fetchSites();
+       // Update filtered sites as well
+       filterSites();
+       
        editingSite = null;
        editSiteBuffer = {};
      } catch (e) {
@@ -655,10 +658,11 @@ async function fetchCompanies() {
          alert(data.error || 'Delete failed');
          return;
        }
-       // Remove the site from the sites array
-       sites = sites.filter(s => s.id !== siteId);
-       // Also remove from filteredSites if it exists
-       filteredSites = filteredSites.filter(s => s.id !== siteId);
+       
+       // Refresh sites data from server to ensure consistency
+       await fetchSites();
+       // Update filtered sites as well
+       filterSites();
      } catch (e) {
        console.error('deleteSite failed', e);
        alert('Server error');
@@ -809,9 +813,12 @@ async function fetchCompanies() {
       const res = await fetch(`${BASE_URL}/api/clients?query=${query}`, { credentials: 'include' });
       const data = await res.json();
 
-      const matches = Array.isArray(data)
-        ? data.map((c: { company_name: string }) => c.company_name)
+      // Filter to only show client companies (not provider or platform companies)
+      const clientCompanies = Array.isArray(data) 
+        ? data.filter((c: any) => c.category === 'client')
         : [];
+
+      const matches = clientCompanies.map((c: { company_name: string }) => c.company_name);
 
       const createOption = `+ Create Company`;
       companySuggestions = [...matches, createOption];
@@ -849,9 +856,12 @@ async function fetchCompanies() {
       const res = await fetch(`${BASE_URL}/api/clients?query=${query}`, { credentials: 'include' });
       const data = await res.json();
 
-      const matches = Array.isArray(data)
-        ? data.map((c: { company_name: string }) => c.company_name)
+      // Filter to only show client companies (not provider or platform companies)
+      const clientCompanies = Array.isArray(data) 
+        ? data.filter((c: any) => c.category === 'client')
         : [];
+
+      const matches = clientCompanies.map((c: { company_name: string }) => c.company_name);
 
       const createOption = `+ Create Company`;
       companyModalSuggestions = [...matches, createOption];
@@ -936,18 +946,32 @@ async function fetchCompanies() {
       const res = await fetch(`${BASE_URL}/api/clients?query=${query}`, { credentials: 'include' });
       const data = await res.json();
 
-      const matches = Array.isArray(data)
-        ? data.map((c: { company_name: string; id: number }) => ({ name: c.company_name, id: c.id }))
+      // Filter to only show client companies (not provider or platform companies)
+      const clientCompanies = Array.isArray(data) 
+        ? data.filter((c: any) => c.category === 'client')
         : [];
 
-      editCompanyParentSuggestions = matches.map(m => m.name);
+      const matches = clientCompanies.map((c: { company_name: string; id: number }) => ({ name: c.company_name, id: c.id }));
+
+      // Always include the "+ Create Company" option, even when no companies match
+      const createOption = `+ Create Company`;
+      editCompanyParentSuggestions = [...matches.map(m => m.name), createOption];
     } catch (err) {
       console.error('Parent company lookup failed:', err);
-      editCompanyParentSuggestions = [];
+      // Even on error, show the create option
+      editCompanyParentSuggestions = ['+ Create Company'];
     }
   }
 
   function selectParentCompany(option: string) {
+    if (option === '+ Create Company') {
+      // Handle create company option - clear the parent company selection
+      editCompanyParentId = null;
+      editCompanyParentSearch = '';
+      editCompanyParentSuggestions = [];
+      return;
+    }
+    
     // Find the company by name to get the ID
     const company = companies.find(c => c.company === option);
     if (company) {
@@ -1187,7 +1211,7 @@ async function fetchCompanies() {
   <div class="top-bar-right">
     {#if user.is_admin}
       <div class="more-menu-container">
-        <button class="button small more-button" on:click={toggleMoreMenu}>
+        <button class="button more-button" on:click={toggleMoreMenu}>
           More ▼
         </button>
         {#if showMoreMenu}
@@ -1401,102 +1425,7 @@ async function fetchCompanies() {
 <div class="content-container">
   <div class="employer-panel">
 
-    <!-- COMPANIES TABLE -->
-    <h2 class="typo-subtitle pb-5">Companies</h2>
-    
 
-    
-    <div class="table-section">
-      <div class="table-header-bar">
-        <div class="button-group">
-          <input
-            type="text"
-            placeholder="Search companies..."
-            class="input-base search-input typo-body"
-            bind:value={companySearchTerm}
-            on:input={filterCompanies}
-          />
-        </div>
-        <div class="button-group" style="gap: 0.5rem;">
-      <button
-        class="button small"
-        class:active={Object.values(companyFilters).some(v => v !== '' && v !== null && v !== undefined)}
-        on:click={() => showCompanyFilterModal = true}
-      >
-        Filter {Object.values(companyFilters).some(v => v !== '' && v !== null && v !== undefined) ? '●' : ''}
-      </button>
-      <button
-        class="button small"
-        on:click={() => window.location.href = `/create-company?from=${encodeURIComponent(window.location.pathname)}`}
-      >
-        New Company
-      </button>
-    </div>
-      </div>
-
-      <div class="table-container">
-        <table class="employer-table">
-          <thead>
-            <tr>
-              <th on:click={() => sortCompaniesBy('company')} class="sortable typo-body" data-sort={companySortColumn === 'company' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Company Name
-              </th>
-              <th on:click={() => sortCompaniesBy('access_code')} class="sortable typo-body" data-sort={companySortColumn === 'access_code' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Company Access Code
-              </th>
-              <th on:click={() => sortCompaniesBy('category')} class="sortable typo-body" data-sort={companySortColumn === 'category' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Category
-              </th>
-              <th on:click={() => sortCompaniesBy('usage')} class="sortable typo-body" data-sort={companySortColumn === 'usage' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Usage
-              </th>
-              <th on:click={() => sortCompaniesBy('user_count')} class="sortable typo-body" data-sort={companySortColumn === 'user_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Users
-              </th>
-              <th on:click={() => sortCompaniesBy('referral_count')} class="sortable typo-body" data-sort={companySortColumn === 'referral_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Referrals
-              </th>
-              <th on:click={() => sortCompaniesBy('created_at')} class="sortable typo-body" data-sort={companySortColumn === 'created_at' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Created
-              </th>
-              <th on:click={() => sortCompaniesBy('parent_company')} class="sortable typo-body" data-sort={companySortColumn === 'parent_company' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-                Parent Company
-              </th>
-              <th class="typo-body">Retest Approval</th>
-              <th class="typo-body">Consult Approval</th>
-                               <th class="typo-body button-cell"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each filteredCompanies as comp (comp.company)}
-              <tr>
-                <td class="typo-body">{comp.company}</td>
-                <td class="typo-body">{comp.access_code || '-'}</td>
-                <td class="typo-body">{comp.category || '-'}</td>
-                <td class="typo-body">{comp.usage}</td>
-                <td class="typo-body">{comp.user_count}</td>
-                <td class="typo-body">{comp.referral_count}</td>
-                <td class="typo-body">
-                  {comp.created_at ? new Date(comp.created_at).toLocaleDateString() : '-'}
-                </td>
-                <td class="typo-body">
-                  {comp.parent_company_name || '-'}
-                </td>
-                <td class="typo-body">
-                  {comp.approval_required_for_retest ? 'Yes' : 'No'}
-                </td>
-                <td class="typo-body">
-                  {comp.approval_required_for_consult ? 'Yes' : 'No'}
-                </td>
-                               <td class="button-cell">
-                  <button class="button small" on:click={() => activeCompany = comp}>Actions</button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </div>
 
     <!-- SITES TABLE -->
     <h2 class="typo-subtitle pt-5 pb-5">Sites</h2>
@@ -1667,6 +1596,106 @@ async function fetchCompanies() {
    </div>
  </div>
 
+<!-- COMPANIES TABLE - OUTSIDE CONTENT CONTAINER FOR TRUE PAGE CENTERING -->
+<div class="companies-table-page-wrapper">
+  <h2 class="typo-subtitle pt-5 pb-5">Companies</h2>
+  <div class="table-section companies-table-section">
+    <div class="table-header-bar">
+      <div class="button-group">
+        <input
+          type="text"
+          placeholder="Search companies..."
+          class="input-base search-input typo-body"
+          bind:value={companySearchTerm}
+          on:input={filterCompanies}
+        />
+      </div>
+      <div class="button-group" style="gap: 0.5rem;">
+        <button
+          class="button small"
+          class:active={Object.values(companyFilters).some(v => v !== '' && v !== null && v !== undefined)}
+          on:click={() => showCompanyFilterModal = true}
+        >
+          Filter {Object.values(companyFilters).some(v => v !== '' && v !== null && v !== undefined) ? '●' : ''}
+        </button>
+        <button
+          class="button small"
+          on:click={() => window.location.href = `/create-company?from=${encodeURIComponent(window.location.pathname)}`}
+        >
+          New Company
+        </button>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table class="employer-table">
+        <thead>
+          <tr>
+            <th on:click={() => sortCompaniesBy('company')} class="sortable typo-body" data-sort={companySortColumn === 'company' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Name
+            </th>
+            <th on:click={() => sortCompaniesBy('access_code')} class="sortable typo-body" data-sort={companySortColumn === 'access_code' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Access Code
+            </th>
+            <th on:click={() => sortCompaniesBy('category')} class="sortable typo-body" data-sort={companySortColumn === 'category' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Category
+            </th>
+            <th on:click={() => sortCompaniesBy('usage')} class="sortable typo-body" data-sort={companySortColumn === 'usage' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Usage
+            </th>
+            <th on:click={() => sortCompaniesBy('user_count')} class="sortable typo-body" data-sort={companySortColumn === 'user_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Users
+            </th>
+            <th on:click={() => sortCompaniesBy('referral_count')} class="sortable typo-body" data-sort={companySortColumn === 'referral_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Referrals
+            </th>
+            <th on:click={() => sortCompaniesBy('created_at')} class="sortable typo-body" data-sort={companySortColumn === 'created_at' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Created
+            </th>
+            <th on:click={() => sortCompaniesBy('parent_company')} class="sortable typo-body" data-sort={companySortColumn === 'parent_company' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Parent Company
+            </th>
+            <th class="typo-body">Retest Approval</th>
+            <th class="typo-body">Consult Approval</th>
+            <th class="typo-body">Send Report to Referral</th>
+            <th class="typo-body button-cell"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each filteredCompanies as comp (comp.company)}
+            <tr>
+              <td class="typo-body">{comp.company}</td>
+              <td class="typo-body">{comp.access_code || '-'}</td>
+              <td class="typo-body">{comp.category || '-'}</td>
+              <td class="typo-body">{comp.usage}</td>
+              <td class="typo-body">{comp.user_count}</td>
+              <td class="typo-body">{comp.referral_count}</td>
+              <td class="typo-body">
+                {comp.created_at ? new Date(comp.created_at).toLocaleDateString() : '-'}
+              </td>
+              <td class="typo-body">
+                {comp.parent_company_name || '-'}
+              </td>
+              <td class="typo-body">
+                {comp.approval_required_for_retest ? 'Yes' : 'No'}
+              </td>
+              <td class="typo-body">
+                {comp.approval_required_for_consult ? 'Yes' : 'No'}
+              </td>
+              <td class="typo-body">
+                {comp.send_report_to_referral ? 'Yes' : 'No'}
+              </td>
+              <td class="button-cell">
+                <button class="button small" on:click={() => activeCompany = comp}>Actions</button>
+              </td>
+             </tr>
+           {/each}
+         </tbody>
+       </table>
+     </div>
+   </div>
+ </div>
+
 <!-- COMPANY EDIT MODAL -->
       {#if showCompanyModal}
         <div class="modal-backdrop" in:fade out:fade>
@@ -1794,6 +1823,7 @@ async function fetchCompanies() {
           editCompanyParentSearch = activeCompany.parent_company_name || '';
           editCompanyApprovalRequired = activeCompany.approval_required_for_retest || false;
           editCompanyConsultApprovalRequired = activeCompany.approval_required_for_consult || false;
+          editCompanySendReportToReferral = activeCompany.send_report_to_referral === true; // Default to false if not set
           showEditCompanyModal = true; 
         }}>Edit Company</button>
         <button class="button small danger" on:click={() => { if (!activeCompany) return; confirmDeleteCompany(activeCompany.company); activeCompany = null; }}>Delete Company</button>
@@ -1873,6 +1903,16 @@ async function fetchCompanies() {
            </label>
          </div>
        </div>
+       
+       <div class="form-group">
+         <label class="input-label" for="edit-company-send-report">Send Report to Referral</label>
+         <div class="checkbox-field">
+           <label class="checkbox-label">
+             <input id="edit-company-send-report" type="checkbox" bind:checked={editCompanySendReportToReferral} />
+             <span class="checkbox-text">Send assessment report to the person who took the test</span>
+           </label>
+         </div>
+       </div>
       <div class="modal-buttons">
                  <button class="button small" disabled={isUpdatingCompany} on:click={async () => {
            // Prevent double-clicking
@@ -1890,7 +1930,8 @@ async function fetchCompanies() {
                  newName: editCompanyName,
                  parentCompanyId: editCompanyParentId,
                  approvalRequiredForRetest: editCompanyApprovalRequired,
-                 approvalRequiredForConsult: editCompanyConsultApprovalRequired
+                 approvalRequiredForConsult: editCompanyConsultApprovalRequired,
+                 sendReportToReferral: editCompanySendReportToReferral
                })
              });
              if (!res.ok) {
@@ -1905,7 +1946,8 @@ async function fetchCompanies() {
                company: editCompanyName, 
                parent_company_id: editCompanyParentId,
                approval_required_for_retest: editCompanyApprovalRequired,
-               approval_required_for_consult: editCompanyConsultApprovalRequired
+               approval_required_for_consult: editCompanyConsultApprovalRequired,
+               send_report_to_referral: editCompanySendReportToReferral
              } : c);
              
              // Also update filteredCompanies if it exists
@@ -1914,7 +1956,8 @@ async function fetchCompanies() {
                company: editCompanyName, 
                parent_company_id: editCompanyParentId,
                approval_required_for_retest: editCompanyApprovalRequired,
-               approval_required_for_consult: editCompanyConsultApprovalRequired
+               approval_required_for_consult: editCompanyConsultApprovalRequired,
+               send_report_to_referral: editCompanySendReportToReferral
              } : c);
              
              showEditCompanyModal = false;
@@ -1949,8 +1992,8 @@ async function fetchCompanies() {
       </div>
       <div class="form-group">
         <label class="input-label" for="site-company">Company</label>
-        <select id="site-company" class="input-base typo-body" style="width: 100%;" bind:value={editSiteBuffer.client_id} required>
-          {#each companies as company}
+        <select id="site-company" class="input-base typo-body" style="width: 100%;" bind:value={editSiteBuffer.company_id} required>
+          {#each companies.filter(c => c.category === 'client') as company}
             <option value={company.company_id} selected={company.company === editSiteBuffer.company_name}>
               {company.company}
             </option>
@@ -2006,8 +2049,8 @@ async function fetchCompanies() {
       </div>
       <div class="form-group">
         <label class="input-label" for="edit-site-company">Company</label>
-        <select id="edit-site-company" class="input-base typo-body" style="width: 100%;" bind:value={editSiteBuffer.client_id} required>
-          {#each companies as company}
+        <select id="edit-site-company" class="input-base typo-body" style="width: 100%;" bind:value={editSiteBuffer.company_id} required>
+          {#each companies.filter(c => c.category === 'client') as company}
             <option value={company.company_id}>{company.company}</option>
           {/each}
         </select>
@@ -2259,7 +2302,6 @@ async function fetchCompanies() {
     </div>
   </div>
 {/if}
-
 <style>
 
 
@@ -2275,9 +2317,6 @@ async function fetchCompanies() {
     border-radius: 8px;
     /* Remove fixed height and overflow - let content determine size */
   }
-
-
-
 
 
 
@@ -2588,5 +2627,110 @@ async function fetchCompanies() {
    .employer-table input[type="checkbox"]:disabled {
      opacity: 0.6;
      cursor: not-allowed;
+   }
+
+   /* Companies table page wrapper - completely outside content container for true page centering */
+   .companies-table-page-wrapper {
+     width: 100%;
+     display: flex;
+     flex-direction: column;
+     align-items: center;
+     margin-top: 2rem;
+     margin-bottom: 4rem; /* Add space between table and bottom of page */
+   }
+
+   /* Companies table specific styling - wide enough for all columns and centered */
+   .companies-table-section {
+     align-items: center; /* Center the table section contents */
+   }
+
+   .companies-table-section .table-container {
+     width: 1440px; /* Keep this */
+     margin: 0 auto;
+     overflow-x: hidden;
+     border: 1px solid #ddd;
+     border-radius: 8px;
+   }
+
+   .companies-table-section .table-header-bar {
+     max-width: 1410px; /* Keep this the same as users table */
+     margin-left: auto;
+     margin-right: auto; /* Center the header bar */
+   }
+
+   .companies-table-section .employer-table {
+     width: 1440px !important; /* Increase to match container */
+     table-layout: fixed !important;
+     margin: 0 auto; /* Ensure table is centered */
+   }
+
+
+
+   /* Column width constraints for companies table */
+   .companies-table-section .employer-table th:nth-child(1), /* Name */
+   .companies-table-section .employer-table td:nth-child(1) {
+     width: 200px;
+   }
+
+   .companies-table-section .employer-table th:nth-child(2), /* Access Code */
+   .companies-table-section .employer-table td:nth-child(2) {
+     width: 120px;
+   }
+
+   .companies-table-section .employer-table th:nth-child(3), /* Category */
+   .companies-table-section .employer-table td:nth-child(3) {
+     width: 100px;
+   }
+
+   .companies-table-section .employer-table th:nth-child(4), /* Usage */
+   .companies-table-section .employer-table td:nth-child(4) {
+     width: 80px;
+     text-align: center;
+   }
+
+   .companies-table-section .employer-table th:nth-child(5), /* Users */
+   .companies-table-section .employer-table td:nth-child(5) {
+     width: 80px;
+     text-align: center;
+   }
+
+   .companies-table-section .employer-table th:nth-child(6), /* Referrals */
+   .companies-table-section .employer-table td:nth-child(6) {
+     width: 100px;
+     text-align: center;
+   }
+
+   .companies-table-section .employer-table th:nth-child(7), /* Created */
+   .companies-table-section .employer-table td:nth-child(7) {
+     width: 100px;
+   }
+
+   .companies-table-section .employer-table th:nth-child(8), /* Parent Company */
+   .companies-table-section .employer-table td:nth-child(8) {
+     width: 150px;
+   }
+
+   .companies-table-section .employer-table th:nth-child(9), /* Retest Approval */
+   .companies-table-section .employer-table td:nth-child(9) {
+     width: 120px;
+     text-align: center;
+   }
+
+   .companies-table-section .employer-table th:nth-child(10), /* Consult Approval */
+   .companies-table-section .employer-table td:nth-child(10) {
+     width: 120px;
+     text-align: center;
+   }
+
+   .companies-table-section .employer-table th:nth-child(11), /* Send Report to Referral */
+   .companies-table-section .employer-table td:nth-child(11) {
+     width: 150px;
+     text-align: center;
+   }
+
+   .companies-table-section .employer-table th:nth-child(12), /* Actions */
+   .companies-table-section .employer-table td:nth-child(12) {
+     width: 100px;
+     text-align: center;
    }
 </style>

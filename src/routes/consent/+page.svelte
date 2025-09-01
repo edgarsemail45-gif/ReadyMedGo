@@ -1,34 +1,28 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import { referralBrandingStore } from '$lib/stores/brandingStore';
+  import ReferralBranding from '$lib/components/ReferralBranding.svelte';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
   let hasConsented = false;
   let showConsentError = false;
   let isSubmitting = false;
+  let isClient = false;
 
   onMount(() => {
     // Only run on client side
     if (typeof window === 'undefined') return;
     
-    // Add comprehensive debugging
-    console.log('=== CONSENT PAGE DEBUGGING ===');
-    console.log('Consent page onMount - checking session data and URL params:');
-    console.log('pendingToken:', sessionStorage.getItem('pendingToken'));
-    console.log('pendingReferralToken:', sessionStorage.getItem('pendingReferralToken'));
-    console.log('pendingAccessCode:', sessionStorage.getItem('pendingAccessCode'));
-    console.log('toolCompleted:', sessionStorage.getItem('toolCompleted'));
-    console.log('hasCompletedQuestionnaire:', sessionStorage.getItem('hasCompletedQuestionnaire'));
+    isClient = true;
     
     // Check URL parameters for referral token
     const urlParams = new URLSearchParams(window.location.search);
     const refToken = urlParams.get('ref');
-    console.log('URL ref parameter:', refToken);
     
     // If we have a referral token in the URL, set it in session storage
     if (refToken && !sessionStorage.getItem('pendingReferralToken')) {
-      console.log('✅ Setting pendingReferralToken from URL:', refToken);
       sessionStorage.setItem('pendingReferralToken', refToken);
     }
     
@@ -37,33 +31,19 @@
     const pendingReferralToken = sessionStorage.getItem('pendingReferralToken');
     const pendingAccessCode = sessionStorage.getItem('pendingAccessCode');
     
-    console.log('=== VALIDATION CHECKS ===');
-    console.log('pendingToken exists:', !!pendingToken);
-    console.log('pendingReferralToken exists:', !!pendingReferralToken);
-    console.log('pendingAccessCode exists:', !!pendingAccessCode);
-    console.log('Any session data exists:', !!(pendingToken || pendingReferralToken || pendingAccessCode));
-    
     if (!pendingToken && !pendingReferralToken && !pendingAccessCode) {
-      console.log('❌ No session data found - redirecting to home');
-      console.log('Session storage contents:', Object.keys(sessionStorage));
       // No valid session data - redirect to home
       window.location.href = '/';
       return;
     }
     
-    console.log('✅ Session data found - staying on consent page');
-    
     // Check if user has already completed the tool - if so, redirect to home
     const toolCompleted = sessionStorage.getItem('toolCompleted');
     if (toolCompleted === 'true') {
-      console.log('❌ Tool already completed - redirecting to home');
       // User has already completed tool - redirect to home
       window.location.href = '/';
       return;
     }
-    
-    console.log('✅ User can proceed with consent');
-    console.log('=== END DEBUGGING ===');
   });
 
   function goToHome() {
@@ -94,9 +74,9 @@
       // Consent is not stored - users must consent every time
       
       // Check if we have pending tokens from the home page
-      const pendingToken = sessionStorage.getItem('pendingToken');
-      const pendingReferralToken = sessionStorage.getItem('pendingReferralToken');
-      const pendingAccessCode = sessionStorage.getItem('pendingAccessCode');
+      const currentPendingToken = sessionStorage.getItem('pendingToken');
+      const currentPendingReferralToken = sessionStorage.getItem('pendingReferralToken');
+      const currentPendingAccessCode = sessionStorage.getItem('pendingAccessCode');
       const pendingCompanyId = sessionStorage.getItem('pendingCompanyId');
       const pendingCompanyName = sessionStorage.getItem('pendingCompanyName');
       
@@ -106,7 +86,7 @@
       
       let redirectUrl = '/tool';
       
-      if (pendingToken) {
+      if (currentPendingToken) {
         // Clear the pending token and company info, then redirect with token
         sessionStorage.removeItem('pendingToken');
         if (pendingCompanyId) {
@@ -117,15 +97,15 @@
           sessionStorage.removeItem('pendingCompanyName');
           sessionStorage.setItem('companyName', pendingCompanyName);
         }
-        redirectUrl = `/tool?token=${encodeURIComponent(pendingToken)}&consent=${encodeURIComponent(consentToken)}`;
-      } else if (pendingReferralToken) {
+        redirectUrl = `/tool?token=${encodeURIComponent(currentPendingToken)}&consent=${encodeURIComponent(consentToken)}`;
+      } else if (currentPendingReferralToken) {
         // Clear the pending referral token and redirect with it
         sessionStorage.removeItem('pendingReferralToken');
-        redirectUrl = `/tool?ref=${encodeURIComponent(pendingReferralToken)}&consent=${encodeURIComponent(consentToken)}`;
-      } else if (pendingAccessCode) {
+        redirectUrl = `/tool?ref=${encodeURIComponent(currentPendingReferralToken)}&consent=${encodeURIComponent(consentToken)}`;
+      } else if (currentPendingAccessCode) {
         // Clear the pending access code and redirect to tool with access code
         sessionStorage.removeItem('pendingAccessCode');
-        redirectUrl = `/tool?accessCode=${encodeURIComponent(pendingAccessCode)}&consent=${encodeURIComponent(consentToken)}`;
+        redirectUrl = `/tool?accessCode=${encodeURIComponent(currentPendingAccessCode)}&consent=${encodeURIComponent(consentToken)}`;
       }
       
       // Redirect to tool page with appropriate parameters
@@ -143,24 +123,31 @@
   }
 </script>
 
-<div class="form-screen">
-  <div class="top-bar">
-    <div class="top-bar-left">
-      <button class="button" on:click={goToHome}>← Home</button>
-    </div>
+  <div class="form-screen">
+    <!-- Apply referral branding if available -->
+    {#if isClient}
+      <ReferralBranding accessCode={sessionStorage.getItem('pendingAccessCode') || sessionStorage.getItem('pendingReferralToken')} baseUrl={BASE_URL} />
+    {/if}
+    
+    <div class="top-bar">
+      <div class="top-bar-left">
+        <button class="button" on:click={goToHome}>← Home</button>
+      </div>
 
-    <div class="logo">
-      <span>Ready</span>Med<span>Go</span>
+      <div class="logo">
+        <span>Ready</span>Med<span>Go</span>
+      </div>
     </div>
-  </div>
 
   <div class="card form-card" in:fade={{ duration: 300 }}>
-    <h1 class="typo-title">READYMEDGO CONSENT FORM</h1>
+    <h1 class="typo-title">CONSENT FORM</h1>
     
     <div class="consent-content">
       <div class="consent-intro">
         <p class="typo-body">
-          Your employer has identified a need to assess the impact of medications on workplace safety and has engaged ReadyMedGo to evaluate potential drug interactions and their effects on fitness for duty.
+          Your employer has identified a need to assess the impact of medications on workplace safety and has engaged 
+          <strong>{#if isClient && $referralBrandingStore.branding?.providerInfo?.providerName}{$referralBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> 
+          to evaluate potential drug interactions and their effects on fitness for duty.
         </p>
       </div>
 
@@ -178,13 +165,13 @@
       </div>
 
       <div class="consent-section">
-        <h3 class="typo-subtitle">DECLARATION & AUTHORITY TO RELEASE MEDICAL INFORMATION</h3>
+        <h3 class="typo-subtitle">Declaration & Authority to Release Medical Information</h3>
         <div class="consent-paragraphs">
           <p class="typo-body">
-            I authorise ReadyMedGo to collect and process my medication information for this assessment.
+            I authorise <strong>{#if isClient && $referralBrandingStore.branding?.providerInfo?.providerName}{$referralBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> to collect and process my medication information for this assessment.
           </p>
           <p class="typo-body">
-            I understand that ReadyMedGo may contact my treating doctor(s) or healthcare providers to obtain additional information and that assessment results may be shared with my employer and/or relevant personnel for workplace safety purposes.
+            I understand that <strong>{#if isClient && $referralBrandingStore.branding?.providerInfo?.providerName}{$referralBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> may contact my treating doctor(s) or healthcare providers to obtain additional information and that assessment results may be shared with my employer and/or relevant personnel for workplace safety purposes.
           </p>
           <p class="typo-body">
             I understand that my information will be treated with respect for privacy and confidentiality in accordance with applicable privacy laws.
@@ -214,6 +201,8 @@
         {/if}
       </div>
 
+
+
       <div class="action-buttons">
         <button
           class="button"
@@ -229,7 +218,7 @@
 
 <style>
   .consent-content {
-    max-width: 800px;
+    max-width: 700px;
     margin: 0 auto;
     padding: 0 1rem;
   }
@@ -240,38 +229,46 @@
   }
 
   .typo-title {
-    margin-bottom: 2.5rem;
+    margin-bottom: 1.5rem;
     color: var(--color-text-dark, #333);
+    text-align: center;
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.2;
   }
 
   .consent-intro {
-    margin-bottom: 2.5rem;
-    padding-bottom: 1.5rem;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
     border-bottom: 1px solid #e9ecef;
   }
 
   .consent-intro p {
-    font-size: 1.1rem;
-    line-height: 1.6;
-    color: #555;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: #444;
     text-align: left;
+    margin: 0;
   }
 
   .consent-section {
-    margin-bottom: 2.5rem;
-    padding-bottom: 2rem;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
     border-bottom: 1px solid #e9ecef;
   }
 
   .consent-section:last-of-type {
     border-bottom: none;
-    margin-bottom: 2rem;
+    margin-bottom: 1rem;
   }
 
   .consent-section h3 {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1rem;
     color: var(--color-text-dark, #333);
     text-align: left;
+    font-size: 1.1rem;
+    font-weight: 600;
+    line-height: 1.3;
   }
 
   .consent-paragraphs {
@@ -282,28 +279,30 @@
 
   .consent-paragraphs p {
     margin: 0;
-    line-height: 1.6;
-    color: #555;
+    line-height: 1.5;
+    color: #444;
     text-align: left;
+    font-size: 0.85rem;
   }
 
   .consent-list {
-    margin: 1.5rem 0;
-    padding-left: 2rem;
+    margin: 1rem 0;
+    padding-left: 1.5rem;
   }
 
   .consent-list li {
-    margin-bottom: 0.75rem;
-    line-height: 1.6;
-    color: #555;
+    margin-bottom: 0.5rem;
+    line-height: 1.4;
+    color: #444;
+    font-size: 0.85rem;
   }
 
   .consent-checkbox {
-    margin: 3rem 0;
-    padding: 2rem;
+    margin: 1.5rem 0;
+    padding: 1.5rem;
     background: #f8f9fa;
-    border-radius: 12px;
-    border: 2px solid #e9ecef;
+    border-radius: 8px;
+    border: 1px solid #e9ecef;
     text-align: center;
   }
 
@@ -311,7 +310,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1rem;
+    gap: 1.25rem;
     cursor: pointer;
     width: 100%;
   }
@@ -324,80 +323,165 @@
 
   .checkbox-label input[type="checkbox"] {
     margin: 0;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     cursor: pointer;
-    accent-color: #007bff;
+    accent-color: var(--color-primary, #007bff);
   }
 
   .checkbox-text {
     color: #333;
-    font-size: 1rem;
-    line-height: 1.5;
+    font-size: 0.95rem;
+    line-height: 1.6;
     text-align: center;
     max-width: 100%;
     font-weight: 500;
+    padding: 0 0.5rem;
   }
 
   .error-message {
     color: #dc3545;
     margin-top: 1rem;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: 500;
+    text-align: center;
   }
 
   .action-buttons {
     text-align: center;
-    margin: 2.5rem 0 1rem 0;
+    margin: 2rem 0 1rem 0;
   }
 
   .action-buttons .button {
-    font-size: 1.1rem;
-    padding: 1.25rem 2.5rem;
-    min-width: 280px;
+    font-size: 1rem;
+    padding: 1rem 2rem;
+    min-width: 260px;
     border-radius: 8px;
     font-weight: 600;
+    background: var(--color-primary, #007bff);
+    color: white;
+    border: none;
+    transition: all 0.2s ease;
+  }
+
+  .action-buttons .button:hover:not(:disabled) {
+    background: var(--color-primary-dark, #0056b3);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
   }
 
   .action-buttons .button:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
   }
 
   /* Mobile responsiveness */
   @media (max-width: 768px) {
+    .form-screen {
+      padding: 1.5rem 0.5rem 1rem;
+      min-height: calc(100vh - 60px);
+    }
+
     .consent-content {
       padding: 0 0.5rem;
+      max-width: 100%;
     }
 
     .form-card {
-      padding: 1.5rem;
-      margin-top: 1rem;
+      padding: 1.25rem;
+      margin: 1.5rem 0.5rem 0.75rem 0.5rem;
+      width: calc(100% - 1rem);
+      max-width: none;
+    }
+
+    .typo-title {
+      font-size: 1.4rem;
+      margin-bottom: 1.5rem;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .consent-intro {
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+    }
+
+    .consent-section {
+      margin-bottom: 1.5rem;
+    }
+
+    .consent-section h3 {
+      font-size: 1.1rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .consent-paragraphs p {
+      margin-bottom: 0.75rem;
+      line-height: 1.4;
+    }
+
+    .consent-list {
+      padding-left: 1.25rem;
+      margin: 0.75rem 0;
+    }
+
+    .consent-list li {
+      margin-bottom: 0.5rem;
+      line-height: 1.3;
     }
 
     .consent-checkbox {
-      margin: 2rem 0;
-      padding: 1.5rem;
+      margin: 1.5rem 0;
+      padding: 1.25rem;
+      border-radius: 6px;
     }
 
     .checkbox-label {
       gap: 0.75rem;
     }
 
-    .action-buttons .button {
-      width: 100%;
-      max-width: 300px;
-      padding: 1rem 2rem;
+    .checkbox-label input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
     }
 
-    .consent-list {
-      padding-left: 1.5rem;
+    .checkbox-text {
+      font-size: 0.85rem;
+      line-height: 1.4;
+      padding: 0 0.5rem;
+    }
+
+    .action-buttons {
+      margin: 1.5rem 0 0.75rem 0;
+    }
+
+    .action-buttons .button {
+      width: 100%;
+      max-width: 100%;
+      padding: 0.875rem 1.25rem;
+      font-size: 0.9rem;
+      border-radius: 6px;
+      min-width: auto;
+    }
+
+    .error-message {
+      margin-top: 0.5rem;
+      font-size: 0.8rem;
+      padding: 0 0.5rem;
     }
   }
 
   @media (max-width: 480px) {
+    .form-screen {
+      padding: 1rem 0.25rem 0.75rem;
+    }
+
     .form-card {
-      padding: 1rem;
+      padding: 0.875rem;
+      margin: 1rem 0.25rem 0.5rem 0.25rem;
+      width: calc(100% - 0.5rem);
     }
 
     .consent-content {
@@ -405,8 +489,71 @@
     }
 
     .typo-title {
-      font-size: 1.5rem;
-      margin-bottom: 2rem;
+      font-size: 1.3rem;
+      margin-bottom: 1rem;
+    }
+
+    .consent-intro {
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+    }
+
+    .consent-section {
+      margin-bottom: 1rem;
+    }
+
+    .consent-section h3 {
+      font-size: 1rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .consent-paragraphs p {
+      margin-bottom: 0.5rem;
+      font-size: 0.8rem;
+      line-height: 1.3;
+    }
+
+    .consent-list {
+      padding-left: 1rem;
+      margin: 0.5rem 0;
+    }
+
+    .consent-list li {
+      margin-bottom: 0.375rem;
+      font-size: 0.8rem;
+    }
+
+    .consent-checkbox {
+      margin: 1rem 0;
+      padding: 0.875rem;
+    }
+
+    .checkbox-label {
+      gap: 0.5rem;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+    }
+
+    .checkbox-text {
+      font-size: 0.8rem;
+      padding: 0 0.25rem;
+    }
+
+    .action-buttons {
+      margin: 1rem 0 0.5rem 0;
+    }
+
+    .action-buttons .button {
+      padding: 0.75rem 1rem;
+      font-size: 0.85rem;
+    }
+
+    .error-message {
+      font-size: 0.75rem;
+      padding: 0 0.25rem;
     }
   }
 </style>

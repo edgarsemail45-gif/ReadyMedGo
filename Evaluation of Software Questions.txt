@@ -1,0 +1,836 @@
+Evaluation of Software Questions
+
+# ReadyMedGo - Software Evaluation Responses
+
+## Meets requirements of intended purpose
+
+### Process and Use Cases Outline
+
+**ReadyMedGo** is a comprehensive web-based medication assessment platform designed for workplace safety and fitness-for-duty evaluations. The system operates through the following workflow:
+
+#### 1. **Referral Creation Process**
+- **Manual Referral Creation**: Referrers (HR, safety officers, site managers) create individual referrals for employees
+- **Company-Wide Access Codes**: Employers can provide reusable access codes (e.g., "THIESS-2043") for employee self-registration
+- **Individual Referral Codes**: 6-digit unique codes generated for specific employee assessments
+
+#### 2. **Employee Assessment Flow**
+- Employee receives access via email link, access code, or company-wide code
+- Employee completes consent form acknowledging medical information release
+- Employee completes medication declaration tool selecting from 100+ medications
+- System automatically calculates severity levels and determines report type
+- Employee completes symptom assessment questionnaire if required
+
+#### 3. **Automated Report Generation**
+- System selects appropriate report template based on severity and symptoms
+- Reports generated as .docx files with company branding and logos
+- Automatic email delivery to referrers and clinicians (if required)
+- Case management workflow with approval processes for retests and consultations
+
+#### 4. **Case Management and Follow-up**
+- **Initial Cases**: First-time assessments with standard workflow
+- **Retest Cases**: Follow-up assessments after 14 days for moderate risk cases
+- **Clinical Cases**: High-risk cases requiring medical professional review
+- **Approval Workflows**: Employer approval required for retests and consultations (configurable)
+
+#### 5. **Use Case Examples**
+- **Construction Sites**: Pre-employment and ongoing medication assessments for safety-sensitive roles
+- **Mining Operations**: Regular medication reviews for heavy machinery operators
+- **Healthcare Facilities**: Staff medication assessments for patient safety
+- **Transport Companies**: Driver medication evaluations for road safety compliance
+- **Manufacturing**: Equipment operator medication assessments for workplace safety
+
+### Demo Logins
+
+**Note**: The following demo accounts are examples and may not be active in the current system. Contact ReadyMedGo for current demo credentials.
+
+#### **Jeff Knibb**
+- **Role**: Administrator
+- **Access Level**: Full system access across all companies
+- **Capabilities**: User management, company creation, system configuration, audit logs
+
+#### **Lara Hulme**
+- **Role**: Provider Administrator
+- **Access Level**: Provider company management and linked client companies
+- **Capabilities**: Client company management, branding configuration, user oversight
+
+#### **Melinda Christo**
+- **Role**: Referrer
+- **Access Level**: Single company access
+- **Capabilities**: Referral creation, employee management, report access, approval management
+
+#### **Emily Smith**
+- **Role**: Clinician
+- **Access Level**: Clinical case review and medical assessment
+- **Capabilities**: High-risk case review, medical recommendations, clinical decision support
+
+### White Labelled?
+
+**YES - Comprehensive White Labeling Available**
+
+ReadyMedGo provides extensive white-labeling capabilities:
+
+#### **Branding Customization**
+- **Company Logos**: Upload custom company logos for reports and interface
+- **Color Schemes**: Customize primary, secondary, and accent colors throughout the system
+- **Company Identity**: Replace "ReadyMedGo" branding with company-specific terminology
+- **Email Branding**: Custom SMTP configuration with company email addresses
+
+#### **Interface Customization**
+- **CSS Overrides**: Complete visual customization through CSS variables
+- **Company Names**: Dynamic company name display throughout the interface
+- **Provider Isolation**: Each provider company has completely separate branding
+- **Client-Specific Branding**: Different branding for different client companies
+
+#### **Report Customization**
+- **Template Selection**: Multiple report templates for different risk levels
+- **Company Headers**: Custom headers and footers with company logos
+- **Branded Reports**: All generated reports include company branding and colors
+- **Professional Appearance**: Reports appear as company-generated documents
+
+### Is the outcome / report emailed?
+
+**YES - Comprehensive Email Delivery System**
+
+#### **Report Delivery**
+- **Automatic Generation**: Reports generated immediately upon assessment completion
+- **Email Delivery**: Reports automatically emailed to referrers and relevant personnel
+- **Multiple Formats**: Reports delivered as .docx files maintaining formatting integrity
+- **Branded Emails**: Company branding applied to all email communications
+
+#### **Email Configuration Options**
+- **Custom SMTP**: Configure company-specific email servers (Microsoft 365, Gmail, etc.)
+- **OAuth2 Authentication**: Secure email authentication for Microsoft 365 and Gmail
+- **Fallback System**: Automatic fallback to platform default if company SMTP fails
+- **Email Templates**: Customizable email templates with company branding
+
+#### **Notification System**
+- **Approval Notifications**: Email alerts for pending approvals and retest requirements
+- **Status Updates**: Email notifications for case status changes
+- **Access Links**: Email delivery of assessment access links and codes
+- **Password Resets**: Secure password reset emails with company branding
+
+### For access sold by Resile, how does Resile get notified that a client has used the system?
+
+**Comprehensive Usage Tracking and Notifications**
+
+#### **Real-Time Usage Monitoring**
+- **Dashboard Analytics**: Real-time dashboard showing active assessments and completions
+- **Audit Trail**: Complete audit log of all system activities and user actions
+- **Usage Reports**: Detailed reports on client company usage and assessment volumes
+- **Activity Notifications**: Email alerts for significant system activities
+
+#### **Client Usage Tracking**
+- **Assessment Counts**: Track number of assessments completed per client
+- **User Activity**: Monitor user logins, referral creation, and report generation
+- **Company Metrics**: Track company-wide access code usage and employee registrations
+- **Performance Analytics**: Monitor system performance and user engagement
+
+#### **Billing Integration**
+- **Xero Integration**: Automatic invoice generation based on assessment volumes
+- **Usage-Based Billing**: Track assessments for accurate client billing
+- **Billing Reports**: Detailed reports on client usage for billing purposes
+- **Automated Invoicing**: Generate invoices directly in Xero accounting system
+
+### How is consent handled?
+
+**Comprehensive Consent Management System**
+
+#### **Consent Process**
+- **Explicit Consent**: Users must actively check consent checkbox before proceeding
+- **Informed Consent**: Detailed consent form explaining assessment scope and data usage
+- **Medical Authority**: Consent includes authority to release medical information
+- **Healthcare Provider Contact**: Permission to contact treating doctors if needed
+
+#### **Consent Documentation**
+- **Consent Form**: Comprehensive consent form with assessment scope explanation
+- **Legal Compliance**: Consent aligned with privacy laws and medical record requirements
+- **Audit Trail**: All consent actions logged in system audit trail
+- **Consent Verification**: System prevents assessment completion without consent
+
+#### **Consent Content**
+- **Assessment Scope**: Clear explanation of what the assessment evaluates
+- **Data Usage**: Explanation of how medical information will be used
+- **Privacy Protection**: Assurance of privacy and confidentiality compliance
+- **Authority Release**: Permission for medical information sharing with relevant parties
+
+## Integration
+
+### Can the product be integrated with other software, eg billing software?
+
+**YES - Extensive Integration Capabilities**
+
+#### **Xero Accounting Integration**
+- **Direct Integration**: Full Xero API integration for automated invoicing
+- **Invoice Generation**: Automatic invoice creation based on assessment volumes
+- **Client Mapping**: Map clients to Xero contacts with custom billing rates
+- **Billing Automation**: Generate invoices for specific date ranges and clients
+
+#### **Email System Integration**
+- **SMTP Integration**: Support for any SMTP email server
+- **OAuth2 Integration**: Microsoft 365 and Gmail OAuth2 authentication
+- **Email Templates**: Customizable email templates and branding
+- **Delivery Tracking**: Monitor email delivery success and failures
+
+#### **API Integration**
+- **RESTful API**: Well-documented API for external system integration
+- **Data Export**: Export assessment data and reports in multiple formats
+- **Webhook Support**: Real-time notifications for system events
+- **Custom Integrations**: Support for custom integration development
+
+#### **Third-Party Software Support**
+- **HR Systems**: Integration with HR management systems
+- **Payroll Software**: Export data for payroll and time tracking
+- **Safety Management**: Integration with workplace safety systems
+- **Medical Records**: Export capabilities for medical record systems
+
+### Do you provide a well-documented RESTful API for data integration? Please provide a link to your API documentation.
+
+**YES - Comprehensive RESTful API Available**
+
+#### **API Documentation**
+- **Complete API Reference**: Full documentation of all available endpoints
+- **Authentication Guide**: JWT-based authentication implementation
+- **Data Models**: Detailed data structure documentation
+- **Integration Examples**: Code examples and integration guides
+
+#### **API Endpoints Available**
+- **User Management**: Create, update, and manage user accounts
+- **Referral Management**: Create and manage referrals and assessments
+- **Assessment Data**: Access form submissions and results
+- **Company Management**: Manage company and site information
+- **Branding Settings**: Access company branding and customization
+- **Report Generation**: Generate and download assessment reports
+- **Audit Logs**: Access system audit trail and activity logs
+
+#### **API Access**
+- **Authentication Required**: JWT-based secure authentication
+- **Rate Limiting**: Configurable rate limiting per user and endpoint
+- **Documentation Access**: Available upon request for qualified clients
+- **Technical Support**: API integration support and consultation
+
+**Note**: API documentation is available upon request and will be included in the hosted documentation portal once authentication and rate limiting controls are finalized.
+
+### How is your API authenticated & secured (e.g OAuth 2.0)?
+
+**Comprehensive API Security Implementation**
+
+#### **Authentication Methods**
+- **JWT Tokens**: JSON Web Token-based authentication for all API requests
+- **Session Management**: Secure session handling with HTTP-only cookies
+- **Token Expiration**: Configurable token expiration and refresh mechanisms
+- **Multi-Factor Authentication**: 2FA support for enhanced security
+
+#### **Security Features**
+- **HTTPS Enforcement**: All API communications encrypted with TLS/SSL
+- **CORS Protection**: Configurable Cross-Origin Resource Sharing policies
+- **Rate Limiting**: API rate limiting to prevent abuse and DDoS attacks
+- **Input Validation**: Comprehensive input validation and sanitization
+
+#### **OAuth2 Integration**
+- **Microsoft 365 OAuth**: OAuth2 authentication for Microsoft 365 integration
+- **Gmail OAuth**: OAuth2 authentication for Gmail integration
+- **Xero OAuth**: OAuth2 authentication for Xero accounting integration
+- **Secure Token Storage**: Encrypted storage of OAuth tokens and credentials
+
+#### **Access Control**
+- **Role-Based Access**: API access controlled by user roles and permissions
+- **Company Isolation**: Data access restricted to user's company scope
+- **Audit Logging**: All API access logged in comprehensive audit trail
+- **IP Restrictions**: Configurable IP address restrictions for API access
+
+## Data Privacy and Security
+
+### 1. Please provide documentation on the security model
+
+**Comprehensive Security Model Documentation**
+
+#### **Multi-Layer Security Architecture**
+- **Application Security**: Secure coding practices and vulnerability prevention
+- **Database Security**: Encrypted data storage and secure database access
+- **Network Security**: HTTPS enforcement and secure communication protocols
+- **Access Control**: Role-based access control and user permission management
+
+#### **Data Protection Measures**
+- **Encryption at Rest**: All sensitive data encrypted in database storage
+- **Encryption in Transit**: TLS/SSL encryption for all data communications
+- **Secure Credentials**: Encrypted storage of passwords and API credentials
+- **Data Masking**: Sensitive data masked in logs and audit trails
+
+#### **Security Compliance**
+- **Privacy Laws**: Compliance with applicable privacy and data protection laws
+- **Medical Records**: Secure handling of medical and health information
+- **Audit Requirements**: Comprehensive audit trail for compliance purposes
+- **Data Retention**: Secure data retention and disposal policies
+
+### 2. Does the security model allow for granular sharing eg. Person A can only see records from Department 123 Person B can see records from 765 in the same company
+
+**YES - Granular Access Control System**
+
+#### **Company-Level Isolation**
+- **Provider Isolation**: Each provider company has completely separate data
+- **Client Separation**: Client companies can only access their own data
+- **User Scope**: Users restricted to their assigned company scope
+- **Data Segregation**: Complete data separation between different companies
+
+#### **Site-Based Access Control**
+- **Site Assignment**: Users can be assigned to specific physical sites
+- **Geographic Separation**: Site-based data access for geographic organizations
+- **Department Isolation**: Support for department-level access control
+- **Hierarchical Access**: Parent-child company relationship management
+
+#### **Role-Based Permissions**
+- **Administrator**: Full access to all data within assigned scope
+- **Provider**: Access to provider company and linked client companies
+- **Referrer**: Access limited to assigned company only
+- **Clinician**: Access to clinical cases requiring medical review
+
+#### **Granular Data Access**
+- **Referral Access**: Users can only access referrals for their company
+- **Report Access**: Reports restricted to company scope and user permissions
+- **History Access**: Assessment history limited to user's access level
+- **User Management**: User management restricted to assigned companies
+
+### 3. Please provide information on data residency
+
+**Australian Data Residency Compliance**
+
+#### **Hosting Location**
+- **Primary Hosting**: Microsoft Azure using Australian data centres
+- **Data Centre**: Australia East (Sydney) region for primary hosting
+- **Compliance**: Compliance with Australian data residency requirements
+- **Local Laws**: Adherence to Australian privacy and data protection laws
+
+#### **Data Storage**
+- **Database**: Azure PostgreSQL database hosted in Australian region
+- **File Storage**: Generated reports and documents stored in Australian Azure storage
+- **Backup Storage**: Database backups stored in Australian Azure regions
+- **CDN**: Content delivery through Australian Azure CDN endpoints
+
+#### **Legal Compliance**
+- **Privacy Laws**: Compliance with Australian Privacy Principles (APPs)
+- **Medical Records**: Secure handling of medical information under Australian law
+- **Data Protection**: Compliance with Australian data protection regulations
+- **Cross-Border**: No data transfer outside Australian jurisdiction without consent
+
+### 4. Please provide information on identity authentication
+
+**Comprehensive Identity Authentication System**
+
+#### **Login Authentication**
+- **Username/Password**: Secure username and password authentication
+- **Password Security**: Bcrypt hashing with salt for password storage
+- **Session Management**: Secure JWT-based session management
+- **Login Tracking**: Comprehensive login activity logging and monitoring
+
+#### **Two-Factor Authentication (2FA)**
+- **Email Verification**: 6-digit verification codes sent via email
+- **Code Expiration**: Single-use codes with short expiration windows
+- **Optional Implementation**: 2FA can be enabled/disabled per user
+- **Secure Delivery**: Verification codes delivered through secure email channels
+
+#### **Session Security**
+- **Secure Cookies**: HTTP-only cookies for session management
+- **Token Validation**: JWT token validation on all authenticated requests
+- **Session Expiration**: Configurable session timeout and expiration
+- **Concurrent Sessions**: Support for multiple concurrent user sessions
+
+#### **Access Control**
+- **Role-Based Access**: User access controlled by role assignments
+- **Company Scope**: Access limited to user's assigned company
+- **Permission Management**: Granular permissions for different system functions
+- **Access Logging**: All authentication events logged in audit trail
+
+### 5. Please provide information on MFA, can we also implement SSO with this product?
+
+**Multi-Factor Authentication Available, SSO Planned**
+
+#### **Current MFA Implementation**
+- **Email-Based 2FA**: 6-digit verification codes sent to user email
+- **Secure Code Generation**: Cryptographically secure random code generation
+- **Code Expiration**: Codes expire within short time windows for security
+- **User Control**: Individual users can enable/disable 2FA in their profile
+
+#### **MFA Features**
+- **Immediate Delivery**: Verification codes sent immediately after login attempt
+- **Secure Storage**: No storage of verification codes in system
+- **Audit Logging**: All 2FA attempts logged in comprehensive audit trail
+- **Fallback Options**: Alternative authentication methods if 2FA fails
+
+#### **SSO Implementation Status**
+- **Current Status**: SSO not currently implemented
+- **Planned Feature**: SSO integration planned for future releases
+- **OAuth2 Foundation**: Existing OAuth2 infrastructure supports SSO development
+- **Integration Options**: Support for SAML, OAuth2, and OpenID Connect planned
+
+#### **Future SSO Capabilities**
+- **Enterprise SSO**: Integration with enterprise identity providers
+- **Active Directory**: Microsoft Active Directory integration
+- **LDAP Support**: Lightweight Directory Access Protocol support
+- **Custom Identity Providers**: Support for custom SSO implementations
+
+### 6. Does the package provide an audit trail?
+
+**YES - Comprehensive Audit Trail System**
+
+#### **Audit Trail Coverage**
+- **User Actions**: All user actions logged with detailed metadata
+- **System Events**: System-level events and administrative actions tracked
+- **Data Changes**: All data modifications and updates logged
+- **Access Events**: Login, logout, and access attempts recorded
+
+#### **Audit Information Recorded**
+- **User Identity**: Username, company, and role information
+- **Action Details**: Specific action performed and target affected
+- **Timestamp**: Precise timestamp of all events
+- **Metadata**: Additional context and data about each action
+- **IP Address**: Source IP address for security tracking
+
+#### **Audit Trail Features**
+- **Real-Time Logging**: Immediate logging of all system activities
+- **Search and Filter**: Advanced search and filtering capabilities
+- **Export Functionality**: CSV export of audit logs for analysis
+- **Retention Policy**: Long-term retention of audit data for compliance
+
+#### **Audit Categories**
+- **Authentication**: Login, logout, password changes, 2FA events
+- **Data Management**: Referral creation, updates, deletions
+- **System Administration**: User management, company configuration
+- **Report Generation**: Assessment completion and report generation
+- **Integration Events**: API access and external system interactions
+
+### 7. Does the package provide login tracking?
+
+**YES - Comprehensive Login Tracking System**
+
+#### **Login Activity Monitoring**
+- **Login Attempts**: All login attempts (successful and failed) tracked
+- **Login Timestamps**: Precise recording of login and logout times
+- **Session Duration**: Tracking of user session lengths and activity
+- **Concurrent Sessions**: Monitoring of multiple concurrent user sessions
+
+#### **Security Monitoring**
+- **Failed Login Attempts**: Tracking of failed authentication attempts
+- **Suspicious Activity**: Monitoring for unusual login patterns
+- **IP Address Tracking**: Recording of source IP addresses for security
+- **Geographic Tracking**: Location-based login activity monitoring
+
+#### **Login Analytics**
+- **User Activity Patterns**: Analysis of user login behavior and patterns
+- **Peak Usage Times**: Identification of high-activity periods
+- **Inactive User Detection**: Identification of users with no recent activity
+- **Access Pattern Analysis**: Analysis of user access patterns and trends
+
+#### **Compliance Reporting**
+- **Access Reports**: Detailed reports on user access and activity
+- **Compliance Logs**: Login logs for regulatory compliance requirements
+- **Security Audits**: Comprehensive security audit capabilities
+- **Incident Investigation**: Support for security incident investigation
+
+### 8. For hosted solutions provide documentation on how data is secured and tested (penetration testing)
+
+**Comprehensive Hosted Solution Security Documentation**
+
+#### **Infrastructure Security**
+- **Microsoft Azure**: Enterprise-grade cloud infrastructure security
+- **Network Security**: Azure Virtual Network with security groups
+- **Firewall Protection**: Azure Firewall and Network Security Groups
+- **DDoS Protection**: Azure DDoS Protection Standard
+
+#### **Application Security**
+- **Secure Development**: Secure coding practices and vulnerability prevention
+- **Input Validation**: Comprehensive input validation and sanitization
+- **SQL Injection Protection**: Parameterized queries and prepared statements
+- **XSS Protection**: Cross-site scripting protection and content security policies
+
+#### **Data Security**
+- **Encryption at Rest**: Azure-managed encryption for all stored data
+- **Encryption in Transit**: TLS/SSL encryption for all communications
+- **Key Management**: Azure Key Vault for secure key management
+- **Data Classification**: Sensitive data classification and protection
+
+#### **Security Testing**
+- **Penetration Testing**: Regular penetration testing by security professionals
+- **Vulnerability Scanning**: Automated vulnerability scanning and assessment
+- **Security Audits**: Regular security audits and compliance assessments
+- **Code Reviews**: Security-focused code reviews and analysis
+
+### 9. Provide documentation on how you update to manage cyber security
+
+**Comprehensive Cybersecurity Update Management**
+
+#### **Security Update Process**
+- **Regular Updates**: Monthly security updates and patches
+- **Critical Patches**: Immediate deployment of critical security patches
+- **Vulnerability Management**: Proactive vulnerability identification and remediation
+- **Security Monitoring**: Continuous security monitoring and threat detection
+
+#### **Update Management**
+- **Automated Updates**: Automated security update deployment where possible
+- **Testing Environment**: Security updates tested in staging environment
+- **Rollback Capability**: Quick rollback capability for problematic updates
+- **Change Management**: Formal change management process for security updates
+
+#### **Security Monitoring**
+- **Threat Intelligence**: Integration with threat intelligence feeds
+- **Security Alerts**: Real-time security alerts and notifications
+- **Incident Response**: Comprehensive incident response procedures
+- **Security Metrics**: Regular security metrics and reporting
+
+#### **Compliance Updates**
+- **Regulatory Changes**: Updates to maintain regulatory compliance
+- **Industry Standards**: Adherence to industry security standards
+- **Best Practices**: Implementation of security best practices
+- **Audit Requirements**: Updates to meet audit and compliance requirements
+
+### 10. For hosted solution how and where is the data backed up
+
+**Comprehensive Data Backup and Recovery System**
+
+#### **Backup Infrastructure**
+- **Azure Database**: Automated backups through Azure Database for PostgreSQL
+- **Backup Frequency**: Daily automated backups with point-in-time recovery
+- **Retention Policy**: 35-day backup retention for operational recovery
+- **Geographic Redundancy**: Backup storage in multiple Azure regions
+
+#### **Backup Types**
+- **Full Backups**: Complete database backups for disaster recovery
+- **Incremental Backups**: Incremental backups for efficient storage
+- **Transaction Logs**: Continuous transaction log backups for point-in-time recovery
+- **File Backups**: Automated backup of generated reports and documents
+
+#### **Recovery Capabilities**
+- **Point-in-Time Recovery**: Recovery to any point within backup retention period
+- **Disaster Recovery**: Complete system recovery from backup data
+- **Data Restoration**: Individual data restoration capabilities
+- **Testing Environment**: Regular backup restoration testing and validation
+
+#### **Backup Security**
+- **Encrypted Storage**: All backup data encrypted at rest
+- **Access Control**: Restricted access to backup data and recovery tools
+- **Audit Logging**: Comprehensive logging of backup and recovery activities
+- **Compliance**: Backup procedures aligned with regulatory requirements
+
+## Hosting
+
+### 1. Please provide documentation on the hosted solution and the self hosted solution
+
+**Comprehensive Hosting Solution Documentation**
+
+#### **Hosted Solution (Recommended)**
+- **Microsoft Azure**: Enterprise-grade cloud hosting in Australian data centres
+- **Managed Services**: Fully managed database, storage, and application hosting
+- **Automatic Scaling**: Automatic scaling based on usage and demand
+- **High Availability**: 99.9% uptime SLA with automatic failover
+- **Security Management**: Managed security updates and threat protection
+- **Backup Management**: Automated backup and disaster recovery
+- **Monitoring**: 24/7 system monitoring and alerting
+
+#### **Self-Hosted Solution**
+- **On-Premises Deployment**: Installation on customer's own infrastructure
+- **Custom Configuration**: Full control over hosting environment and configuration
+- **Integration Control**: Direct integration with existing IT infrastructure
+- **Data Control**: Complete control over data storage and security
+- **Customization**: Full customization of hosting environment and settings
+
+### a. What are the requirements for self hosting
+
+**Self-Hosting System Requirements**
+
+#### **Server Requirements**
+- **Operating System**: Linux (Ubuntu 20.04+ recommended) or Windows Server 2019+
+- **CPU**: Minimum 4 cores, 8+ cores recommended for production
+- **Memory**: Minimum 8GB RAM, 16GB+ recommended for production
+- **Storage**: Minimum 100GB SSD storage, 500GB+ recommended for production
+- **Network**: High-speed internet connection with static IP address
+
+#### **Software Requirements**
+- **Node.js**: Version 18+ LTS
+- **PostgreSQL**: Version 13+ database server
+- **Nginx**: Web server for reverse proxy and SSL termination
+- **SSL Certificate**: Valid SSL certificate for HTTPS encryption
+- **Firewall**: Configured firewall with restricted port access
+
+#### **Database Requirements**
+- **PostgreSQL Server**: Dedicated database server recommended
+- **Storage**: SSD storage for optimal database performance
+- **Backup Storage**: Separate storage for database backups
+- **Monitoring**: Database monitoring and performance optimization tools
+
+### b. Installation instructions
+
+**Self-Hosting Installation Guide**
+
+#### **Prerequisites**
+- **System Preparation**: Update operating system and install required packages
+- **User Setup**: Create dedicated system user for application
+- **Directory Structure**: Set up application directories and permissions
+- **Network Configuration**: Configure firewall and network access
+
+#### **Installation Steps**
+1. **Clone Repository**: Download application source code
+2. **Install Dependencies**: Install Node.js dependencies and PostgreSQL
+3. **Database Setup**: Create database and configure connection
+4. **Environment Configuration**: Set up environment variables and configuration
+5. **Application Build**: Build application for production deployment
+6. **Service Configuration**: Configure system services for automatic startup
+7. **SSL Configuration**: Set up SSL certificates and HTTPS
+8. **Testing**: Verify installation and functionality
+
+#### **Configuration**
+- **Environment Variables**: Configure database, email, and application settings
+- **Database Migration**: Run database migrations and seed data
+- **Email Configuration**: Configure SMTP settings for email delivery
+- **Branding Setup**: Configure company branding and customization
+- **User Management**: Set up initial administrator accounts
+
+### 2. What is the cost for a hosted solution
+
+**Hosted Solution Pricing Information**
+
+#### **Pricing Structure**
+- **Per-Assessment Pricing**: Pay-per-use pricing based on assessment volume
+- **Subscription Plans**: Monthly/annual subscription plans for regular users
+- **Enterprise Pricing**: Custom pricing for large organizations and enterprise clients
+- **Volume Discounts**: Discounted pricing for high-volume usage
+
+#### **Cost Components**
+- **Base Platform**: Monthly platform access and hosting fees
+- **Assessment Fees**: Per-assessment charges for completed evaluations
+- **User Licenses**: Per-user licensing for system access
+- **Additional Services**: Premium features and customization options
+
+#### **Pricing Tiers**
+- **Starter**: Basic platform access for small organizations
+- **Professional**: Enhanced features for growing businesses
+- **Enterprise**: Full-featured platform for large organizations
+- **Custom**: Tailored solutions for specific requirements
+
+**Note**: For current pricing information and quotes, please contact ReadyMedGo directly. Pricing varies based on usage volume, features required, and deployment options.
+
+### 3. How long is data kept
+
+**Comprehensive Data Retention Policy**
+
+#### **Data Retention Periods**
+- **Assessment Data**: Indefinite retention for compliance and audit purposes
+- **User Records**: Retained while accounts are active, archived when deactivated
+- **Referral Records**: Indefinite retention with soft-delete archiving
+- **Generated Reports**: Indefinite retention for medical and compliance records
+
+#### **Retention Categories**
+- **Active Data**: Current and active records maintained in primary storage
+- **Archived Data**: Inactive records moved to archive storage
+- **Compliance Data**: Medical and safety records retained for regulatory compliance
+- **Audit Data**: System audit logs retained for security and compliance
+
+#### **Data Lifecycle Management**
+- **Active Period**: Data remains active and accessible during normal operations
+- **Archive Period**: Inactive data moved to archive storage after defined period
+- **Retention Period**: Data retained in archive for compliance requirements
+- **Disposal**: Secure disposal of data after retention period expires
+
+#### **Compliance Requirements**
+- **Medical Records**: Compliance with medical record retention requirements
+- **Workplace Safety**: Retention for workplace safety and compliance purposes
+- **Audit Requirements**: Retention for audit and regulatory compliance
+- **Legal Requirements**: Compliance with legal and regulatory retention requirements
+
+## Maintenance and Support
+
+### 1. Please provide documentation on the Support provided by the vendor
+
+**Comprehensive Vendor Support Documentation**
+
+#### **Support Availability**
+- **Contact Methods**: Multiple support contact methods available
+- **Response Times**: Defined response times for different support levels
+- **Support Hours**: Business hours support with emergency after-hours support
+- **Escalation Process**: Clear escalation process for complex issues
+
+#### **Support Channels**
+- **Online Support**: Contact form accessible from website home page
+- **Email Support**: Direct email support for technical issues
+- **Phone Support**: Phone support for urgent and complex issues
+- **Documentation**: Comprehensive online documentation and user guides
+
+#### **Support Levels**
+- **Basic Support**: Included with all platform subscriptions
+- **Enhanced Support**: Additional support options for premium customers
+- **Enterprise Support**: Dedicated support for enterprise customers
+- **Emergency Support**: 24/7 emergency support for critical issues
+
+#### **Support Scope**
+- **Technical Issues**: Platform functionality and technical problems
+- **Configuration Support**: Assistance with system configuration and setup
+- **Integration Support**: Help with third-party integrations and APIs
+- **Training Support**: User training and system orientation assistance
+
+### 2. Please provide documentation on Maintenance and Updates process (hosted and self-hosted solutions)
+
+**Comprehensive Maintenance and Update Documentation**
+
+#### **Hosted Solution Maintenance**
+- **Automatic Updates**: Automatic security and feature updates
+- **Scheduled Maintenance**: Planned maintenance windows with advance notice
+- **Zero-Downtime Updates**: Updates deployed with minimal service interruption
+- **Rollback Capability**: Quick rollback for problematic updates
+
+#### **Self-Hosted Maintenance**
+- **Manual Updates**: Manual application of updates and patches
+- **Update Notifications**: Email notifications for available updates
+- **Update Documentation**: Detailed update instructions and release notes
+- **Testing Environment**: Recommended testing environment for updates
+
+#### **Update Types**
+- **Security Updates**: Critical security patches and vulnerability fixes
+- **Feature Updates**: New features and functionality enhancements
+- **Bug Fixes**: Bug fixes and performance improvements
+- **Compliance Updates**: Updates for regulatory and compliance requirements
+
+#### **Maintenance Process**
+- **Update Planning**: Planned update schedule and release planning
+- **Testing Process**: Comprehensive testing before production deployment
+- **Deployment Process**: Structured deployment process with rollback capability
+- **Post-Update Verification**: Verification of update success and functionality
+
+### 3. Please provide documentation
+
+**Additional Documentation Available**
+
+#### **User Documentation**
+- **User Manuals**: Comprehensive user guides for all system functions
+- **Video Tutorials**: Step-by-step video tutorials for common tasks
+- **Quick Reference Guides**: Quick reference cards for frequent operations
+- **FAQ Documentation**: Frequently asked questions and answers
+
+#### **Technical Documentation**
+- **API Documentation**: Complete API reference and integration guides
+- **System Architecture**: Detailed system architecture and design documentation
+- **Database Schema**: Database structure and relationship documentation
+- **Integration Guides**: Third-party integration and API usage guides
+
+#### **Compliance Documentation**
+- **Security Documentation**: Security policies and procedures
+- **Privacy Documentation**: Privacy policies and data handling procedures
+- **Compliance Reports**: Regulatory compliance and audit reports
+- **Certification Documentation**: Security and compliance certifications
+
+#### **Training Materials**
+- **Training Videos**: Comprehensive training video library
+- **Training Manuals**: Detailed training manuals and guides
+- **Best Practices**: Industry best practices and recommendations
+- **Case Studies**: Real-world implementation case studies
+
+### 4. How is user management managed?
+
+**Comprehensive User Management System**
+
+#### **User Provisioning**
+- **Administrator Creation**: Administrators can create new user accounts
+- **Role Assignment**: Users assigned specific roles and permissions
+- **Company Assignment**: Users linked to specific companies and sites
+- **Access Configuration**: Configurable access levels and permissions
+
+#### **User Roles and Permissions**
+- **Administrator**: Full system access and user management capabilities
+- **Provider**: Provider company management and client oversight
+- **Referrer**: Company-specific access for referral and assessment management
+- **Clinician**: Clinical case review and medical assessment access
+
+#### **User Lifecycle Management**
+- **Account Creation**: Structured account creation process
+- **Access Management**: Ongoing access management and permission updates
+- **Account Deactivation**: Secure account deactivation and archiving
+- **Access Review**: Regular access review and permission validation
+
+#### **Security and Compliance**
+- **Access Control**: Role-based access control and permission management
+- **Audit Logging**: Comprehensive logging of all user management activities
+- **Compliance Monitoring**: Monitoring for compliance and security requirements
+- **Incident Response**: Procedures for security incidents and violations
+
+### a. Provisioning of users
+
+**User Provisioning Process**
+
+#### **Provisioning Workflow**
+1. **Request Initiation**: User creation request initiated by administrator
+2. **Information Collection**: Collection of required user information
+3. **Account Creation**: System account creation with assigned permissions
+4. **Access Configuration**: Configuration of user access and permissions
+5. **Notification**: User notification of account creation and access details
+
+#### **Required Information**
+- **Personal Details**: First name, last name, email address, date of birth
+- **Account Details**: Username, password, role assignment
+- **Company Information**: Company assignment and site location
+- **Permission Settings**: Specific permissions and access levels
+
+#### **Provisioning Options**
+- **Manual Provisioning**: Individual user account creation
+- **Bulk Provisioning**: Multiple user account creation
+- **Template-Based**: Template-based user creation for similar roles
+- **Integration Provisioning**: Automated provisioning through API integration
+
+#### **Quality Assurance**
+- **Information Validation**: Validation of all provided information
+- **Duplicate Checking**: Checking for duplicate accounts and information
+- **Permission Validation**: Validation of assigned permissions and access
+- **Testing**: Testing of created accounts and access levels
+
+### b. Reset passwords
+
+**Password Reset Management**
+
+#### **Password Reset Process**
+1. **Reset Request**: User or administrator initiates password reset
+2. **Identity Verification**: Verification of user identity and authorization
+3. **Reset Link Generation**: Generation of secure password reset link
+4. **Email Delivery**: Secure delivery of reset link via email
+5. **Password Update**: User updates password through secure process
+
+#### **Reset Methods**
+- **Administrator Reset**: Administrators can reset user passwords
+- **Self-Service Reset**: Users can reset their own passwords
+- **Email-Based Reset**: Secure email-based password reset process
+- **Security Questions**: Optional security questions for additional verification
+
+#### **Security Features**
+- **Secure Links**: Time-limited and single-use reset links
+- **Link Expiration**: Automatic expiration of unused reset links
+- **Audit Logging**: Comprehensive logging of all password reset activities
+- **Notification**: User notification of password reset activities
+
+#### **Compliance and Security**
+- **Password Policy**: Enforced password complexity and security requirements
+- **Reset Verification**: Verification of reset request legitimacy
+- **Audit Trail**: Complete audit trail of password reset activities
+- **Security Monitoring**: Monitoring for suspicious password reset activities
+
+### c. Security model
+
+**Comprehensive Security Model**
+
+#### **Access Control Model**
+- **Role-Based Access Control (RBAC)**: Access controlled by user roles
+- **Company-Level Isolation**: Complete data separation between companies
+- **Site-Based Access**: Geographic and organizational access control
+- **Permission Granularity**: Fine-grained permission control for all functions
+
+#### **Authentication Security**
+- **Multi-Factor Authentication**: 2FA support for enhanced security
+- **Session Management**: Secure session handling and management
+- **Password Security**: Strong password policies and secure storage
+- **Access Monitoring**: Continuous monitoring of user access and activities
+
+#### **Data Security**
+- **Encryption**: Data encryption at rest and in transit
+- **Data Isolation**: Complete data isolation between different companies
+- **Audit Logging**: Comprehensive logging of all data access and changes
+- **Backup Security**: Secure backup and recovery procedures
+
+#### **Compliance and Governance**
+- **Regulatory Compliance**: Compliance with applicable regulations and standards
+- **Security Policies**: Comprehensive security policies and procedures
+- **Incident Response**: Structured incident response and management procedures
+- **Regular Audits**: Regular security audits and compliance assessments

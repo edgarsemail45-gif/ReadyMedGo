@@ -12,7 +12,7 @@ type UserPayload = {
   username: string;
   is_admin: boolean;
   category?: string;
-  client_id?: number;
+  company_id?: number;
   is_approver?: boolean;
   iat: number;
   exp: number;
@@ -50,12 +50,12 @@ export const handle: Handle = async ({ event, resolve }) => {
       username: decoded.username,
       is_admin: decoded.is_admin,
       category: decoded.category,
-      client_id: decoded.client_id,
+      company_id: decoded.company_id,
       is_approver: decoded.is_approver
     });
     
-    // Use client_id and is_approver directly from the JWT token
-    const client_id = decoded.client_id ?? null;
+    // Use company_id and is_approver directly from the JWT token
+    const company_id = decoded.company_id ?? null;
     const is_approver = decoded.is_approver ?? false;
 
     event.locals.user = {
@@ -63,7 +63,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       username: decoded.username,
       is_admin: decoded.is_admin,
       category: decoded.category,
-      client_id,
+              company_id,
       is_approver,
       iat: decoded.iat,
       exp: decoded.exp

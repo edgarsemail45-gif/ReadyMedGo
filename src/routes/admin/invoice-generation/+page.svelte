@@ -55,7 +55,7 @@
   async function loadData() {
     try {
       const [companiesRes, mappingsRes, historyRes] = await Promise.all([
-        fetch(`${BASE_URL}/api/xero/clients`, { credentials: 'include' }),
+        fetch(`${BASE_URL}/api/xero/companies`, { credentials: 'include' }),
         fetch(`${BASE_URL}/api/xero/contact-mappings`, { credentials: 'include' }),
         fetch(`${BASE_URL}/api/xero/invoice-history-detailed`, { credentials: 'include' })
       ]);

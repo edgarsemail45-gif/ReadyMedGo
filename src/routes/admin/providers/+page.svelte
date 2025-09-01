@@ -69,7 +69,7 @@
       credentials: 'include',
       body: JSON.stringify({
         provider_id: selectedProvider,
-        client_id: selectedClient
+        company_id: selectedClient
       })
     });
 
@@ -102,7 +102,7 @@
         credentials: 'include',
         body: JSON.stringify({ 
           provider_id: relationshipToRemove.providerId, 
-          client_id: relationshipToRemove.clientId 
+          company_id: relationshipToRemove.clientId 
         })
       });
 
@@ -205,7 +205,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each providerClients as relationship (`${relationship.provider_id}-${relationship.client_id}`)}
+            {#each providerClients as relationship (`${relationship.provider_id}-${relationship.company_id}`)}
               <tr>
                  <td class="typo-body">{relationship.provider_name}</td>
                  <td class="typo-body">{relationship.client_name}</td>
@@ -213,7 +213,7 @@
                     {relationship.assigned_date ? new Date(relationship.assigned_date).toLocaleDateString() : 'N/A'}
                   </td>
                  <td class="button-cell">
-                   <button class="button small danger" on:click={() => confirmRemoveRelationship(relationship.provider_id, relationship.client_id)}>
+                   <button class="button small danger" on:click={() => confirmRemoveRelationship(relationship.provider_id, relationship.company_id)}>
                      Remove
                    </button>
                  </td>
@@ -255,122 +255,3 @@
 
 <!-- Add bottom padding to prevent content from being cut off by bottom bar -->
 <div style="height: 100px;"></div>
-
-<style>
-  .table-section {
-    margin-bottom: 2rem;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .table-container {
-    max-height: 60vh;
-    overflow-y: auto;
-    overflow-x: auto;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-  }
-
-  /* Custom scrollbar styling */
-  .table-container::-webkit-scrollbar {
-    width: 12px;
-  }
-
-  .table-container::-webkit-scrollbar-track {
-    background: #f1f1f1;
-    border-radius: 6px;
-  }
-
-  .table-container::-webkit-scrollbar-thumb {
-    background: #c1c1c1;
-    border-radius: 6px;
-    border: 2px solid #f1f1f1;
-  }
-
-  .table-container::-webkit-scrollbar-thumb:hover {
-    background: #a8a8a8;
-  }
-
-  /* Column header highlighting */
-  .sortable {
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .sortable:hover {
-    background-color: #f5f5f5;
-  }
-
-  /* Firefox scrollbar styling */
-  .table-container {
-    scrollbar-width: thin;
-    scrollbar-color: #c1c1c1 #f1f1f1;
-  }
-
-  .button-cell {
-    text-align: right;
-  }
-
-  .danger {
-    background-color: #dc3545;
-    color: white;
-  }
-
-  .danger:hover {
-    background-color: #c82333;
-  }
-
-  .dropdowns-container {
-    display: flex;
-    gap: 2rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .dropdowns-container .form-group {
-    flex: 1;
-    max-width: 300px;
-  }
-
-  .provider-select,
-  .client-select {
-    width: 100%;
-  }
-
-  /* Modal styles */
-  .modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-  }
-
-  .modal-window {
-    max-width: 400px;
-    width: 90%;
-  }
-
-  .modal-window h3 {
-    margin-top: 0;
-    margin-bottom: 1rem;
-  }
-
-  .modal-window p {
-    margin-bottom: 1.5rem;
-  }
-
-  .modal-buttons {
-    display: flex;
-    gap: 1rem;
-    justify-content: flex-end;
-  }
-
-  .modal-buttons .button {
-    min-width: 80px;
-  }
-</style>

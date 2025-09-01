@@ -13,6 +13,8 @@
   // Modal state
   let showConfirmModal = false;
   let duplicateInfo: any = null;
+  let showSuccessModal = false;
+  let successMessage = '';
   
   // Parent company state
   let parentCompanyId: number | null = null;
@@ -23,6 +25,11 @@
   let selectedCategory = 'client';
   let isProviderAdmin = false;
   let isPlatformAdmin = false;
+  
+  // Company settings state
+  let approvalRequiredForRetest = false;
+  let approvalRequiredForConsult = false;
+  let sendReportToReferral = false;
 
   onMount(async () => {
     try {
@@ -92,13 +99,20 @@
       body: JSON.stringify({ 
         companyName,
         parentCompanyId: selectedCategory === 'provider' ? null : parentCompanyId,
-        category: selectedCategory
+        category: selectedCategory,
+        approvalRequiredForRetest,
+        approvalRequiredForConsult,
+        sendReportToReferral
       })
     });
     const data = await res.json();
     if (!res.ok) return alert(data.error || 'Error');
-    alert('Company created');
-    window.location.href = from;
+    successMessage = 'Company created successfully!';
+    showSuccessModal = true;
+    // Redirect after a short delay to show the success message
+    setTimeout(() => {
+      window.location.href = from;
+    }, 1500);
   }
 
   function confirmCreate() {
@@ -124,18 +138,32 @@
       const res = await fetch(`${BASE_URL}/api/clients?query=${query}`, { credentials: 'include' });
       const data = await res.json();
 
-      const matches = Array.isArray(data)
-        ? data.map((c: { company_name: string; id: number }) => ({ name: c.company_name, id: c.id }))
+      // Filter to only show client companies (not provider or platform companies)
+      const clientCompanies = Array.isArray(data) 
+        ? data.filter((c: any) => c.category === 'client')
         : [];
 
-      parentCompanySuggestions = matches.map(m => `${m.name} (ID: ${m.id})`);
+      const matches = clientCompanies.map((c: { company_name: string; id: number }) => ({ name: c.company_name, id: c.id }));
+
+      // Always include the "+ Create Company" option, even when no companies match
+      const createOption = `+ Create Company`;
+      parentCompanySuggestions = [...matches.map(m => `${m.name} (ID: ${m.id})`), createOption];
     } catch (err) {
       console.error('Parent company lookup failed:', err);
-      parentCompanySuggestions = [];
+      // Even on error, show the create option
+      parentCompanySuggestions = ['+ Create Company'];
     }
   }
 
   function selectParentCompany(option: string) {
+    if (option === '+ Create Company') {
+      // Handle create company option - clear the parent company selection
+      parentCompanyId = null;
+      parentCompanySearch = '';
+      parentCompanySuggestions = [];
+      return;
+    }
+    
     if (option.includes('(ID:')) {
       // Extract company name and ID from "Company Name (ID: 123)" format
       const match = option.match(/^(.+?) \(ID: (\d+)\)$/);
@@ -206,6 +234,28 @@
         </div>
       </div>
       
+      <div class="form-group">
+        <label class="typo-body">Company Settings</label>
+        <div class="checkbox-field">
+          <label class="checkbox-label">
+            <input type="checkbox" bind:checked={approvalRequiredForRetest} />
+            <span class="checkbox-text">Require employer approval before retest</span>
+          </label>
+        </div>
+        <div class="checkbox-field">
+          <label class="checkbox-label">
+            <input type="checkbox" bind:checked={approvalRequiredForConsult} />
+            <span class="checkbox-text">Require employer approval before consult</span>
+          </label>
+        </div>
+        <div class="checkbox-field">
+          <label class="checkbox-label">
+            <input type="checkbox" bind:checked={sendReportToReferral} />
+            <span class="checkbox-text">Send assessment report to the person who took the test</span>
+          </label>
+        </div>
+      </div>
+      
       <button class="button small typo-button center-button" type="submit">Save</button>
     </form>
   </div>
@@ -242,6 +292,19 @@
       <div class="modal-buttons">
         <button class="button small danger" on:click={confirmCreate}>Yes, Create Anyway</button>
         <button class="button small" on:click={cancelCreate}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Success Modal -->
+{#if showSuccessModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Success!</h3>
+      <p>{successMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={() => showSuccessModal = false}>OK</button>
       </div>
     </div>
   </div>
@@ -340,5 +403,25 @@
     background-color: #f6f6f6;
     color: #555;
     cursor: not-allowed;
+  }
+  
+  .checkbox-field {
+    margin: 0.5rem 0;
+  }
+  
+  .checkbox-label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+  
+  .checkbox-label input[type="checkbox"] {
+    margin-right: 0.5rem;
+    width: auto;
+  }
+  
+  .checkbox-text {
+    line-height: 1.4;
   }
 </style>

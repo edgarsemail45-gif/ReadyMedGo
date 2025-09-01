@@ -13,6 +13,10 @@ export interface ReferralBranding {
   logo_shadow_color?: string;
   logoUrl?: string;
   companyName?: string;
+  providerInfo?: {
+    providerId: number;
+    providerName: string;
+  } | null;
 }
 
 export interface BrandingStore {
@@ -58,8 +62,19 @@ function createBrandingStore() {
       update(state => ({ ...state, isLoading: true, error: null }));
       
       try {
-        // Get the company context directly from the access code
-        const companyRes = await fetch(`${baseUrl}/api/referralCompany?accessCode=${accessCode}`);
+        // Determine if this is an access code or referral token
+        // Access codes are typically numeric, referral tokens are UUIDs
+        const isReferralToken = accessCode.includes('-') && accessCode.length > 20;
+        
+        let apiUrl;
+        if (isReferralToken) {
+          apiUrl = `${baseUrl}/api/referralCompany?ref=${accessCode}`;
+        } else {
+          apiUrl = `${baseUrl}/api/referralCompany?accessCode=${accessCode}`;
+        }
+        
+        // Get the company context directly from the access code or referral token
+        const companyRes = await fetch(apiUrl);
         
         if (!companyRes.ok) {
           throw new Error('Failed to fetch company details');
@@ -77,19 +92,30 @@ function createBrandingStore() {
         const brandingData = await brandingRes.json();
         
         if (brandingData.branding && brandingData.css) {
+          const finalBranding = {
+            ...brandingData.branding,
+            logoUrl: brandingData.logoUrl,
+            companyName: companyData.companyName,
+            providerInfo: companyData.providerInfo
+          };
           set({
-            branding: {
-              ...brandingData.branding,
-              logoUrl: brandingData.logoUrl,
-              companyName: companyData.companyName
-            },
+            branding: finalBranding,
             css: brandingData.css,
             isLoading: false,
             error: null
           });
         } else {
           // No custom branding, use default
-          set({ branding: null, css: null, isLoading: false, error: null });
+          const defaultBranding = {
+            companyName: companyData.companyName,
+            providerInfo: companyData.providerInfo
+          };
+          set({ 
+            branding: defaultBranding, 
+            css: null, 
+            isLoading: false, 
+            error: null 
+          });
         }
         
       } catch (error) {

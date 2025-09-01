@@ -53,7 +53,22 @@
   // Search
   let searchTerm = '';
 
+  // Fetch current user info
+  let currentUser: any = null;
+
   onMount(async () => {
+    try {
+      // Get current user info for debugging
+      const userRes = await fetch(`${BASE_URL}/api/me`, { credentials: 'include' });
+      if (userRes.ok) {
+        currentUser = await userRes.json();
+        console.log('Current user info:', currentUser);
+      }
+    } catch (err) {
+      console.error('Error fetching user info:', err);
+    }
+    
+    // Now fetch clinical cases after user info is loaded
     await fetchClinicalCases();
   });
 
@@ -72,14 +87,20 @@
 
       const data = await res.json();
       console.log('Raw history data received:', data);
+      console.log('Current user context:', currentUser);
       
-      // Filter to only show clinical cases (Major severity = level 3)
+      // Filter to show clinical cases - any severity can be a clinical case if status is consult-approved
       const filteredData = data.filter((record: any) => {
-        const isMajorSeverity = record.severity === 'Major' || record.severity === 3 || record.severity === '3';
-        const isClinicalCase = record.case_status === 'awaiting-employer-ok' || record.case_status === 'report-sent' || record.case_status === 'consult-approved';
+        // Any severity can be a clinical case
+        const hasSeverity = record.severity !== null && record.severity !== undefined;
         
-        return isMajorSeverity && isClinicalCase;
+        // Case status must be consult-approved to be a clinical case
+        const isClinicalCase = record.case_status === 'consult-approved';
+        
+        return hasSeverity && isClinicalCase;
       });
+      
+      console.log('Filtered clinical cases:', filteredData);
       
       // Transform the data to match the expected interface
       clinicalCases = filteredData.map((record: any) => {
@@ -99,12 +120,20 @@
           }
         }
         
+        // Map severity values to readable labels
+        let severityLabel = 'Unknown';
+        if (record.severity === 0) severityLabel = 'Minor';
+        else if (record.severity === 1) severityLabel = 'Major';
+        else if (record.severity === 2) severityLabel = 'Moderate';
+        else if (record.severity === 3) severityLabel = 'Critical';
+        else severityLabel = `Level ${record.severity}`;
+        
         return {
           id: record.id,
-          referral_name: record.referral_name || 'Unknown',
+          referral_name: record.referral_name || `${record.first_name || 'Unknown'} ${record.last_name || ''}`.trim() || 'Unknown',
           company: record.company || 'Unknown',
           timestamp: record.timestamp,
-          severity: record.severity === 3 ? 'Major' : record.severity,
+          severity: severityLabel,
           case_status: record.case_status,
           referral_id: record.referral_id,
           selected_drugs: selectedDrugs,
@@ -112,7 +141,7 @@
         };
       });
       
-              filteredCases = [...clinicalCases];
+      filteredCases = [...clinicalCases];
       
     } catch (err) {
       console.error('Error fetching clinical cases:', err);
@@ -518,7 +547,7 @@
   /* Use global styles from static/style.css */
   /* Content container styling to match dashboard */
   .content-container {
-    max-width: 1700px !important;
+    max-width: 1250px !important; /* Reduced to accommodate 1200px table */
     padding-top: 8rem; /* Account for fixed top-bar */
   }
 
@@ -547,7 +576,7 @@
     max-height: 60vh;
     overflow-y: auto;
     overflow-x: hidden;
-    width: 1620px;
+    width: 1200px; /* Reduced from 1620px to fit better in browser */
     margin: 0 auto;
   }
 
@@ -584,7 +613,7 @@
     align-items: center;
     width: 100%;
     margin: 0 0 0.55rem 0;
-    max-width: 1620px;
+    max-width: 1200px; /* Match table width */
     margin-left: auto;
     margin-right: auto;
   }
@@ -602,27 +631,67 @@
 
   /* Table styling to match dashboard */
   .employer-table {
-    width: 1620px !important;
+    width: 1200px !important; /* Reduced from 1620px */
     table-layout: fixed !important;
     border-collapse: collapse !important;
     border-spacing: 0 !important;
+    font-size: 0.85rem; /* Smaller font for compact layout */
+  }
+
+  /* Set specific column widths for better fit */
+  .employer-table th:first-child,
+  .employer-table td:first-child {
+    width: 140px !important; /* Date Triggered - compact */
+  }
+
+  .employer-table th:nth-child(2),
+  .employer-table td:nth-child(2) {
+    width: 200px !important; /* Referral Name - more space for names */
+  }
+
+  .employer-table th:nth-child(3),
+  .employer-table td:nth-child(3) {
+    width: 180px !important; /* Company - compact */
+  }
+
+  .employer-table th:nth-child(4),
+  .employer-table td:nth-child(4) {
+    width: 100px !important; /* Severity - narrow as requested */
+  }
+
+  .employer-table th:nth-child(5),
+  .employer-table td:nth-child(5) {
+    width: 120px !important; /* Status - narrow as requested */
+  }
+
+  .employer-table th:nth-child(6),
+  .employer-table td:nth-child(6) {
+    width: 120px !important; /* Drugs - narrow as requested */
+  }
+
+  .employer-table th:last-child,
+  .employer-table td:last-child {
+    width: 140px !important; /* Actions - narrow as requested */
   }
 
   .employer-table th,
   .employer-table td {
-    padding: .55rem .8rem;
+    padding: 0.5rem 0.4rem !important; /* More compact padding */
     font-weight: normal;
     text-align: left;
     transition: background-color .2s;
     border-bottom: 1px solid var(--color-border-divider, #ddd);
     color: var(--color-company-text, #333);
+    white-space: nowrap !important; /* Prevent text wrapping */
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   .employer-table th {
     background: var(--color-border-medium, #e6e6e6);
     font-weight: 700;
     letter-spacing: .05em;
-    font-size: 1rem;
+    font-size: 0.8rem; /* Smaller header font */
   }
 
   .employer-table tbody tr:hover {
@@ -995,6 +1064,23 @@
 
   .drug-panel {
     color: #6c757d;
+  }
+
+  /* Responsive adjustments */
+  @media (max-width: 1300px) {
+    .table-container {
+      width: 95vw !important;
+      max-width: 95vw !important;
+    }
+    
+    .employer-table {
+      width: 95vw !important;
+      font-size: 0.75rem !important;
+    }
+    
+    .table-header-bar {
+      max-width: 95vw !important;
+    }
   }
 
 </style>

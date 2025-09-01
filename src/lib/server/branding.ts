@@ -91,10 +91,10 @@ export async function getBranding(
   clientId: number | null,
   db: Pool | Client
 ): Promise<BrandingPayload | null> {
-  // If clientId is null, check for default branding (client_id = 1 for ReadyMedGo)
+  // If clientId is null, check for default branding (company_id = 1 for ReadyMedGo)
   if (!clientId || isNaN(clientId)) {
     const defaultBrandingRes = await db.query(
-      'SELECT * FROM branding_settings WHERE client_id = 1 LIMIT 1'
+      'SELECT * FROM branding_settings WHERE company_id = 1 LIMIT 1'
     );
     
     if (!defaultBrandingRes.rows.length) {
@@ -111,19 +111,19 @@ export async function getBranding(
   }
 
   const brandingRes = await db.query(
-    'SELECT * FROM branding_settings WHERE client_id = $1 LIMIT 1',
+    'SELECT * FROM branding_settings WHERE company_id = $1 LIMIT 1',
     [clientId]
   );
 
   const providerRes = await db.query(
-    'SELECT provider_id FROM provider_clients WHERE client_id = $1 LIMIT 1',
+    'SELECT provider_id FROM provider_clients WHERE company_id = $1 LIMIT 1',
     [clientId]
   );
 
   const providerId = providerRes.rows[0]?.provider_id ?? clientId;
 
   const logoRes = await db.query(
-    'SELECT logo_url, updated_at FROM provider_logos WHERE client_id = $1 LIMIT 1',
+    'SELECT logo_url, updated_at FROM provider_logos WHERE company_id = $1 LIMIT 1',
     [providerId]
   );
 

@@ -18,7 +18,7 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
   if (locals.user) {
     // Get additional user details from database
     const userRes = await client.query(
-      'SELECT first_name, last_name, category, is_admin, client_id FROM users WHERE id = $1',
+      'SELECT first_name, last_name, category, is_admin, company_id FROM users WHERE id = $1',
       [locals.user.userId]
     );
     
@@ -27,10 +27,10 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
       
       // Get company name if user belongs to a company
       let companyName = null;
-      if (user.client_id) {
+      if (user.company_id) {
         const companyRes = await client.query(
-          'SELECT company_name FROM clients WHERE id = $1',
-          [user.client_id]
+          'SELECT company_name FROM companies WHERE id = $1',
+          [user.company_id]
         );
         if (companyRes.rows.length > 0) {
           companyName = companyRes.rows[0].company_name;
@@ -43,7 +43,7 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
         lastName: user.last_name,
         category: user.category,
         isAdmin: user.is_admin,
-        clientId: user.client_id,
+        clientId: user.company_id,
         companyName,
         isImpersonation: locals.user.isImpersonation || false,
         originalAdminId: locals.user.originalAdminId
@@ -62,9 +62,9 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
     };
   }
 
-  // Special case: For test page, use the client_id from URL parameter
+  // Special case: For test page, use the company_id from URL parameter
   if (url.pathname === '/admin/branding-settings/test-page') {
-    const clientIdParam = url.searchParams.get('client_id');
+    const clientIdParam = url.searchParams.get('company_id');
     
     if (clientIdParam) {
       const clientId = Number(clientIdParam);
@@ -81,7 +81,7 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
       }
     }
     
-    // Fallback: if no valid client_id, use default branding
+    // Fallback: if no valid company_id, use default branding
     const defaultBrandingData = await getBranding(null, client);
     return {
       branding: defaultBrandingData?.branding ?? null,
@@ -92,7 +92,7 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
   }
 
   // For all other authenticated users (admins, providers, referrers), use their specific client branding
-  const brandingData = await getBranding(locals.user?.client_id ?? null, client);
+          const brandingData = await getBranding(locals.user?.company_id ?? null, client);
 
   if (!brandingData) {
     return { branding: null, brandingCss: null, logoUrl: null, userInfo };

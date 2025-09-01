@@ -18,9 +18,9 @@
 217; 1259 16396 TABLE public brands postgres
 218; 1259 16401 SEQUENCE public brands_id_seq postgres
 4972; 0 0 SEQUENCE OWNED BY public brands_id_seq postgres
-219; 1259 16402 TABLE public clients postgres
-220; 1259 16408 SEQUENCE public clients_id_seq postgres
-4973; 0 0 SEQUENCE OWNED BY public clients_id_seq postgres
+219; 1259 16402 TABLE public companies postgres
+220; 1259 16408 SEQUENCE public companies_id_seq postgres
+4973; 0 0 SEQUENCE OWNED BY public companies_id_seq postgres
 221; 1259 16409 TABLE public drugs postgres
 222; 1259 16414 SEQUENCE public drugs_id_seq postgres
 4974; 0 0 SEQUENCE OWNED BY public drugs_id_seq postgres
@@ -46,7 +46,7 @@
 236; 1259 16468 SEQUENCE public users_id_seq postgres
 4981; 0 0 SEQUENCE OWNED BY public users_id_seq postgres
 4744; 2604 16469 DEFAULT public brands id postgres
-4745; 2604 16470 DEFAULT public clients id postgres
+4745; 2604 16470 DEFAULT public companies id postgres
 4747; 2604 16471 DEFAULT public drugs id postgres
 4748; 2604 16472 DEFAULT public drugs_not_found id postgres
 4750; 2604 16473 DEFAULT public enquiries id postgres
@@ -56,7 +56,7 @@
 4757; 2604 16477 DEFAULT public referrals id postgres
 4763; 2604 16478 DEFAULT public users id postgres
 4946; 0 16396 TABLE DATA public brands postgres
-4948; 0 16402 TABLE DATA public clients postgres
+4948; 0 16402 TABLE DATA public companies postgres
 4950; 0 16409 TABLE DATA public drugs postgres
 4952; 0 16415 TABLE DATA public drugs_not_found postgres
 4954; 0 16422 TABLE DATA public enquiries postgres
@@ -66,7 +66,7 @@
 4962; 0 16449 TABLE DATA public referrals postgres
 4964; 0 16460 TABLE DATA public users postgres
 4982; 0 0 SEQUENCE SET public brands_id_seq postgres
-4983; 0 0 SEQUENCE SET public clients_id_seq postgres
+4983; 0 0 SEQUENCE SET public companies_id_seq postgres
 4984; 0 0 SEQUENCE SET public drugs_id_seq postgres
 4985; 0 0 SEQUENCE SET public drugs_not_found_id_seq postgres
 4986; 0 0 SEQUENCE SET public enquiries_id_seq postgres
@@ -76,8 +76,8 @@
 4990; 0 0 SEQUENCE SET public referrals_id_seq postgres
 4991; 0 0 SEQUENCE SET public users_id_seq postgres
 4768; 2606 16480 CONSTRAINT public brands brands_pkey postgres
-4770; 2606 16482 CONSTRAINT public clients clients_access_code_key postgres
-4772; 2606 16484 CONSTRAINT public clients clients_pkey postgres
+4770; 2606 16482 CONSTRAINT public companies companies_access_code_key postgres
+4772; 2606 16484 CONSTRAINT public companies companies_pkey postgres
 4774; 2606 16486 CONSTRAINT public drugs drugs_name_key postgres
 4778; 2606 16488 CONSTRAINT public drugs_not_found drugs_not_found_pkey postgres
 4776; 2606 16490 CONSTRAINT public drugs drugs_pkey postgres

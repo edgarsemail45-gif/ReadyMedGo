@@ -19,8 +19,8 @@ export default async function send2faCode(pg, userId, clientId) {
   const providerRes = await pg.query(
     `SELECT pc.provider_id, c.company_name AS provider_name
      FROM provider_clients pc
-     JOIN clients c ON pc.provider_id = c.id
-     WHERE pc.client_id = $1
+     JOIN companies c ON pc.provider_id = c.id
+             WHERE pc.company_id = $1
      LIMIT 1`,
     [clientId]
   );

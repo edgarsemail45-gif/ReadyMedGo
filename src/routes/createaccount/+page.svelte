@@ -29,6 +29,7 @@
 
   let twoFactorEnabled = false;
   let loginNotifications = false;
+  let sendWelcomeEmail = false;
   let timezone = 'UTC';
   let isApprover = false;
   let notifyOfApprovals = false;
@@ -46,7 +47,7 @@
       if (!res.ok) throw new Error('Not logged in');
       const user = await res.json();
       isProviderAdmin = user.category === 'provider' && user.is_admin;
-      providerId = user.client_id;
+              providerId = user.company_id;
 
       categoryOptions = isProviderAdmin
         ? ['referrer']
@@ -243,6 +244,7 @@
           category,
           twoFactorEnabled,
           loginNotifications,
+          sendWelcomeEmail,
           timezone,
           is_approver: isApprover,
           notify_of_approvals: notifyOfApprovals
@@ -321,7 +323,10 @@
     </div>
   </div>
 
-  <div class="card form-card compact-form">
+  <!-- Spacer to ensure proper separation from top bar -->
+  <div style="height: 4rem; background: transparent;"></div>
+
+  <div class="card form-card compact-form" style="margin-top: 3rem !important;">
     <h2 class="typo-subtitle" style="margin-bottom: 1rem;">Create New User</h2>
 
     <form on:submit|preventDefault={createAccount}>
@@ -403,7 +408,7 @@
       </div>
 
       <div class="form-group">
-        <label class="input-label">Site {#if !company}(requires company selection){/if}</label>
+        <label class="input-label site-optional">Site {#if !company}(requires company selection){/if}</label>
         <div class="site-input-wrapper">
           <input 
             class="input-base typo-body"
@@ -549,6 +554,16 @@
         </div>
       </div>
 
+      <div class="form-group">
+        <label class="input-label">Welcome Email</label>
+        <div class="checkbox-field">
+          <label class="checkbox-label">
+            <input type="checkbox" bind:checked={sendWelcomeEmail} />
+            <span class="checkbox-text">Send welcome email to new user</span>
+          </label>
+        </div>
+      </div>
+
       <button class="button small typo-button center-button" type="submit">
         Create Account
       </button>
@@ -574,7 +589,7 @@
 <style>
   .compact-form {
     max-width: 600px;
-    margin: 2rem auto;
+    margin: 1rem auto 2rem auto;
     padding: 1.5rem;
   }
 

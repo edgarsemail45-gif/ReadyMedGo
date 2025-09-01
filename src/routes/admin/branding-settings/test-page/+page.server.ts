@@ -7,10 +7,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   const u = locals.user;
   if (!u) throw error(401, 'login');
 
-  const idParam = url.searchParams.get('client_id');
-  const clientId = idParam ? Number(idParam) : u.client_id;
+  const idParam = url.searchParams.get('company_id');
+  const clientId = idParam ? Number(idParam) : u.company_id;
   
-  if (!clientId || isNaN(clientId)) throw error(400, 'Missing or invalid client_id');
+  if (!clientId || isNaN(clientId)) throw error(400, 'Missing or invalid company_id');
 
   try {
     const result = await getBranding(clientId, client);
@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       // If no branding found, return default values
       return {
         branding: {
-          client_id: clientId,
+          company_id: clientId,
           primary_colour: '#ff6f00',
           primary_colour_hover: '#ffa040',
           primary_colour_dark: '#cc5600',
@@ -41,7 +41,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     // Return default branding on error
     return {
       branding: {
-        client_id: clientId,
+        company_id: clientId,
         primary_colour: '#ff6f00',
         primary_colour_hover: '#ffa040',
         primary_colour_dark: '#cc5600',

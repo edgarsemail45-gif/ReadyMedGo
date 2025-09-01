@@ -1,0 +1,1633 @@
+Introduction
+ReadyMedGo is a web-based platform used by providers to screen employees’ medication use and determine fitness for work.
+Definitions
+
+Provider
+
+An organisation that uses ReadyMedGo to manage medical assessments for its clients (companies). Providers may operate across multiple client companies and can have admin-level users who oversee users and settings across those clients.
+
+Client / Company
+
+A specific business or site that sends employees through the ReadyMedGo tool for screening. Clients are served either directly or via a provider. Each client has its own users (e.g. referrers), branding, and optionally email settings.
+
+Parent Company
+
+A company that owns or controls multiple subsidiary companies. Parent companies can have a hierarchical structure where they manage multiple client companies, divisions, or branches. Parent companies can be configured to:
+- Manage multiple subsidiary companies under a single organizational structure
+- Share branding and settings across subsidiaries
+- Generate consolidated invoices for multiple subsidiaries
+- Control access and permissions across the company hierarchy
+
+Site
+
+A physical location or worksite where employees work. Sites are linked to specific companies and can include address information (city, state, postal code, country). Sites help organize referrals and reports by physical location, allowing for better geographic management of employee assessments.
+
+
+Referrer
+
+A user (e.g. site manager, safety officer) who creates referrals for employees to complete the screening tool. Referrers see the dashboard for their own company and can view referral history, resend links, or download reports.
+
+
+Referral 
+
+A record that links an employee to a screening event. Referrals can be created manually by a referrer or triggered via reusable access codes. Each referral includes the employee’s name, site, and a one-time access link or code.
+
+
+Employee
+
+The person being screened. They receive a referral link or code, complete the medication declaration tool, and may have a report generated based on their answers. Employees do not have login accounts.
+
+
+Clinician
+
+A user who reviews submitted referrals requiring clinical judgement. Clinicians may access flagged reports or high-severity results, and may follow up with additional action.
+
+
+Drug
+
+A specific active chemical substance (e.g. codeine, dexamphetamine). Drugs are the core unit used in interaction checks, severity logic, and report generation.
+
+
+Generic
+
+The non-branded version of a drug. For example, “ibuprofen” is the generic name, while “Nurofen” is a brand of that generic. Generics are used to consolidate similar medications under a shared profile.
+
+
+Brand
+
+A commercial name for a medication. Brands link to a generic drug and include specific products employees might declare. Brand names are often more familiar to employees (e.g. “Panadol” → paracetamol).
+
+
+Interaction
+
+A relationship between two or more drugs that may increase medical risk. These are factored into the report template chosen during submission.
+
+
+Report
+
+A generated document (PDF or DOCX) that summarises the employee’s responses and assesses their fitness for work. The report is emailed and stored in the referral record.
+
+
+Access Code
+
+ A 6-digit code given to an employee to open their screening tool. It may be generated automatically when a referral is created or tied to a reusable client code. There are two types of access codes: Individual Referral Codes and Company-Wide Access Codes. Individual Referral Codes are Unique 6-digit codes generates for each referral. Company-Wide Access Codes are reusable codes that allow employees to self-register and complete assessments.
+
+
+Admin
+
+A ReadyMedGo platform administrator with full system access. Admins can view all data, manage providers, users, drugs, audit logs, and system settings.
+
+1.	Access and Onboarding
+1.1.	Accessing the Platform
+1.1.1.	Purpose
+
+This section describes how to access the ReadyMedGo platform through a supported web browser and log in to the system.
+
+1.1.2.	Instructions
+
+Step 1 — Open the Platform
+1.	Open a web browser.
+2.	Navigate to the ReadyMedGo login page by entering the appropriate URL: https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/
+3.	Press Enter to load the home screen.
+4.	On the home screen, select “PORTAL LOGIN”
+
+[[INSERT PICTURE]]
+Home Page 
+
+Step 2 — Enter Login Credentials
+1.	Enter your username in the Username field.
+2.	Enter your password in the Password field.
+3.	Click the Login button.
+
+[[INSERT PICTURE]]
+Login Page
+
+
+Step 3 — Complete Two-Factor Authentication (if enabled)
+1.	If two-factor authentication is enabled for your account, a 6-digit verification code will be sent to your email address immediately after clicking Login.
+2.	Open your email inbox and locate the email titled “Your ReadyMedGo access code”.  <<<<<<<<<<<<<<<********* need to find replacement word for ReadyMedGo here.... 
+3.	Enter the 6-digit code into the Verification Code field.
+4.	Click Verify.
+
+Upon successful login, you will be redirected to your user dashboard.
+
+[[INSERT PICTURE]]
+Dashboard Page
+
+
+1.1.3.	Accessing Tool via Company-Wide Access Code
+1.1.3.1.	Purpose
+This section describes how referrals can access the medication assessment tool using a company-wide access code without needing a user account.
+
+1.1.3.2.	Prerequisites
+- You must have a valid company-wide access code from your employer
+- The code should be provided by your site contact, safety officer, or HR representative
+
+1.1.3.3.	Steps
+Step 1 — Access the Public Home Page
+1.	Open a supported web browser
+2.	Navigate to the ReadyMedGo home page: https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/
+3.	You will see the ReadyMedGo home page with options for "Portal Login" and an access code entry field
+
+Step 2 — Enter Company Access Code
+1.	Locate the "Enter Access Code" field on the home page
+2.	Enter your company's access code (e.g., "ABC-2043")
+3.	Click "Submit Access Code"
+
+Step 3 — Complete Employee Details Form
+1.	If the access code is valid, a form will appear asking for your personal information
+2.	Fill in the required fields:
+   - First Name
+   - Last Name
+   - Email Address
+   - Role (job title)
+   - Site
+   - Date of Birth
+3.	Click "Access Tool" to proceed
+
+Step 4 — Consent and Assessment
+1.	You will be redirected to a consent page
+2.	Read and agree to the medical consent terms
+3.	Click "I Agree - Proceed to Assessment"
+4.	Complete the medication assessment form
+5.	Submit your response
+
+**Note:** Company-wide access codes are reusable and allow multiple employees to complete assessments. Each employee creates their own referral record when they submit the form.
+
+**Important Caveat - Multiple Access by Same Person:** If the same person needs to access the tool multiple times (e.g., for follow-up assessments months later), they can use the company-wide access code again. The system will automatically detect if they already have a referral record by matching their first name, last name, and date of birth. If a match is found, the system will reuse their existing referral record and create a new history entry instead of creating a duplicate referral. This ensures data consistency while allowing legitimate repeat access for ongoing medical assessments.
+
+1.1.4 Accessing Tool via Individual Referral Code
+1.1.4.1.	Purpose
+This section describes how referrals can access the medication assessment tool using an individual referral code
+
+1.1.4.2.	Prerequisites
+- You must have a valid referral created on your behalf
+- The code should be provided to you either by email or directly by company contact
+
+1.1.4.3.	Steps
+Step 1 — Access the Public Home Page
+1.	Open a supported web browser
+2.	Navigate to the ReadyMedGo home page: https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/
+3.	You will see the ReadyMedGo home page with options for "Portal Login" and an access code entry field
+
+Step 2 — Enter Company Access Code
+1.	Locate the "Enter Access Code" field on the home page
+2.	Enter your individual referral access code (e.g., "321546")
+3.	Click "Submit Access Code"
+
+Step 4 — Consent and Assessment
+1.	You will be redirected to a consent page
+2.	Read and agree to the medical consent terms
+3.	Click "I Agree - Proceed to Assessment"
+4.	Complete the medication assessment form
+5.	Submit your response
+
+**Note:** Individual referral access codes are reusable only reusable if a referral's tool access is reset from the Dashboard page. They are also subject to change should the referrer resend the referral the email containing their access link and access code -- this can cause both of them to regenerate.
+
+1.1.5. Accessing Tool via Individual Referral Link
+1.1.5.1.	Purpose
+This section describes how referrals can access the medication assessment tool using an individual referral link
+
+1.1.5.2.	Prerequisites
+- You must have a valid referral created on your behalf
+- The link should be provided to you by email
+
+1.1.5.3.	Steps
+Step 1 — Access the Public Home Page
+1.	Open a supported web browser
+2.	Open your personal email inbox (ensure this is the one registered with your referral record.)
+3.	Navigate to recent email with subject "Your Medication Assessment Tool Link"
+4.	Open email and click directly on access link
+
+Step 2 — Consent and Assessment
+1.	You will be redirected to a consent page
+2.	Read and agree to the medical consent terms
+3.	Click "I Agree - Proceed to Assessment"
+4.	Complete the medication assessment form
+5.	Submit your response
+
+1.2.	User Roles
+1.2.1.	Purpose
+
+This section outlines the available user roles in ReadyMedGo and the system permissions associated with each role. User roles determine access scope, visible features, and actions available within the platform.
+
+1.2.2.	Role Types and Permissions
+
+1.2.2.1.	Provider
+Access Scope: 
+-	Limited to companies assigned to the provider via the system’s provider-client mapping.
+Capabilities:
+-	View, create, edit, and archive referrals related to all client companies.
+-	View and archive history records related to all client companies.
+-	View reports related to all referrals
+-	View clinical cases
+
+1.2.2.2.	Administrator
+Access Scope:
+-	All records
+Capabilities:
+-	View, create, edit, and archive referrals related to all client companies.
+-	View, create, edit, and archive sites related to all client companies.
+-	View, create, edit, and archive all client companies.
+-	View, create, edit and archive users related to all client companies.
+-	View and archive history records related to all client companies.
+-	Access and search the audit log
+-	Configure branding and email (SMTP) settings
+-	View reports related to all referrals
+-	View clinical cases
+
+1.2.2.3.	Referrer
+Access Scope: 
+-	Limited to their assigned company only.
+Capabilities:
+-	View, create, edit, and archive referrals belonging to assigned company.
+-	View and archive history records belonging to assigned company
+-	Access generated reports for their employees
+-	Cannot access users, companies, sites, email settings, xero settings or branding settings
+
+1.2.2.3.	Additional Permissions
+1.2.2.3.1.	Approver
+Capabilities:
+- Approve and reject all approval records (retest and consult) related to client companies user has access to.
+
+1.2.3.	Role Assignment
+Roles are assigned by Admin users during account creation. Each user can have only one role, and their access is scoped by the associated company or provider-client relationship
+
+1.3.	Initial Setup for Providers
+1.3.1.	Purpose
+This section explains how administrators can configure their ReadyMedGo environment, including company branding settings such as logo and colour scheme. Branding is applied to client-facing pages, emails, and generated reports.
+1.3.2.	Prerequisites
+You must be logged in with a user account that has a role of Administrator.
+1.3.3.	Steps
+1.3.3.1.	Step 1 — Access Branding Settings
+-	Go to Admin → Branding Settings
+-	The branding settings page will open with multiple sections available.
+
+[[INSERT PICTURE HERE]]
+Branding Settings Page
+
+1.3.3.2.	Step 2 — Configure Provider or Individual Client Company Branding
+At the top of the Branding Settings page, from the company dropdown, first choose the company you would like to edit branding settings for.
+(Custom logos only appear on final reports, so they are only configurable for providers, not for clients. Custom colours colour the UI within the app; the branding settings of the company which the running user is assigned to will display for that running user.)
+To upload a company logo:
+-	Click the Choose File or Upload Logo button.
+-	Select a valid image file (PNG or JPG recommended, under 1MB).
+-	The uploaded logo will appear in the preview area.
+-	To set your company’s primary colour:
+-	Use the Primary Colour field (either a hex code input or colour picker). 
+-	Example: #0057A0
+-	To set the secondary colour (used for buttons, backgrounds, or borders):
+-	Use the Secondary Colour field the same way.
+
+1.3.3.3.	Step 3 — Save Changes
+-	Review your logo settings by clicking the "Test Report" button.
+	- The test page will open in a new tab/window with your current branding applied
+-	Review your colour settings by clicking the "Test Page" button.
+	- A sample report will be generated using your current branding
+-	Click the Save Branding or Update Settings button.
+-	A confirmation message will appear upon success.
+-	The new branding will take effect immediately across all screens (beyond Home, Login, and other publicly-accessible pages) and generated reports.
+
+1.3.4.	Notes
+Branding is specific to each company account, and is automatically applied to all directly linked users.
+
+1.3.5.	Parent Company Branding (Planned Feature)
+**Note:** Parent company branding inheritance is planned for future releases but is not currently implemented.
+
+When implemented, parent company functionality will allow:
+-	Parent companies to share branding settings with subsidiaries
+-	Branding to be configured at the parent level and inherited by child companies
+-	Individual subsidiaries to override parent branding if needed
+-	Consolidated branding to help maintain brand consistency across organizational structures
+
+**Current Status:** Each company must have its own branding settings configured individually.
+
+
+1.3.6.	Best Practices for Branding Testing
+- Verify that colours provide sufficient contrast for accessibility
+- Check that logo colours work well with your chosen background colours
+- Test branding with both light and dark content areas
+- Use the test page to fine-tune colour combinations before finalizing
+
+1.4.	SMTP Email Settings (Provider-Level Configuration)
+1.4.1.	Purpose
+Enable providers to configure their own SMTP email settings for sending ReadyMedGo system emails (access links, password resets, reports, and test messages) through their Microsoft 365, Gmail, or other SMTP accounts instead of using the platform default.
+
+**Note**: This is a provider-level setting that affects all emails sent by the system on behalf of the provider. It is not configurable per client company.
+
+1.4.2.	Prerequisites
+-	You must be logged in as an Administrator
+-	Either:
+-	(a) The mailbox supports basic SMTP AUTH (password or app password), or
+-	(b) The provider has registered an OAuth2 app in Azure or Google Cloud and can supply a Client ID, ClientSecret, and Redirect URI.
+-	If Microsoft 365 blocks SMTP AUTH, enable it under Microsoft 365 Admin Centre → Settings → Modern authentication, or per mailbox via Active users → Mail → Manage email apps → Authenticated SMTP.
+-	If basic SMTP is unavailable, OAuth2 is required.
+-	Provider-level SMTP settings override the platform default. If they are incomplete or sending fails, ReadyMedGo automatically falls back to its global noreply address.
+
+1.4.3.	Steps
+1.4.3.1.	Step 1 — Access SMTP Configuration
+1.	Log in
+2.	Click Admin Tools in the top navigation bar.
+3.	Select Email Config.
+4.	The table will show a blank row at the top for new entries and any existing rows below.
+
+1.4.3.2.	Step 2 — Enter SMTP Credentials
+1.4.3.2.1.	For Gmail (OAuth2):
+1.	In Google Cloud Console, create a Web application OAuth project.
+2.	Enable the Gmail API.
+3.	Set the Redirect URI to http://localhost:3000/api/oauth/google/callback. 
+4.	Copy the Client ID and Client Secret.
+5.	In the SMTP table:
+-	Select your provider company.
+-	Set smtp_host to smtp.gmail.com and port to 587. 
+-	Set auth_type to Gmail
+6.	Click App Settings, paste the Client ID, Secret, and Redirect URI.
+7.	Click Save, then click Connect and complete the Google consent flow.
+
+1.4.3.2.2.	For Outlook / Microsoft 365 (OAuth2):
+1.	In Azure Portal, go to App Registrations, create a multi-tenant web app.
+2.	Add delegated permissions for SMTP.Send and offline_access.
+3.	Set the Redirect URI to http://localhost:3000/api/oauth/google/callback.
+4.	Copy the Application (Client) ID and create a Client Secret.
+5.	Back on the ReadyMedGo Email Config page, In the SMTP table:
+-	Select your provider company.
+-	Set smtp_host to smtp.office365.com and port to 587.
+-	Set auth_type to Microsoft 365
+6.	Click App Settings, paste the Client ID, Secret, and Redirect URI.
+7.	Click Save, then click Connect and complete the Microsoft consent flow.
+
+1.4.3.2.3.	For basic SMTP:
+1.	Enter SMTP Host, Port, User, Pass, and From address directly in the row.
+2.	Click Test Email, type any recipient, and click Send.
+3.	On success, click Add (for new rows) or Save Changes (for edits).
+
+1.4.3.3.	OAuth Configuration Notes
+-	OAuth rows require only client_id, smtp_host, smtp_port, and auth_type in the table.
+-	Click App Settings to open the modal and configure OAuth app credentials.
+-	The modal shows the current Client ID and Redirect URI if stored.
+-	The secret is decrypted and displayed for editing.
+-	Leaving the secret field blank keeps the existing value.
+
+1.4.3.4.	Step 3 — Send Test Email
+1.	Click Test Email in the same row you are configuring. A modal window will appear.
+2.	Enter a test recipient email address (can be your own).
+-	For the unsaved top row the button opens a modal and uses the values you have just typed but not yet saved.
+-	For a saved row the button opens the same modal and uses the stored settings for that provider.
+3.	Enter any valid recipient address (often your own).
+4.	Click Send. The modal closes and a toast or alert confirms success.
+5.	If you receive "535 5.7.139 Authentication unsuccessful, SMTP AUTH is disabled for the Tenant" verify that Authenticated SMTP is enabled, wait up to fifteen minutes for Microsoft 365 to propagate, then retest. If errors persist confirm the password, port and firewall rules or switch to an OAuth2 or relay approach as noted above.
+
+1.4.3.5.	Step 4 — Save Settings
+1.	When the test succeeds click Add (for a new row) or Save Changes (for edits).
+2.	All subsequent system emails sent on behalf of your provider will use the authenticated SMTP account.
+
+1.4.4.	Fallback Behaviour
+If no SMTP record exists or email delivery fails after three retries, ReadyMedGo falls back to the platform default sender (e.g., noreply@readymedgo.com). An audit trail entry is recorded so administrators can investigate.
+
+2.	Account Management
+
+2.1.	Changing Password
+2.1.1.	Purpose
+Provide Administrator with instructions on how to reset a user's password.
+2.1.2.	Prerequisites
+You must be logged in with a user account that has a role of Administrator.
+2.1.3.	Steps
+-	Navigate to Users table on Admin page
+-	Locate the row of the User whose password you wish to reset
+-	Click "Actions" then "Reset Password" then "OK"
+-	User will be emailed a link to reset their password
+
+2.2.	Managing Notification Preferences
+2.2.1.	Purpose
+Provide Administrator with instructions on how to change a user's email notification settings for approval alerts.
+2.2.2	Prerequisites
+You must be logged in with a user account that has a role of Administrator.
+User must be an "Approver"
+2.2.3	Steps
+-	Navigate to Users table on Admin page
+-	Locate the row of the User whose password you wish to reset
+-	Click "Actions" then "Edit User"
+-	Locate the Notify of Approvals checkbox, and set accordingly.
+-	Click "Save"
+
+When enabled, user will receive email notifications whenever new approvals are created in their company
+
+2.3.	Creating Companies
+2.3.1.	Purpose
+To describe how Admin and Provider Admin users can create new client companies in the ReadyMedGo platform, including duplicate checking functionality and parent company hierarchy management.
+
+2.3.2.	Accessing Company Creation
+1.	From the admin dashboard, navigate to the Create Company page.
+2.	This feature is available to Admin users and Provider Admin users.
+
+2.3.3.	Creating a New Company
+1.	Enter the company name in the Company Name field.
+2.	(Optional) Select a Parent Company from the dropdown if this company is a subsidiary, division, or branch of an existing company.
+3.	Set the Company Category:
+   -	**Client**: A standard client company (default for Provider Admins)
+   -	**Provider**: A medical service provider company (only available to Platform Admins)
+4.	Click Save to create the company.
+5.	The system will automatically check for duplicate company names before creation.
+6.	An access code is automatically generated for the new company.
+
+**Note**: Provider Admins can only create client companies, not provider companies. Parent company selection is automatically disabled for provider companies.
+
+2.3.4.	Duplicate Company Checking
+When creating a company, the system automatically checks for existing companies with the same name.
+
+2.3.5.	Duplicate Confirmation Process
+If duplicate companies are detected:
+1.	A modal window will appear showing "Duplicate Company Found"
+2.	The modal displays:
+   -	The company name being created
+   -	List of existing companies with the same name
+   -	Provider badges for provider companies
+   -	Created-by information for each existing company
+3.	Choose one of the following options:
+   -	"Yes, Create Anyway" - Proceeds with creating the duplicate company
+   -	"Cancel" - Aborts the company creation process
+
+2.3.6.	Provider-Client Linking
+When a Provider Admin creates a company:
+-	The new company is automatically linked to the provider's company
+-	This ensures the provider can manage and access the new client company
+-	The linking happens automatically and cannot be bypassed
+
+2.3.7.	Automatic Access Code Generation
+When a company is created:
+-	The system automatically generates a unique access code in the format: COMPANYNAME-XXXX (e.g., "ACME-2043")
+-	This access code allows employees to self-register and complete assessments
+-	The access code is displayed on the company's dashboard and can be copied to share with employees
+
+2.3.8.	Managing Company Hierarchy
+2.3.8.1.	Purpose
+To describe how administrators can set parent-child relationships between companies, allowing for basic organizational structure visibility.
+
+2.3.8.2.	Company Hierarchy Structure
+Companies can have a simple parent-child relationship:
+-	Parent Company: A company that can have subsidiaries
+-	Subsidiary: A company that reports to a parent company
+
+**Note**: Complex hierarchy features (divisions, branches) are not currently implemented.
+
+2.3.8.3.	Setting Up Company Hierarchy
+1.	On the Admin page, navigate to the Companies table.
+2.	Locate the company you want to set as a parent or subsidiary.
+3.	Click Actions → Edit
+4.	To set a parent company:
+   -	Select the parent company from the dropdown
+   -	Click Save to establish the relationship
+
+2.3.8.4.	Current Hierarchy Features
+Parent company functionality currently provides:
+-	Basic organizational structure visibility in the companies table
+-	Ability to view which companies are subsidiaries of others
+-	Parent company information displayed in company listings
+
+**Note**: Advanced hierarchy features such as consolidated reporting, unified user management, and consolidated invoicing are planned for future releases.
+
+
+2.3.9.	Managing Sites
+2.3.9.1.	Purpose
+To describe how administrators can manage physical locations and worksites for companies, allowing for better geographic organisation of referrals and employee assessments.
+
+2.3.9.2.	Site Management Features
+Sites provide:
+-	Physical location tracking (address, city, state, postal code, country)
+-	Geographic organisation of referrals and reports
+-	Site-specific user assignments
+-	Basic site information display in tables and forms
+
+2.3.9.3.	Creating Sites
+1.	On the Admin page, navigate to the Sites table.
+2.	Click "New Site" 
+3.	Enter site information:
+-	Site Name: Descriptive name for the location
+-	Company: Company the site should be linked to
+-	Address: Street address of the site (optional)
+-	City: City where the site is located (optional)
+-	State: State or territory (optional)
+-	Postal Code: Post code (optional)
+-	Country: Country (defaults to Australia)
+4.	Click "Create Site" to create the site.
+
+2.3.9.4.	Assigning Users to Sites
+1.	When creating or editing users, you can assign them to specific sites.
+2.	Select the appropriate site from the Site dropdown.
+3.	Site assignments help maintain geographic data separation and improve organisation.
+
+2.3.9.5.	Site-Based Referrals
+1.	When creating referrals, you can specify the site where the employee works.
+2.	Site information is included in generated reports and can be used for filtering.
+3.	Site data helps track where assessments are being conducted geographically.
+
+
+2.3.10.	Approval System Configuration
+2.3.10.1.	Purpose
+To describe how administrators can configure approval requirements for retests and consultations, allowing companies to control when referrer approval is needed.
+
+2.3.10.2.	Approval Settings
+Companies can configure two types of approval requirements:
+
+**Retest Approvals:**
+- **approval_required_for_retest**: Controls whether referrer approval is needed before creating retest cases
+- When enabled: System creates approval request, referral status becomes 'awaiting-employer-ok'
+- When disabled: System immediately creates new retest case with 14-day retest date
+
+**Consultation Approvals:**
+- **approval_required_for_consult**: Controls whether referrer approval is needed for consultations
+- When enabled: System creates approval request, referral status becomes 'awaiting-employer-ok'
+- When disabled: System immediately closes case as 'assessment-complete'
+
+2.3.10.3.	Configuring Approval Settings
+1. On the Admin page, navigate to the Companies table
+2. Locate the company record you want to configure and click Actions -> Edit Company
+3. Locate the Approval Settings section
+4. Set the appropriate approval requirements:
+   - Check "Require employer approval before retest" if retest approval is needed
+   - Check "Require employer approval before consult" if consultation approval is needed
+5. Click Save to apply the settings
+
+2.3.10.4.	Approval Workflow
+When approvals are required:
+1. System automatically creates approval record with appropriate type
+2. Referral status changes to 'awaiting-employer-ok'
+3. Referrer with approval permissions receives notification
+4. Upon approval: System proceeds with the next workflow step
+5. All approval actions are logged in the audit trail
+
+
+
+2.3.11.	Managing Company-Wide Access Codes
+2.3.11.1.	Purpose
+To describe how administrators can configure and manage reusable access codes for companies, allowing employees to self-register and complete assessments without individual referral creation.
+
+2.3.11.2.	Accessing Company-Wide Access Codes
+- Company-wide access codes are automatically created with every company
+- If a referrer wishes to share their company-wide access code with a prospective referral, they can copy it from the pill located in the top left corner of the Dashboard page
+
+[[INSERT PICTURE HERE]]
+Company-wide access code pill on Dashboard page
+
+2.3.11.3.	Referral Self-Registration Process
+When referrals use a company-wide access code:
+
+1. **Code Entry**: Employee enters the code on the public home page
+2. **Validation**: System validates the code and identifies the company
+3. **Details Form**: Employee fills out personal information form
+4. **Referral Creation**: System automatically creates a referral record
+5. **Assessment Flow**: Employee proceeds through consent and assessment
+6. **Report Generation**: Report is generated and sent to company referrers
+
+**Benefits of Company-Wide Access Codes:**
+- Streamlined employee onboarding
+- No need to create individual referrals
+- Employees can access the tool at their convenience
+- Automatic referral record creation and tracking
+- Reduced administrative overhead for large workforces
+- Support for repeat access by same employees (e.g., follow-up assessments)
+
+**How Repeat Access Works:**
+When an employee uses the company-wide access code again:
+- The system checks if they already have a referral record using first name, last name, and date of birth
+- If a match is found, their existing referral is reused (no duplicate created)
+- A new history record is created for the additional assessment
+- This maintains data integrity while allowing legitimate repeat access for ongoing medical monitoring
+
+2.3.11.4.	Monitoring and Management
+**Tracking Usage:**
+- All assessments completed via access codes are tracked in the referral history
+- Referrals show the access code used for creation
+- Site information can be added later by administrators if needed
+
+**Security Considerations:**
+- Access codes should be shared securely with employees
+- Consider rotating codes periodically for security
+- Monitor for unusual usage patterns
+- Archive or deactivate codes for terminated employees if needed
+
+
+
+
+2.4.	Adding and Managing Users
+2.4.1.	Purpose
+To describe how Administrators can create, edit, and manage user accounts.
+2.4.2.	Prerequisites
+You must be logged in with a user account that has a role of Administrator.
+
+
+2.4.3.	Creating a New User
+2.4.3.1.	Step 1 — Go to User Management
+1.	Navigate to Users table on Admin page
+
+2.4.3.2.	Step 2 — Create User
+2.	Click the "New User" button, located directly above the Users table.
+3.	Fill in the following fields:
+-	First Name
+-	Last Name
+-	Username
+-	Password
+-	Confirm Password
+-	Email Address
+-	Role
+-	Company
+-	Site (optional)
+-	Date of Birth
+-	Timezone
+-	Category (admin, referrer, provider, clinician)
+-	2FA (check or uncheck)
+-	Approver (check or uncheck)
+-	Notification Preferences (notify of approvals)
+-	Send Welcome Email (check or uncheck)
+4.	Click "Create Account".
+
+**Note**: When enabled, a welcome email will be sent to the new user with their account details.
+
+2.4.4.	Archiving a User
+1.	Navigate to Users table on Admin page 
+2.	Locate the row of the user you want to remove.
+3.	On the user's row, click Actions -> Delete User
+3.	A confirmation modal will appear.
+4.	Click Confirm to proceed.
+
+Note: Archiving a user disables their login but retains their historical actions for audit purposes
+
+
+2.4.5.	User Impersonation
+2.4.5.1.	Purpose
+To allow administrators to temporarily log in as another user to troubleshoot issues, provide support, or verify user access and permissions. This feature is particularly useful for debugging user-specific problems or providing assistance without requiring the user's password.
+
+2.4.5.2.	Prerequisites
+-	You must be logged in as an Administrator
+
+2.4.5.3.	Steps
+2.4.5.3.1.	Step 1 — Access User Management
+1.	From the admin dashboard, navigate to the Users table.
+2.	Locate the user you want to impersonate in the table.
+
+2.4.5.3.2.	Step 2 — Initiate Impersonation
+1.	In the user's row, click the "Show Actions" button (usually represented by three dots or a menu icon).
+2.	From the dropdown menu, select "Login As User".
+3.	The system will automatically log you in as that user and redirect you to their appropriate dashboard.
+
+2.4.5.3.3.	Step 3 — Impersonation Mode
+While impersonating another user:
+-	A status bar will appear at the top of the page showing "IMPERSONATING: [User Name] ([Role])"
+-	You will have access to all features and data that the impersonated user would normally see
+-	The status bar includes a "logout" link to exit impersonation mode
+-	All actions performed while impersonating are logged in the audit trail
+
+2.4.5.3.4.	Step 4 — Exit Impersonation
+1.	Click the "logout" link in the status bar (appears as underlined text).
+2.	You will be automatically logged back in as your original admin account.
+3.	You will be redirected to the admin dashboard.
+
+2.4.5.4.	Security and Audit
+-	All impersonation sessions are logged in the audit trail with details of who impersonated whom and when
+-	Impersonation sessions are temporary and do not affect the original user's login status
+-	The original user's password is never exposed during impersonation
+-	Impersonation is only available to users with appropriate administrative permissions
+
+2.4.5.5.	Use Cases
+-	Debugging user-specific issues or access problems
+-	Providing technical support without requiring user credentials
+-	Verifying user permissions and access levels
+-	Training or demonstration purposes
+-	Investigating reported issues from a user's perspective
+
+
+3.	Creating and Managing Referrals
+3.1.	Creating a New Referral
+3.1.1.	Purpose
+To guide Referrers and Admins through submitting a new referral for an employee to complete a medication declaration form.
+3.1.2.	Prerequisites
+-	You must be logged in as a Referrer or Admin.
+-	Your user must be linked to a client company.
+-	If using reusable codes (e.g. for client-managed access), the code must be pre-configured.
+
+3.1.3.	Steps
+Step 1 — Open the Referral Form
+1.	From the Dashboard, click the "New Referral" button (located at the top right of the referrals table).
+2.	A referral form will appear with the title "Generate Referral".
+
+Step 2 — Complete Referral Details
+-	Fill in the following fields:
+-	**Email** (required - employee's email address)
+-	First Name (optional - employee's first name)
+-	Last Name (optional - employee's last name)
+-	Date of Birth (optional - select from calendar)
+-	Role (optional - enter job title)
+-	Site (optional - search and select from existing sites or create new)
+
+**Note**: Only the email field is mandatory. All other fields are optional but recommended for better record keeping.
+
+**Site Selection**: The site field is searchable with dropdown suggestions. For admins, you can also create new sites by typing the site name.
+
+1.	(Admin only) If visible, select the Client Company from a dropdown:
+
+-	Start typing the company name
+-	Select an existing client or click "+ Create Company" to create a new company record
+
+Step 3 — Enable Optional Email Delivery
+1.	Below the form, check the box labelled “Send access code to employee via email” if you wish to notify the employee automatically.
+2.	Enter the employee’s email address if prompted.
+
+Step 4 — Submit the Referral
+1.	Click "Create Referral".
+2.	A confirmation message will appear. The referral will be added to the referrals dashboard.
+
+**Company-Wide Access Codes (Reusable Client Codes)**
+Some organisations use reusable access codes (e.g., "THIESS-2043") instead of creating individual referrals for each employee. This approach allows for streamlined employee access and self-registration.
+
+**How It Works:**
+1. **Admin Setup**: Administrators configure a company with a reusable access code
+2. **Employee Access**: Employees enter the code on the public home page
+3. **Self-Registration**: Employees fill out their own details (name, DOB, role, email)
+4. **Automatic Referral Creation**: System creates a referral record when the form is submitted
+5. **Assessment Completion**: Employee completes the medication assessment and consent process
+6. **Report Generation**: Report is automatically generated and sent to company referrers
+
+**Benefits:**
+- No need to create individual referrals for each employee
+- Employees can access the tool at their convenience
+- Streamlined onboarding process for large workforces
+- Automatic referral record creation and tracking
+- Site information can be added later by administrators if needed
+
+3.2.	Viewing and Managing Referrals
+3.2.1.	Purpose
+To explain how users can monitor, search, and take action on referrals via the dashboard.
+3.2.2.	Dashboard Overview
+After logging in, the Dashboard displays a table of all referrals associated with your client/company.
+
+**Core Columns:**
+-	Employee Name
+-	Date of Birth
+-	Role
+-	Site
+-	Access Code
+-	Actions (View, Resend, Reset)
+
+**Dual Status Display:**
+The dashboard now shows two distinct status columns to provide comprehensive case information:
+
+**Status Column (Fitness for Duty):**
+- Shows colored status pills indicating the employee's fitness for duty
+- **Green**: Minor severity - Fit to work, no retake
+- **Yellow**: Moderate severity - Fit to work with precautions, retake required
+- **Red**: Major severity - Not fit to work, clinical case required
+- Status is determined from the most recent assessment submission
+
+**Journey Stage Column (Case/Phase Status):**
+- Shows the current stage of the case in the workflow
+- **awaiting-submission**: New case created, waiting for employee
+- **report-sent**: Assessment completed, report generated
+- **awaiting-employer-ok**: Approval required from referrer
+- **assessment-complete**: Case closed, no further action needed
+
+This dual display allows referrers to quickly understand both the employee's fitness status and where the case stands in the approval/workflow process.
+
+3.2.3.	Filtering and Searching
+1.	Use the Search bar above the table to filter by:
+-	First name
+-	Last name
+-	Site
+-	Access code
+2.	Results will update in real-time.
+
+
+3.2.4.	Referral Status Definitions
+-	Pending: The referral has been created but not yet used.
+-	Submitted: The employee has completed the form.
+-	Locked: The referral has been submitted and access is now disabled.
+-	Requires Review: The report was escalated for clinician review.
+-	Archived: Referral is no longer active or has been soft-deleted.
+
+Resending or Refilling Access
+-	To resend the access email:
+1.	Locate the referral row.
+2.	Click the Resend or Envelope icon.
+3.	A new email will be sent to the stored address.
+
+-	To reset a used referral (if allowed):
+4.	Click the Reset Use or Unlock button.
+5.	Confirm in the popup modal.
+
+The referral can now be used again.
+
+3.2.5.	Referral Deletion and Data Management
+3.2.5.1.	Purpose
+To explain how referrals are removed from the system and what happens to associated data when a referral is deleted.
+
+3.2.5.2.	Deletion Process
+When a referral is deleted from the system:
+-	The referral is removed from your active dashboard and search results
+-	The referral's access code is permanently disabled and cannot be used again
+-	The referral is archived in the system for compliance and audit purposes
+-	All associated data (assessments, reports, approvals) remains intact but hidden
+
+3.2.5.3.	What Happens to Associated Data
+**Assessment Data:**
+-	All completed assessments and drug declarations remain stored in the system
+-	Severity calculations and case status information is preserved
+-	Assessment history is maintained for compliance and audit purposes
+
+**Generated Reports:**
+-	All previously generated reports (.docx and .pdf files) remain available
+-	Report metadata and generation history is preserved
+-	Reports can still be accessed through the History page if needed
+
+**Approval Records:**
+-	Any pending or completed approval records remain in the system
+-	Approval workflow history is maintained for audit purposes
+-	Approval notifications and related data is preserved
+
+3.2.5.4.	Data Retention Benefits
+The system preserves data even after referral deletion to:
+-	Maintain compliance with medical record retention requirements
+-	Provide audit trails for regulatory purposes
+-	Allow access to historical assessment data when needed
+-	Preserve the complete case history for legal or medical review
+
+3.2.5.5.	Deletion Confirmation
+Before a referral is deleted, the system displays a confirmation dialog:
+-	Shows the referral details (employee name, company, creation date)
+-	Warns that the action will remove the referral from active view
+-	Explains that associated data will be preserved but hidden
+-	Requires explicit confirmation to proceed
+
+3.2.5.6.	Recovery and Access
+After deletion:
+-	The referral cannot be restored to active status
+-	Associated assessment data remains accessible through the History page
+-	Generated reports can still be downloaded if needed
+-	All data is preserved for compliance and audit purposes
+
+**Note:** Deletion is designed to remove referrals from active management while preserving all associated data for compliance, audit, and potential future reference. This ensures data integrity while maintaining regulatory compliance.
+
+4.	Employee Self-Submission
+4.1.	Purpose
+To guide employees through accessing and completing their medication declaration form after receiving a referral.
+4.2.	Accessing the Tool
+4.2.1.	Access Method A — Via Emailed Link
+1.	Open your email inbox.
+2.	Find the message with the subject “Your ReadyMedGo Tool Link”.
+3.	Click the referral link provided in the email.
+4.	The link will open in your web browser and take you directly to your declaration form.
+
+4.2.2.	Access Method B — Via Access Code
+1.	Go to the ReadyMedGo home page: https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/
+2.	Enter the access code provided by your site contact or employer.
+3.	Click "Submit Access Code".
+
+**For Individual Referral Codes (6-digit):**
+- Enter the 6-digit code and click "Submit Access Code"
+- You will be taken directly to your medication assessment form
+
+**For Company-Wide Access Codes (e.g., "THIESS-2043"):**
+- Enter the company code and click "Submit Access Code"
+- A form will appear asking for your personal details (name, DOB, role, email)
+- Fill out the form and click "Access Tool"
+- You will be redirected to the consent page, then to your assessment
+
+4.2.3.	Branding
+-	The form may include custom styling and branding from your employer or medical provider’s colours and logo.
+-	Branding elements are applied to the form interface when available.
+
+4.3.	Submitting the Tool
+4.3.1.	Steps
+Step 1 — Drug Declaration
+1.	You will see a list of common medications or substances.
+2.	For each one, select:
+o	Yes if you have taken it recently
+o	No if not taken
+3.	If you select “Yes”, an additional section may appear asking:
+o	When was it taken? (e.g. within the last 24 hours)
+o	Dosage and frequency
+Step 2 — Symptom and Condition Check
+1.	Answer follow-up questions about symptoms such as drowsiness, blurred vision, or dizziness.
+2.	Use the radio buttons or dropdowns provided.
+Step 3 — Consent
+1.	Scroll to the bottom of the form.
+2.	Read the consent statement.
+3.	Tick the checkbox labelled “I consent to the use of this information for assessment purposes.”
+Step 4 — Submit the Form
+1.	Review your responses if needed.
+2.	Click Submit Form.
+3.	A confirmation screen will appear with the message “Your form has been submitted successfully.”
+4.	You may close the browser window.
+After Submission
+-	A report will be generated automatically based on your responses.
+-	The report is sent to your referrer or clinician.
+-	Your access code is now locked and cannot be reused (unless reset by an administrator).
+
+
+5.	Report Generation and Review
+5.1.	Purpose
+To describe how ReadyMedGo generates medical assessment reports from submitted employee forms, how those reports are delivered, and what happens when clinical review is required.
+
+5.2.	Automated Report Workflow
+5.2.1.	Template Selection Logic
+Once an employee submits their form, ReadyMedGo automatically determines the appropriate report template using a decision tree based on:
+-	Medication severity level
+-	Presence of symptoms
+-	Timing of most recent use
+
+The system selects a predefined .docx templates tailored to a specific risk profile and scenario.
+
+
+5.2.3.	Case Management and Workflow
+After report generation, the system automatically manages the case lifecycle:
+
+**For Retest Cases:**
+- If company requires approval for retests: Creates approval request, referral status becomes 'awaiting-employer-ok'
+- If no approval required: Immediately creates new case with 'retest' type and sets retest date to 14 days from submission
+- New case is linked to the original case for tracking purposes
+
+**For Clinical Cases:**
+- If company requires approval for clinical cases: Creates approval request, referral status becomes 'awaiting-employer-ok'
+- If no approval required: Case is closed as 'assessment-complete'
+
+**For Standard Cases:**
+- Case is immediately closed as 'assessment-complete'
+- No further action required
+
+5.2.4.	.docx Generation
+1.	The chosen template is populated with:
+-	Employee name, date of birth, role, site
+-	Referrer name and company
+-	Form responses and date of submission
+2.	The populated report is saved as a .docx file.
+3.	A copy is stored securely on the server under the referral record.
+
+5.2.5.	Report File Generation
+1.	The system generates a .docx report file using the selected template.
+2.	The .docx file is stored securely on the server under the referral record.
+3.	Reports are delivered as .docx files to maintain formatting and content integrity.
+
+5.3.	Email Delivery of Report
+5.3.1.	Recipients
+After report generation:
+-	The report is emailed to the referrer who created the referral.
+-	If the report type requires clinical review, a copy is also emailed to a designated clinician or shared inbox.
+-	Admins with audit permissions can view all generated reports via the dashboard or audit log.
+
+5.3.2.	Fallback Behaviour
+-	If the provider or company has configured a custom SMTP, the email is sent from their branded address.
+-	If no SMTP is configured or an error occurs, the system sends the report using a default fallback sender.
+-	Report generation and delivery is logged for system monitoring and debugging purposes.
+
+5.4.	Approval Workflows
+5.4.1.	Retest Approvals
+When a retest is required and company approval is needed:
+1.	System creates an approval record with type 'retest'
+2.	Referral status changes to 'awaiting-employer-ok'
+3.	Referrer with approval permissions must review and approve
+4.	Upon approval: New case is created with 'retest' type and retest date set to 14 days from original submission
+5.	Referral status returns to 'awaiting-submission' and can_submit is enabled
+
+5.4.2.	Clinical Case Approvals
+When a clinical case is required and company approval is needed:
+1.	System creates an approval record with type 'clinical_case'
+2.	Referral status changes to 'awaiting-employer-ok'
+3.	Referrer with approval permissions must review and approve
+4.	Upon approval: Case is closed as 'assessment-complete'
+5.	No new case is created (clinical cases are managed separately)
+
+5.4.3.	Approval Management
+- Approvals are managed through the /approvals page
+- Each approval includes metadata about the parent case and any relevant dates
+- Approval history is tracked in the audit log
+- Companies can configure whether approvals are required for retests and clinical cases
+
+5.4.4.	Approval Notifications
+When new approvals are created, the system automatically sends email notifications to relevant users:
+
+**Notification Recipients:**
+- Users with 'notify_of_approvals' set to true in their user profile
+- Notifications are sent to users within the same company as the referral
+- Each user can individually control whether they receive approval notifications
+
+**Notification Content:**
+- Employee name and role
+- Approval type (retest or clinical case)
+- Company name
+- Date and time of approval creation
+- Direct link to review the approval
+
+**Managing Notification Preferences:**
+1. Users can control their notification settings in their profile
+2. Set 'notify_of_approvals' to true to receive approval notifications
+3. Set 'notify_of_approvals' to false to opt out of approval notifications
+4. Changes to notification preferences take effect immediately
+
+**Email Delivery:**
+- Notifications use the company's configured SMTP settings
+- If company SMTP is not configured, system falls back to platform default
+- Failed notification emails are logged but don't affect the approval process
+
+5.5.	Clinical Case Review (if required)
+5.5.1.	Trigger Conditions
+Some reports are flagged for review based on:
+-	High-risk medication (severity level 3)
+-	Concerning symptoms
+-	Multiple conflicting responses
+
+These are routed to provider and administrator users for review.
+
+5.5.2.	Accessing Clinical Cases
+1.	Log in as a Provider Administrator.
+2.	Navigate to the Admin section.
+3.	Click on "Clinical Cases" in the admin menu.
+4.	View the list of clinical cases requiring review.
+
+**Note**: Clinical case access is currently restricted to users with administrator privileges within provider companies. Additional permission controls to restrict specific admin users from viewing clinical cases have not been implemented.
+
+5.5.3.	Reviewing Clinical Cases
+1.	View the list of clinical cases filtered by severity and status.
+2.	Each case displays employee details, drug information, and assessment status.
+3.	Review the case information to assess fitness for work.
+4.	Use the filtering and search tools to manage large numbers of cases.
+
+**Note**: The clinical cases page provides a read-only view of cases for review purposes. Report editing functionality is not currently implemented. Clinical decisions and recommendations should be documented through your company's standard processes.
+
+
+
+6.	Case Management and History
+6.1.	Purpose
+To describe how ReadyMedGo manages the complete lifecycle of medical assessment cases, including case types, retest workflows, and comprehensive history tracking.
+
+6.2.	Case Types and Lifecycle
+6.2.1.	Case Classification
+Each medical assessment is classified into one of two case types:
+
+**Initial Cases:**
+- First-time assessments for an employee
+- Case type is set to 'initial'
+- No retest date is required
+- Standard workflow applies
+
+**Retest Cases:**
+- Follow-up assessments after a retest requirement
+- Case type is set to 'retest'
+- Retest date is automatically set to 14 days from original submission
+- Linked to the parent case for tracking purposes
+
+6.2.2.	Case Status Tracking
+Cases progress through various statuses during their lifecycle:
+
+- **awaiting-submission**: New case created, waiting for employee to complete assessment
+- **report-sent**: Assessment completed, report generated and sent
+- **awaiting-employer-ok**: Approval required from referrer (for retests or clinical cases)
+- **assessment-complete**: Case closed, no further action required
+
+**Note**: The retest workflow and clinical case management are already covered in sections 5.2.3 and 5.5 respectively.
+
+
+
+
+6.3.	History and Audit Logging
+6.3.1.	Purpose
+To provide administrators with access to a complete record of user and system activity for monitoring, compliance, and troubleshooting.
+
+6.3.2.	Enhanced History Tracking
+The History page now includes additional case management information:
+
+**New Columns:**
+- **Case Type**: Shows whether case is 'initial' or 'retest'
+- **Retest Date**: Displays when retest is due (if applicable)
+- **Case Status**: Current status of the case
+- **Phase Status**: Journey stage of the case
+
+**Filtering Options:**
+- Filter by case type (initial/retest)
+- Filter by case status
+- Filter by retest date ranges
+- Enhanced search and sorting capabilities
+
+6.3.3.	Audit Trail
+Each row in the audit log includes:
+-	User ID and name
+-	Action performed (e.g. login, referral created, report sent)
+-	Affected entity (e.g. referral ID, user ID)
+-	Timestamp
+-	Additional metadata (e.g. report type, drugs selected, case type)
+
+Common actions tracked:
+-	User login/logout
+-	Referral creation or reset
+-	Form submission
+-	Report generation and delivery
+-	Email events
+-	User or client updates
+-	Case type changes
+-	Retest case creation
+-	Approval actions
+
+6.3.4.	Filtering the Log
+-	Use the search bar to filter by user, action, or entity.
+-	Sort columns by timestamp or action type.
+-	Export functionality may be included in future versions.
+
+6.4.	Referral History Log
+6.4.1.	Accessing Referral History
+1.	From the dashboard, locate a submitted referral.
+2.	Click View History or Details (icon or inline button).
+3.	The referral history page opens.
+
+6.4.2.	Contents of Referral History
+Includes:
+-	Form submission date
+-	Selected medications
+-	Symptom responses
+-	Severity level and calculated report type
+-	Whether the form triggered clinical review
+-	File names of generated .docx reports
+-	Timestamps of all key events (submission, report generation, email sent)
+-	Case type (initial/retest)
+-	Retest date (if applicable)
+-	Linked case information
+
+
+7.	Integration (Optional)
+7.1.	Xero Integration
+7.1.1.	Overview
+ReadyMedGo supports Xero integration for automatic invoice generation and billing. Each provider can configure their own Xero app settings through the UI, allowing them to generate invoices for specific date ranges and clients directly in Xero.
+
+7.1.2.	Features
+-	Provider-specific Xero app configuration
+-	Client-to-Xero contact mapping with billing rates
+-	Date range invoice generation
+-	Invoice preview before creation
+-	Direct invoice creation in Xero
+-	Invoice generation history tracking
+
+7.1.3.	Setup Instructions
+7.1.3.1.	Step 1 — Create Xero App
+1.	Go to [Xero Developer Portal](https://developer.xero.com/app/manage)
+2.	Click "New App" or use an existing app
+3.	Configure your app:
+   -	App Name: ReadyMedGo Integration (or your preferred name)
+   -	App Type: Web app
+   -	Company or Application URL: `https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net` (production)
+   -	Redirect URI: `https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/api/xero/callback` (production)
+   -	Scopes: `offline_access`, `accounting.transactions`, `accounting.contacts`
+
+**Note:** Xero requires HTTPS URLs even for development.
+4.	Copy the Client ID and Client Secret from your Xero app
+
+7.1.3.2.	Step 2 — Configure in ReadyMedGo
+1.	Go to Admin → Xero Settings
+2.	Click "Configure App"
+3.	Enter your Xero app details:
+   -	App Name: Your app name (e.g., "ReadyMedGo Integration")
+   -	Client ID: Your Xero app Client ID
+   -	Client Secret: Your Xero app Client Secret
+   -	Redirect URI: `https://readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net/api/xero/callback` (production)
+4.	Click "Save Configuration"
+
+7.1.3.3.	Step 3 — Connect to Xero
+1.	In Xero Settings, click "Connect to Xero"
+2.	You'll be redirected to Xero to authorize the application
+3.	After authorization, you'll be redirected back to the settings page
+
+7.1.3.4.	Step 4 — Configure Client Mappings
+1.	In Xero Settings, go to the "Client to Xero Contact Mapping" section
+2.	Click "Add Mapping"
+3.	Select a client company from the dropdown
+4.	Enter the corresponding Xero contact name
+5.	Set the billing rate for this client (this is the per-assessment rate charged for this client)
+6.	Click "Add Mapping"
+
+Note: Billing rates are entered in the "Billing Rate ($)" field when creating client mappings. This rate is automatically applied when generating invoices based on the number of assessments completed for each client within the specified date range.
+
+7.1.4.	Generating Invoices
+7.1.4.1.	Prerequisites
+Before generating invoices, ensure that:
+-	Xero app configuration is completed (Steps 1-3 above)
+-	Client mappings with billing rates are set up (Step 4 above)
+-	Xero connection is active and authorized
+-	You are logged in as an Administrator
+
+7.1.4.2.	Step 1 — Access Invoice Generation
+1.	Go to Admin → Invoice Generation
+2.	Select a company from the dropdown
+3.	Choose a start date and end date for the billing period
+4.	Optionally select specific clients to include
+5.	Choose Invoice Type:
+   -	Bulk: Creates a single line item with total assessments and amount (default)
+   -	Itemised: Creates separate line items for each client/company with individual assessment counts and amounts
+
+7.1.4.3.	Step 2 — Preview Invoice
+1.	Click "Preview Invoice" to see what will be generated
+2.	Review the summary showing:
+   -	Total assessments in the period
+   -	Total amount to be billed
+   -	Breakdown by client (if applicable)
+   -	Invoice structure based on your selected type (bulk vs itemized)
+
+7.1.4.4.	Step 3 — Generate in Xero
+1.	Click "Generate in Xero" to create the invoice
+2.	The invoice will be created directly in your Xero account
+3.	A confirmation will show the Xero invoice ID and total amount
+
+7.1.4.5.	Invoice Types Explained
+Bulk Invoices:
+-	Single line item showing total assessments and amount
+-	Ideal for simple billing where detailed breakdown isn't required
+-	Cleaner invoice appearance
+-	Faster processing in Xero
+-	Default option for most use cases
+
+Itemised Invoices:
+-	Separate line items for each client/company
+-	Shows individual assessment counts and amounts per client
+-	Better for detailed billing and client-specific tracking
+-	Useful for companies managing multiple subsidiaries or clients
+-	Provides transparency for client-specific billing
+
+7.1.5.	Invoice Data Structure
+The system generates invoices based on:
+-	Assessment History: Drug interaction assessments completed
+-	Date Range: Specified start and end dates
+-	Client Mapping: Links to Xero contacts with billing rates
+-	Billing Rates: Per-assessment rates configured for each client
+
+7.1.6.	Invoice History
+-	All generated invoices are tracked in the Invoice Generation page
+-	History shows company, period, amount, status, and creation date
+-	Status tracking includes: pending, sent, paid, failed
+
+7.1.7.	Invoice Status Tracking
+-	**Pending**: Invoice generated but not yet sent to Xero
+-	**Sent**: Invoice successfully created in Xero
+-	**Paid**: Invoice marked as paid in Xero (manual update required)
+-	**Failed**: Invoice generation failed (check error logs)
+
+7.1.8.	Production Deployment
+For production deployment:
+1.	Update the redirect URI to your production domain in both Xero app and ReadyMedGo UI
+2.	Ensure SSL/HTTPS is enabled (required by Xero)
+3.	Consider encrypting client secrets in the database
+4.	Set up monitoring for the integration
+
+7.1.9.	Best Practices
+-	Use dedicated Xero apps for production vs development
+-	Regularly review and update client billing rates
+-	Monitor invoice generation success rates
+-	Keep Xero app credentials secure and rotate regularly
+-	Test invoice generation with small date ranges first
+-	Maintain backup billing processes during integration setup
+
+7.2.	Integration Management Notes
+
+**7.2.1. Overview**
+This section provides key information about managing the three core integration systems: Branding Settings, Email Settings, and Xero Integration.
+
+**7.2.2. System Relationships**
+-	**Branding Settings** (Section 1.3): Control visual appearance and company identity
+-	**Email Settings** (Section 1.4): Manage SMTP configuration and OAuth2 authentication
+-	**Xero Integration** (Section 7.1): Handle billing and invoice generation
+
+**7.2.3. Implementation Order**
+1.	**Branding Settings** - Set up company identity first
+2.	**Email Settings** - Configure communication infrastructure
+3.	**Xero Integration** - Set up billing system last
+
+**7.2.4. Provider Isolation**
+-	Each provider company has completely separate configurations
+-	No sharing of settings between providers
+-	Each provider must configure their own OAuth apps and credentials
+
+**7.2.5. Testing Recommendations**
+-	Use the branding test page to verify visual elements
+-	Send test emails to verify SMTP configuration
+-	Generate test invoices in Xero before production use
+
+7.3.	REST API Access
+7.3.1.	Purpose
+For technical teams wishing to integrate ReadyMedGo with external systems via secure API.
+
+7.3.2.	Authentication
+-	Uses JWT (JSON Web Tokens) for secure access
+-	All API endpoints require valid authentication tokens
+-	Tokens are obtained through the standard login process
+
+7.3.3.	Available Endpoints
+-	**User Management**: Create, update, and manage user accounts
+-	**Referral Management**: Create and manage referrals
+-	**Assessment Data**: Access form submissions and results
+-	**Company Management**: Manage company and site information
+-	**Branding**: Access company branding settings
+
+7.3.4.	Rate Limiting
+-	API calls are subject to rate limiting to prevent abuse
+-	Specific limits are configured per user and endpoint
+
+7.3.5.	Documentation
+API documentation is available upon request and will be included in the hosted documentation portal once authentication and rate limiting controls are finalised.
+
+
+9.	Security Model
+Purpose
+To outline how ReadyMedGo secures user access, authentication, and data storage, and how the platform ensures appropriate separation of data across clients and providers.
+
+9.1.	Role-Based Access
+9.1.1.	Object Access Matrix
+		Role				
+Object	Permission	Administrator	Provider	Referrer
+User	View	X	X*	X**
+	Create	X	X*		
+	Edit	X	X*		
+	Archive	X	X*		
+Referral	View	X	X*	X**
+	Create	X	X*	X**
+	Edit	X	X*	X**
+	Archive	X	X*		
+Report	View	X	X*	X**
+	Archive	X				
+Selected Drugs	View	X	X*	X**
+	Archive	X				
+          * limited to provider's own company and linked client companies
+          ** limited to user's own company only
+9.1.2.	Access Control Implementation
+**Provider Isolation:**
+-	Each provider company has completely separate data
+-	Providers can only access their own company data and linked client companies
+
+**Referrer User Restrictions:**
+-	Referrer users can only access data from their own company
+-	Access is controlled by the company
+-	No cross-company data access is possible
+
+**Administrator Access:**
+-	Platform administrators have access to all data across all companies
+-	Access is controlled by the user's category
+
+**Note:** Clinician functionality is currently dormant and not implemented in the system.
+
+9.2.	Authentication and Session Security
+9.2.1.	JWT-Based Login
+-	ReadyMedGo uses JWT (JSON Web Tokens) to manage session authentication.
+-	After a successful login, the server issues a signed token containing the user’s ID, role, and company.
+-	The token is stored as a secure HTTP-only cookie and is required for all authenticated requests.
+9.2.2.	Two-Factor Authentication (2FA)
+-	2FA is available via email verification code at login.
+-	When enabled, users are required to enter a 6-digit code sent to their email address after submitting their credentials.
+-	Codes are single-use and expire within a short time window for security.
+
+9.3.	Data Residency and Storage
+9.3.1.	Hosting Location
+-	ReadyMedGo is hosted on Microsoft Azure using Australian data centres.
+-	This ensures compliance with local data residency requirements and privacy legislation.
+9.3.2.	Database Security
+-	All user data, referral records, and form submissions are stored in a managed Azure PostgreSQL database.
+-	The database is encrypted at rest using Azure-managed encryption.
+-	Sensitive data (e.g. SMTP credentials, audit logs) is stored with appropriate access controls and not exposed to the frontend.
+
+10.	Maintenance and Support
+Purpose
+To describe how ReadyMedGo is maintained, supported, and kept up to date, as well as how data is retained securely over time.
+
+10.1.	Support Model
+10.1.1.	Support Availability
+Support Contact Form:
+-	Clients can request assistance through the Contact Us form on the website
+-	The Contact Us page can be accessed from the home page via the "Contact Us" button in the top navigation
+-	Support requests are submitted via the online contact form
+-	Response times vary based on request complexity and current support volume
+
+10.1.2.	Onboarding Assistance
+-	Initial onboarding includes setup support and branding configuration assistance
+-	Company setup guidance is available through the admin interface
+-	Branding configuration support is provided through the branding settings page
+
+10.2.	Software Updates
+10.2.1.	Platform Maintenance
+-	ReadyMedGo is a fully hosted platform. All infrastructure updates, patches, and security improvements are managed centrally.
+-	Users are not required to install or manage software.
+
+10.2.2.	Feature Releases
+-	Minor updates are rolled out seamlessly.
+-	Clients are notified in advance of any major changes that impact workflows, interface elements, or data handling.
+
+10.3.	Data Retention
+10.3.1.	Retention of Submissions and Reports
+- Referral records, form submissions, and generated reports are retained indefinitely unless manually archived or removed by an administrator.
+
+10.3.2.	Archiving Policies
+- Users, referrals, and clients can be soft-deleted (archived), which hides them from dashboards but preserves audit and history logs.
+
+Archived records are excluded from user access but remain in the database for compliance tracking.
+
+10.3.3.	Data Backup
+**Current Implementation:** 
+-	Database backups are performed regularly from the Azure PostgreSQL database
+-	Backup frequency is determined based on data change volume and business requirements
+-	Backup retention policies are established for compliance and disaster recovery
+-	Backup verification and restoration testing is conducted periodically
+
+**Note:** Manual database exports can also be performed from Azure Database for PostgreSQL as needed.
+
+## 11.	Troubleshooting
+
+**11.1.	Purpose**
+To help users resolve common issues related to referral creation, submission, email delivery, and report generation.
+
+**11.2.	Common Issues and Solutions**
+
+**11.2.1.	Email Not Sending**
+-	Check SMTP settings under Admin → Email Settings
+-	Confirm that OAuth2 or SMTP credentials are correct
+-	Use the "Test Email" button to verify configuration
+-	Contact support via the Contact Us form if delivery errors persist
+
+**11.2.2.	Access Code Not Working**
+-	Ensure the code is typed correctly (codes are 6-digit and case-insensitive)
+-	Codes expire once used unless reset
+-	If using a company access code, confirm the company is active and code is still valid
+-	Admins can reset referrals from the dashboard
+
+**11.2.3.	Branding Changes Not Displaying**
+-	Branding updates apply instantly but may be cached by the browser
+-	Clear your browser cache or perform a hard refresh (Ctrl + Shift + R)
+-	Check that branding fields (logo URL, colour values) are saved correctly in Admin → Branding Settings
+-	Use the "Test Page" feature in Admin → Branding Settings to preview and troubleshoot branding issues
+-	The test page provides real-time debugging information and visual confirmation of your branding settings
+
+**11.2.4.	Report Not Downloading**
+-	Confirm that the referral has been submitted and a report generated
+-	Check that the user has permission to view that referral's report
+-	If the report is still pending clinical review, it may not be available yet
+-	Reports are delivered as .docx files to maintain formatting integrity
+
+**11.2.5.	OAuth Authentication Issues**
+-	**Microsoft 365 OAuth**: Verify Azure app has correct permissions (SMTP.Send, offline_access)
+-	**Gmail OAuth**: Ensure Gmail API is enabled in Google Cloud Console
+-	**Redirect URI Mismatch**: Check that redirect URIs match exactly between app and system
+-	**Token Expiry**: OAuth tokens automatically refresh, but check connection status
+-	**App Blocking**: Verify OAuth apps are not blocked by admin policies
+
+**11.2.6.	Xero Integration Problems**
+-	**Connection Failed**: Check Xero app credentials and OAuth flow completion
+-	**Client Mapping Errors**: Verify Xero contact names match exactly
+-	**Invoice Generation Fails**: Check billing rates are set for all clients
+-	**OAuth Token Issues**: Re-authenticate with Xero if tokens expire
+-	**API Rate Limits**: Monitor Xero API usage and respect rate limits
+
+**11.2.7.	Email System Issues**
+-	**OAuth Email Not Sending**: Check OAuth connection status and token validity
+-	**SMTP Fallback Not Working**: Verify platform default SMTP settings
+-	**Email Delivery Failures**: Check spam filters, sender reputation, and quotas
+-	**Authentication Errors**: Verify OAuth credentials and app permissions
+-	**Rate Limiting**: Monitor email sending quotas and implement queuing if needed
+
+**11.2.8.	Multi-System Integration Issues**
+-	**Branding Not in Emails**: Check that branding is applied before email generation
+-	**Xero Invoices Missing Branding**: Verify logo upload and branding settings
+-	**Provider Isolation Problems**: Check user permissions and company associations
+-	**Client Hierarchy Issues**: Verify parent-child company relationships
+-	**Cross-System Data Sync**: Monitor data consistency between systems
+
+**11.3.	Troubleshooting Branding Issues**
+If branding is not displaying correctly on the test page:
+
+**Check Debug Information:**
+- Verify that "Branding Loaded" shows "✅ Yes"
+- Confirm that "CSS Applied" shows "✅ Yes"
+- Review any error messages in the Errors section
+
+**Common Issues and Solutions:**
+- **No branding data**: Ensure branding settings are saved for the selected client
+- **Colors not applying**: Check that color values are valid hex codes
+- **CSS not loading**: Use the "Refresh Branding" button to reapply settings
+- **Browser caching**: Perform a hard refresh (Ctrl + Shift + R) to clear cache
+
+## 12.	Quick Reference Guide
+
+**12.1.	Admin System Quick Reference**
+
+**12.1.1.	Branding Settings**
+-	**Location**: Admin → Branding Settings
+-	**Purpose**: Configure company logo, colors, and visual identity
+-	**Key Features**: Logo upload, color scheme, test page, report generation
+-	**Test Function**: Use "Test Page" button to preview branding
+-	**File Types**: PNG/JPG logos, under 1MB
+-	**Scope**: Company-specific (each company requires individual configuration)
+-	**Note**: Parent company branding inheritance is planned for future releases
+
+**12.1.2.	Email Settings**
+-	**Location**: Admin → Email Settings
+-	**Purpose**: Configure SMTP and OAuth2 email delivery
+-	**Authentication Types**: Basic SMTP, Microsoft 365 OAuth, Gmail OAuth
+-	**Priority Order**: OAuth2 → Basic SMTP → Platform Default
+-	**Test Function**: Use "Test Email" button for each configuration
+-	**Scope**: Provider-specific, client-level override
+
+**12.1.3.	Xero Integration**
+-	**Location**: Admin → Xero Settings
+-	**Purpose**: Automated invoice generation and billing
+-	**Setup Steps**: Create app → Configure → Connect → Map clients
+-	**Invoice Types**: Bulk (single line) or Itemized (per-client)
+-	**Scope**: Provider-specific, isolated configurations
+
+**12.2.	Common Configuration Values**
+
+**12.2.1.	SMTP Settings**
+-	**Gmail**: smtp.gmail.com:587, OAuth2 recommended
+-	**Microsoft 365**: smtp.office365.com:587, OAuth2 recommended
+-	**Generic SMTP**: Varies by provider, check with email host
+
+**12.2.2.	OAuth2 Redirect URIs**
+-	**Microsoft 365**: `/api/oauth/ms365/callback`
+-	**Gmail**: `/api/oauth/google/callback`
+-	**Xero**: `/api/xero/callback`
+
+**12.2.3.	Required OAuth Scopes**
+-	**Microsoft 365**: `SMTP.Send`, `offline_access`
+-	**Gmail**: `https://mail.google.com/`
+-	**Xero**: `offline_access`, `accounting.transactions`, `accounting.contacts`
+
+**12.3.	Troubleshooting Quick Reference**
+
+**12.3.1.	Branding Issues**
+-	**Colors not showing**: Clear browser cache, check hex codes
+-	**Logo not displaying**: Verify file format, check file size
+-	**Test page errors**: Check debug information, refresh branding
+
+**12.3.2.	Email Issues**
+-	**OAuth not working**: Check app credentials, verify redirect URIs
+-	**SMTP failing**: Verify credentials, check firewall settings
+-	**Emails not sending**: Check OAuth status, test fallback SMTP
+
+**12.3.3.	Xero Issues**
+-	**Connection failed**: Re-authenticate OAuth, check app settings
+-	**Invoice errors**: Verify client mappings, check billing rates
+-	**Sync problems**: Check OAuth tokens, verify permissions
+
+**12.4.	Security Best Practices**
+
+**12.4.1.	OAuth Security**
+-	Use dedicated OAuth apps for production
+-	Regularly rotate client secrets
+-	Monitor OAuth token usage
+-	Implement proper error handling
+
+**12.4.2.	Credential Management**
+-	Encrypt all stored credentials
+-	Use app passwords instead of account passwords
+-	Implement credential rotation policies
+-	Monitor credential access logs
+
+**12.4.3.	Access Control**
+-	Restrict admin access to authorized users
+-	Implement role-based permissions
+-	Monitor admin actions in audit logs
+-	Regularly review user access levels
+
+**12.5.	Performance Optimization**
+
+**12.5.1.	Email System**
+-	Implement connection pooling
+-	Use OAuth2 for better performance
+-	Monitor email delivery rates
+-	Implement retry mechanisms
+
+**12.5.2.	Branding System**
+-	Optimize image compression
+-	Implement CSS caching
+-	Minimize asset bundle sizes
+-	Use progressive loading
+
+**12.5.3.	Xero Integration**
+-	Batch invoice generation
+-	Implement API caching
+-	Monitor rate limits
+-	Optimize client mapping queries
+
+**12.6.	Support and Maintenance**
+
+**12.6.1.	Regular Tasks**
+-	**Daily**: Monitor system health and error logs
+-	**Weekly**: Review email delivery and OAuth status
+-	**Monthly**: Check OAuth token validity and update credentials
+-	**Quarterly**: Review and update billing rates and client mappings
+-	**Annually**: Rotate OAuth credentials and security certificates
+
+**12.6.2.	Emergency Procedures**
+-	**OAuth Failure**: Switch to basic SMTP fallback
+-	**Email System Down**: Use platform default sender
+-	**Xero Integration Down**: Manual invoice generation
+-	**Branding Issues**: Clear cache and reapply settings
+
+**12.6.3.	Contact Information**
+-	**Technical Support**: Use the Contact Us form accessible from the home page
+-	**Documentation**: This manual and online help
+-	**Emergency**: System administrator contact details
+
+
+
+
+
+ 
+

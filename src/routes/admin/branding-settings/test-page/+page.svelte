@@ -151,7 +151,7 @@
   <div style="margin-bottom: 2rem; padding: 1rem; background: #f5f5f5; border-radius: 4px;">
     <h3>Debug Information</h3>
     <p><strong>Status:</strong> Branding Loaded: {debugInfo.brandingLoaded ? '✅ Yes' : '❌ No'} | CSS Applied: {debugInfo.cssApplied ? '✅ Yes' : '❌ No'}</p>
-    <p><strong>Client ID:</strong> {data.branding?.client_id || 'Not set'}</p>
+            <p><strong>Company ID:</strong> {data.branding?.company_id || 'Not set'}</p>
     <p><strong>Branding Data:</strong></p>
     <pre style="background: white; padding: 1rem; border-radius: 4px; overflow-x: auto;">{JSON.stringify(data.branding, null, 2)}</pre>
     

@@ -37,6 +37,7 @@
   let siteSearch = '';
   let siteSuggestions: string[] = [];
   let selectedSiteId: number | null = null;
+  let siteWasChosenFromSuggestions = false;
   let dateOfBirth = '';
   let emailReferral = false;
 
@@ -105,13 +106,13 @@
         userCompany = data?.company ?? '';
 
         if (!isAdmin) {
-          // For non-admin users, set clientName from company field or client_id lookup
+          // For non-admin users, set clientName from company field or company_id lookup
           if (userCompany) {
             clientName = userCompany;
-          } else if (data?.client_id) {
-            // Try to get company name from client_id
+          } else if (data?.company_id) {
+            // Try to get company name from company_id
             try {
-              const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(data.client_id)}`, { credentials: 'include' });
+              const companyRes = await fetch(`${BASE_URL}/api/companies?query=${encodeURIComponent(data.company_id)}`, { credentials: 'include' });
               if (companyRes.ok) {
                 const companyData = await companyRes.json();
                 if (companyData && companyData.length > 0) {
@@ -119,7 +120,7 @@
                 }
               }
             } catch (err) {
-              console.error('Error fetching company name from client_id:', err);
+              console.error('Error fetching company name from company_id:', err);
             }
           }
           
@@ -157,7 +158,8 @@
     }
 
     try {
-      const res = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(clientSearch)}`, {
+      // Filter to only show client companies (not provider or platform companies)
+      const res = await fetch(`${BASE_URL}/api/clients?category=client&query=${encodeURIComponent(clientSearch)}`, {
         credentials: 'include'
       });
       if (!res.ok) {
@@ -193,6 +195,7 @@
   }
 
   async function fetchSiteSuggestions() {
+    siteWasChosenFromSuggestions = false;
     const raw = siteSearch.trim();
     if (raw.length < 1) {
       siteSuggestions = [];
@@ -207,11 +210,11 @@
         companyId = companyAccessCodeCompanyId;
       } else if (clientName && isAdmin) {
         // Admin user with company selected - get company ID from name
-        const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(clientName)}`, { credentials: 'include' });
+        const companyRes = await fetch(`${BASE_URL}/api/clients?category=client&query=${encodeURIComponent(clientName)}`, { credentials: 'include' });
         const companyData = await companyRes.json();
         companyId = companyData.find((c: any) => c.company_name === clientName)?.id;
       } else if (!isAdmin) {
-        // Non-admin user - skip company ID lookup, API will filter by user's client_id
+        // Non-admin user - skip company ID lookup, API will filter by user's company_id
         companyId = null; // API will handle filtering
       }
 
@@ -289,6 +292,7 @@
       site = name;
       siteSearch = name; // Populate the input box
       siteSuggestions = [];
+      siteWasChosenFromSuggestions = true;
     }
   }
 
@@ -304,14 +308,9 @@
       return;
     }
 
-    // For non-admin users, ensure they can't submit free text sites
-    if (!isAdmin) {
-      // Check if the selected site exists in the suggestions (this prevents free text entry)
-      const siteExists = siteSuggestions.some(suggestion => 
-        suggestion === site && !suggestion.startsWith('+ Create')
-      );
-      
-      if (!siteExists) {
+    // For non-admin users in normal mode, ensure site was chosen from suggestions
+    if (!isAdmin && !companyAccessCodeMode) {
+      if (!siteWasChosenFromSuggestions) {
         showAlert('Please select a valid site from dropdown. You cannot enter custom site names.');
         return;
       }
@@ -484,6 +483,7 @@
             id="site"
             class="input-base typo-body"
             bind:value={site}
+            on:change={() => (siteWasChosenFromSuggestions = true)}
             required
           >
             <option value="">Select a site</option>
@@ -506,7 +506,7 @@
             {#if site}
               <span 
                 class="remove-site-btn" 
-                on:click={() => { site = ''; siteSearch = ''; selectedSiteId = null; }}
+                on:click={() => { site = ''; siteSearch = ''; selectedSiteId = null; siteWasChosenFromSuggestions = false; }}
                 title="Remove selected site"
               >
                 ×

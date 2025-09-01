@@ -156,6 +156,138 @@
     margin-top: 1rem;
     font-style: italic;
   }
+
+  /* Mobile Responsiveness */
+  @media (max-width: 768px) {
+    .form-screen {
+      padding: 3rem 0.5rem 1rem;
+      min-height: calc(100vh - 60px);
+    }
+
+    .form-card {
+      padding: 1.5rem;
+      margin: 0 0.5rem;
+      width: calc(100% - 1rem);
+      max-width: none;
+    }
+
+    .typo-title {
+      font-size: 1.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .subtitle {
+      font-size: 1.1rem;
+      margin-bottom: 1.5rem;
+      line-height: 1.4;
+    }
+
+    .question-row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+      padding: 1rem;
+      border: 1px solid var(--color-border, #e5e7eb);
+      border-radius: 8px;
+      background: var(--color-background-light, #f9fafb);
+    }
+
+    .question-row > span {
+      text-align: left;
+      width: 100%;
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--color-text, #374151);
+      line-height: 1.4;
+    }
+
+    .question-row label {
+      width: 100%;
+      justify-content: flex-start;
+      padding: 0.75rem;
+      margin: 0.25rem 0;
+      border: 1px solid var(--color-border, #d1d5db);
+      border-radius: 6px;
+      background: white;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .question-row label:hover {
+      background: var(--color-primary-light, #dbeafe);
+      border-color: var(--color-primary, #2563eb);
+    }
+
+    .question-row label input[type="radio"] {
+      margin: 0;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--color-primary, #2563eb);
+    }
+
+    .center-button {
+      width: 100%;
+      padding: 1rem;
+      font-size: 1.1rem;
+      border-radius: 8px;
+      margin-top: 1.5rem;
+    }
+
+    .submitting-note {
+      margin-top: 1.5rem;
+      padding: 0 1rem;
+      font-size: 0.95rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .form-screen {
+      padding: 2.5rem 0.25rem 1rem;
+    }
+
+    .form-card {
+      padding: 1rem;
+      margin: 0 0.25rem;
+      width: calc(100% - 0.5rem);
+    }
+
+    .typo-title {
+      font-size: 1.5rem;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .question-row {
+      padding: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .question-row > span {
+      font-size: 0.95rem;
+    }
+
+    .question-row label {
+      padding: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .question-row label input[type="radio"] {
+      width: 16px;
+      height: 16px;
+    }
+
+    .center-button {
+      padding: 0.875rem;
+      font-size: 1rem;
+    }
+  }
 </style>
 
 {#if isClient}
