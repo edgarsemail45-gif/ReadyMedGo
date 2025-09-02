@@ -711,7 +711,7 @@ app.post('/api/register', async (req, res) => {
         firstName || null,
         lastName || null,
         category || null,
-        Fomost t e || 'UTC',
+        timezone || 'UTC',
         isEmployee || true,
         twoFactorEnabled || false,
         loginNotifications || false,
