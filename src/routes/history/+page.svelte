@@ -241,12 +241,15 @@
   function formatDateTime(dateString: string) {
     if (!dateString) return '—';
     // Backend already returns timezone-adjusted dates, just format them
-    return new Date(dateString).toLocaleString('en-GB', {
+    // Parse as UTC to avoid double timezone conversion
+    const d = new Date(dateString + 'Z');
+    return d.toLocaleString('en-GB', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: 'UTC'
     });
   }
 

@@ -3109,7 +3109,7 @@ function registerSendReportRoute(app) {
           
           if (historyRes.rows.length > 0) {
             const historyId = historyRes.rows[0].id;
-            const approvalType = CONSULT_REPORTS.includes(reportType) ? 'consult' : 'retest';
+            const approvalType = CONSULT_REPORTS.includes(reportType) ? 'clinical_case' : 'retest';
             
             console.log(`Creating approval for referral ${referralId}, history ${historyId}, type: ${approvalType}`);
             
@@ -8244,58 +8244,11 @@ app.post('/api/approve', async (req, res) => {
     );
 
     if (approved) {
-      // Update history record based on approval type
-      if (approvalType === 'consult') {
-        // Consult case approved - mark as consult-approved (NO new history record created)
-        await client.query(
-          `UPDATE history SET 
-            stage = 'consult-approved',
-            is_active = false
-           WHERE id = $1`,
-          [historyId]
-        );
-      } else {
-        // Retest case approved - mark as retest-approved and create new retest record
-        await client.query(
-          `UPDATE history SET 
-            stage = 'retest-approved',
-            is_active = false
-           WHERE id = $1`,
-          [historyId]
-        );
-
-        // Deactivate any existing retest records for this referral
-        await client.query(
-          `UPDATE history SET is_active = false 
-           WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
-          [referralId]
-        );
-
-        // Create new retest record with 14-day retest date
-        const retestDate = new Date();
-        retestDate.setDate(retestDate.getDate() + 14);
-        
-        await client.query(
-          `INSERT INTO history (
-            user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type, retest_date
-          ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest', $4)`,
-          [
-            null, // user_id is null for referrals
-            referralId,
-            '[]', // Empty drug data for new retest
-            retestDate
-          ]
-        );
-
-        // Update referral to allow new submission
-        await client.query(
-          `UPDATE referrals SET 
-            can_submit = true, 
-            used_at = NULL 
-           WHERE id = $1`,
-          [referralId]
-        );
-      }
+      // The database function process_approval already handles both consult and retest approvals:
+      // - For consult approvals: Updates referral status to 'assessment-complete' and sets can_submit = false
+      // - For retest approvals: Calls approve_retest() which handles the complete retest workflow
+      // So we don't need to do anything additional here
+      console.log(`✅ ${approvalType} approval processed by database function for referral ${referralId}`);
     } else {
       // Request rejected - mark as report-sent and inactive
       await client.query(

@@ -875,37 +875,42 @@ async function fetchReferralsWithAssessments() {
    ************************************************/
      function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
     if (!isoString) return '';
-    const d = new Date(isoString);
+    // Backend already returns timezone-adjusted dates, just format them
+    // Parse as UTC to avoid double timezone conversion
+    const d = new Date(isoString + 'Z');
     if (isNaN(d.getTime())) return ''; // invalid date fallback
 
-    // Backend already returns timezone-adjusted dates, just format them
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    const hours = String(d.getHours()).padStart(2, '0');
-    const mins = String(d.getMinutes()).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const year = d.getUTCFullYear();
+    const hours = String(d.getUTCHours()).padStart(2, '0');
+    const mins = String(d.getUTCMinutes()).padStart(2, '0');
     return `${day}-${month}-${year} ${hours}:${mins}`;
   }
 
   function formatInteractionDate(isoString?: string) {
     if (!isoString) return '';
-    const d = new Date(isoString);
+    // Backend already returns timezone-adjusted dates, just format them
+    // Parse as UTC to avoid double timezone conversion
+    const d = new Date(isoString + 'Z');
     if (isNaN(d.getTime())) return '';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    const hours = String(d.getHours()).padStart(2, '0');
-    const mins = String(d.getMinutes()).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const year = d.getUTCFullYear();
+    const hours = String(d.getUTCHours()).padStart(2, '0');
+    const mins = String(d.getUTCMinutes()).padStart(2, '0');
     return `${day}-${month}-${year} ${hours}:${mins}`;
   }
 
   function formatDateDDMMYYYY(isoString?: string) {
     if (!isoString) return '';
-    const d = new Date(isoString);
+    // Backend already returns timezone-adjusted dates, just format them
+    // Parse as UTC to avoid double timezone conversion
+    const d = new Date(isoString + 'Z');
     if (isNaN(d.getTime())) return '';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const year = d.getUTCFullYear();
     return `${day}-${month}-${year}`;
   }
 
