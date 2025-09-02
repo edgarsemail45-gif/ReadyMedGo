@@ -3660,7 +3660,7 @@ app.get('/api/clinicianCases', async (req, res) => {
              r.date_of_birth,
              r.role,
              r.email,
-             r.status,
+             h.stage as status,
              u.company
         FROM history h
         LEFT JOIN referrals r ON r.id = -h.user_id
@@ -3793,7 +3793,6 @@ app.get('/api/employees', async (req, res) => {
         r.token,
         r.access_code,
         convert_to_user_timezone(r.created_at, get_user_timezone($${filterParams.length})) AS created_at,
-        r.status,
         COALESCE(
           (SELECT h.stage 
            FROM history h 
@@ -3801,8 +3800,8 @@ app.get('/api/employees', async (req, res) => {
            AND h.is_active = true
            ORDER BY h.created_date DESC
            LIMIT 1), 
-          r.status
-        ) as phase_status,
+          'awaiting-submission'
+        ) as status,
         COALESCE(
           (SELECT h.case_type 
            FROM history h 
@@ -3912,12 +3911,12 @@ app.get('/api/employeeStatus', async (req, res) => {
     if (rows.length > 0) {
       phaseStatus = rows[0].status;
     } else {
-      // Fallback: if no history records, get the referral's basic status
-      const referralRows = await client.query(
-      `SELECT status FROM referrals WHERE id = $1 LIMIT 1`,
+      // Fallback: if no history records, get the most recent history stage
+      const historyRows = await client.query(
+      `SELECT stage FROM history WHERE referral_id = $1 ORDER BY created_date DESC LIMIT 1`,
       [empId]
     );
-      phaseStatus = referralRows.rows.length ? referralRows.rows[0].status : null;
+      phaseStatus = historyRows.rows.length ? historyRows.rows[0].stage : 'awaiting-submission';
     }
     
     res.json({ phase_status: phaseStatus });
