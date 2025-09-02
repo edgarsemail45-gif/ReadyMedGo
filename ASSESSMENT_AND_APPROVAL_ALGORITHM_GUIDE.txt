@@ -186,14 +186,7 @@ When an approval is processed (/api/processApproval):
    UPDATE approvals SET status = $1, processed_date = NOW() WHERE id = $2
    ```
 
-2. **If Approval is APPROVED**:
-
-   **For Consult Approvals**:
-   ```sql
-   UPDATE history SET 
-     stage = 'consult-approved',
-     is_active = false
-   WHERE id = $1
+, I 
    ```
    - NO new history record created for consults
    - The existing history record becomes a "clinical case" (filtered by history.stage = 'consult-approved')
