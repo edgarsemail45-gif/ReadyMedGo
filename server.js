@@ -3803,6 +3803,15 @@ app.get('/api/employees', async (req, res) => {
           'awaiting-submission'
         ) as status,
         COALESCE(
+          (SELECT h.stage 
+           FROM history h 
+           WHERE h.referral_id = r.id 
+           AND h.submitted_date IS NOT NULL
+           ORDER BY h.submitted_date DESC
+           LIMIT 1), 
+          'awaiting-submission'
+        ) as stage,
+        COALESCE(
           (SELECT h.case_type 
            FROM history h 
            WHERE h.referral_id = r.id 

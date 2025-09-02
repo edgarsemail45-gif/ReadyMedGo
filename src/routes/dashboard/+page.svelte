@@ -86,6 +86,7 @@
   access_code?: string;
   created_at?: string;
   status?: string;
+  stage?: string;
   fitness_status?: string; // The actual fitness status from history
   // Approval-related fields
   case_type?: string;
@@ -1443,7 +1444,9 @@ async function fetchReferralsWithAssessments() {
            <th on:click={() => sortBy('status')} class="sortable typo-body" data-sort={sortColumn === 'status' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Status
            </th>
-
+           <th on:click={() => sortBy('status')} class="sortable typo-body" data-sort={sortColumn === 'status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+             Stage
+           </th>
            <th on:click={() => sortBy('access_code')} class="sortable typo-body" data-sort={sortColumn === 'access_code' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Access Code
            </th>
@@ -1492,8 +1495,8 @@ async function fetchReferralsWithAssessments() {
               <td class="typo-body phase-status-cell" 
                   on:mouseenter={(e) => showPhaseStatus(emp, e)}
                   on:mouseleave={hidePhaseStatus}
-                  title="Stage from most recent history record: {emp.status || '—'}">
-                <span class="phase-status-text">{emp.status || '—'}</span>
+                  title="Stage from most recent submitted history record: {emp.stage || '—'}">
+                <span class="phase-status-text">{emp.stage || '—'}</span>
               </td>
               <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
               <td class="typo-body" title="{emp.referrer || '—'}">{emp.referrer || '—'}</td>
