@@ -37,9 +37,9 @@ BEGIN
                 SET stage = 'consult-approved', is_active = false
                 WHERE id = history_id_val;
             END IF;
-            -- Update referral status and can_submit
+            -- Update referral can_submit
             UPDATE referrals
-            SET status = 'assessment-complete', can_submit = true
+            SET can_submit = true
             WHERE id = referral_id_val;
         END IF;
     END IF;
