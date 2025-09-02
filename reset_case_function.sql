@@ -18,6 +18,7 @@ BEGIN
     -- Create a new history record for the reset case
     INSERT INTO history (
         referral_id, 
+        selected_drugs,
         stage, 
         status, 
         is_active, 
@@ -25,6 +26,7 @@ BEGIN
         created_date
     ) VALUES (
         referral_id_param, 
+        '', -- Empty string for selected_drugs (required field)
         'awaiting-submission', 
         NULL, 
         true, 
