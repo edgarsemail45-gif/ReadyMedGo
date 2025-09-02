@@ -80,7 +80,6 @@
   showInteractions?: boolean;
   interactions?: Interaction[];
   generatedReports?: Report[];
-  phase_status?: string;
   uses?: number; 
   token?: string;
   can_submit?: boolean;
@@ -140,7 +139,6 @@
     role: '',
     site: '',
     status: '',
-    phase_status: '',
     access_code: ''
   };
 
@@ -831,12 +829,7 @@ async function fetchReferralsWithAssessments() {
           const pB = getStatusPriority(b);
           return sortAscending ? pA - pB : pB - pA;
         }
-        case 'phase_status': {
-          const valA = a.phase_status || '';
-          const valB = b.phase_status || '';
-          const res = valA.localeCompare(valB);
-          return sortAscending ? res : -res;
-        }
+
         case 'access_code': {
           const valA = a.access_code || '';
           const valB = b.access_code || '';
@@ -1124,13 +1117,12 @@ async function fetchReferralsWithAssessments() {
   // Get journey steps for a referral
   function getJourneySteps(emp: Employee) {
     // Determine the current status and build appropriate journey steps
-    // Use phase_status from history if available, otherwise fall back to status
-    const status = emp.phase_status || emp.status || 'awaiting-submission';
+    // Use status from history (which is now history.stage)
+    const status = emp.status || 'awaiting-submission';
     
     // Debug logging for Dave Dubin
     if (emp.first_name === 'Dave' && emp.last_name === 'Dubin') {
       console.log('🔍 Debug: Dave Dubin journey data:', {
-        phase_status: emp.phase_status,
         status: emp.status,
         final_status: status,
         last_use_date: emp.last_use_date
@@ -1265,7 +1257,7 @@ async function fetchReferralsWithAssessments() {
       );
       
       // Check if there's a new retest record created after approval
-      if (emp.phase_status === 'awaiting-submission' && emp.case_type === 'retest') {
+      if (emp.status === 'awaiting-submission' && emp.case_type === 'retest') {
         steps.push({
           id: 'new-retest',
           label: 'New Retest Created',
@@ -1320,7 +1312,7 @@ async function fetchReferralsWithAssessments() {
       if (filterCriteria.role && !emp.role.toLowerCase().includes(filterCriteria.role.toLowerCase())) return false;
       if (filterCriteria.site && !emp.site?.toLowerCase().includes(filterCriteria.site.toLowerCase())) return false;
       if (filterCriteria.status && !emp.status?.toLowerCase().includes(filterCriteria.status.toLowerCase())) return false;
-      if (filterCriteria.phase_status && !emp.phase_status?.toLowerCase().includes(filterCriteria.phase_status.toLowerCase())) return false;
+
       if (filterCriteria.access_code && !emp.access_code?.toLowerCase().includes(filterCriteria.access_code.toLowerCase())) return false;
       return true;
     });
@@ -1335,7 +1327,6 @@ async function fetchReferralsWithAssessments() {
       role: '',
       site: '',
       status: '',
-      phase_status: '',
       access_code: ''
     };
     filteredEmployees = [...employees];
@@ -1452,9 +1443,7 @@ async function fetchReferralsWithAssessments() {
            <th on:click={() => sortBy('status')} class="sortable typo-body" data-sort={sortColumn === 'status' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Status
            </th>
-           <th on:click={() => sortBy('phase_status')} class="sortable typo-body" data-sort={sortColumn === 'phase_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
-             Stage
-           </th>
+
            <th on:click={() => sortBy('access_code')} class="sortable typo-body" data-sort={sortColumn === 'access_code' ? (sortAscending ? 'asc' : 'desc') : ''}>
              Access Code
            </th>
@@ -1503,8 +1492,8 @@ async function fetchReferralsWithAssessments() {
               <td class="typo-body phase-status-cell" 
                   on:mouseenter={(e) => showPhaseStatus(emp, e)}
                   on:mouseleave={hidePhaseStatus}
-                  title="Phase Status from most recent history record: {emp.phase_status || '—'}">
-                <span class="phase-status-text">{emp.phase_status || '—'}</span>
+                  title="Stage from most recent history record: {emp.status || '—'}">
+                <span class="phase-status-text">{emp.status || '—'}</span>
               </td>
               <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
               <td class="typo-body" title="{emp.referrer || '—'}">{emp.referrer || '—'}</td>
@@ -2070,10 +2059,7 @@ async function fetchReferralsWithAssessments() {
             <label class="filter-label">Status</label>
             <input class="input-base typo-body" bind:value={filterCriteria.status} placeholder="Filter by status" />
           </div>
-          <div class="form-group">
-            <label class="filter-label">Phase Status</label>
-            <input class="input-base typo-body" bind:value={filterCriteria.phase_status} placeholder="Filter by phase status" />
-          </div>
+
         </div>
       </div>
       <div class="form-group">
