@@ -3819,7 +3819,8 @@ app.get('/api/employees', async (req, res) => {
          AND h.is_active = true
          ORDER BY h.created_date DESC
          LIMIT 1) as fitness_status,
-        convert_to_user_timezone(
+
+         convert_to_user_timezone(
           (SELECT h.submitted_date FROM history h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1),
           get_user_timezone($${filterParams.length})
         ) AS last_use_date,
