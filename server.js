@@ -711,7 +711,7 @@ app.post('/api/register', async (req, res) => {
         firstName || null,
         lastName || null,
         category || null,
-        timezone || 'UTC',
+        Fomost t e || 'UTC',
         isEmployee || true,
         twoFactorEnabled || false,
         loginNotifications || false,
@@ -3816,7 +3816,6 @@ app.get('/api/employees', async (req, res) => {
          FROM history h 
          WHERE h.referral_id = r.id 
          AND h.submitted_date IS NOT NULL
-         AND h.is_active = true
          ORDER BY h.created_date DESC
          LIMIT 1) as fitness_status,
 
