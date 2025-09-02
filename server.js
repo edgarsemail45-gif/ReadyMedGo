@@ -3816,7 +3816,7 @@ app.get('/api/employees', async (req, res) => {
          FROM history h 
          WHERE h.referral_id = r.id 
          AND h.submitted_date IS NOT NULL
-         ORDER BY h.created_date DESC
+         ORDER BY h.submitted_date DESC NULLS LAST
          LIMIT 1) as fitness_status,
 
         convert_to_user_timezone(
