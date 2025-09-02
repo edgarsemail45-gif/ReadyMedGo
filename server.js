@@ -3798,7 +3798,8 @@ app.get('/api/employees', async (req, res) => {
           (SELECT h.stage 
            FROM history h 
            WHERE h.referral_id = r.id 
-           ORDER BY h.submitted_date DESC
+           AND h.is_active = true
+           ORDER BY h.created_date DESC
            LIMIT 1), 
           r.status
         ) as phase_status,
@@ -3806,7 +3807,8 @@ app.get('/api/employees', async (req, res) => {
           (SELECT h.case_type 
            FROM history h 
            WHERE h.referral_id = r.id 
-           ORDER BY h.submitted_date DESC
+           AND h.is_active = true
+           ORDER BY h.created_date DESC
            LIMIT 1), 
           'initial'
         ) as case_type,
@@ -3814,10 +3816,11 @@ app.get('/api/employees', async (req, res) => {
          FROM history h 
          WHERE h.referral_id = r.id 
          AND h.submitted_date IS NOT NULL
-         ORDER BY h.submitted_date DESC
+         AND h.is_active = true
+         ORDER BY h.created_date DESC
          LIMIT 1) as fitness_status,
         convert_to_user_timezone(
-          (SELECT h.submitted_date FROM history h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.submitted_date DESC LIMIT 1),
+          (SELECT h.submitted_date FROM history h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1),
           get_user_timezone($${filterParams.length})
         ) AS last_use_date,
         c.company_name as company,
