@@ -877,41 +877,37 @@ async function fetchReferralsWithAssessments() {
     if (!isoString) return '';
     // Backend already returns timezone-adjusted dates, just format them
     // Use the same simple approach as the approvals page
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return ''; // invalid date fallback
-
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    const hours = String(d.getHours()).padStart(2, '0');
-    const mins = String(d.getMinutes()).padStart(2, '0');
-    return `${day}-${month}-${year} ${hours}:${mins}`;
+    return new Date(isoString).toLocaleString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
   }
 
   function formatInteractionDate(isoString?: string) {
     if (!isoString) return '';
     // Backend already returns timezone-adjusted dates, just format them
     // Use the same simple approach as the approvals page
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return '';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    const hours = String(d.getHours()).padStart(2, '0');
-    const mins = String(d.getMinutes()).padStart(2, '0');
-    return `${day}-${month}-${year} ${hours}:${mins}`;
+    return new Date(isoString).toLocaleString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
   }
 
   function formatDateDDMMYYYY(isoString?: string) {
     if (!isoString) return '';
     // Backend already returns timezone-adjusted dates, just format them
     // Use the same simple approach as the approvals page
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return '';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    return `${day}-${month}-${year}`;
+    return new Date(isoString).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
   }
 
   /************************************************
