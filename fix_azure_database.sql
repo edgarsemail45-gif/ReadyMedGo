@@ -47,6 +47,21 @@ CREATE INDEX IF NOT EXISTS idx_branding_settings_company_id ON branding_settings
 CREATE INDEX IF NOT EXISTS idx_provider_clients_company_id ON provider_clients(company_id);
 CREATE INDEX IF NOT EXISTS idx_provider_logos_company_id ON provider_logos(company_id);
 
--- 7. Verify the referrals are there
+-- 7. Create password_resets table if it doesn't exist
+CREATE TABLE IF NOT EXISTS password_resets (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    token VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Create indexes for password_resets table
+CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);
+CREATE INDEX IF NOT EXISTS idx_password_resets_expires_at ON password_resets(expires_at);
+
+-- 8. Verify the referrals are there
 SELECT 'Referrals count:' as info, COUNT(*) as count FROM referrals;
 SELECT 'Referrals details:' as info, id, first_name, last_name FROM referrals;

@@ -23,7 +23,7 @@
     company: string;
     timestamp: string;
     severity: string;
-    case_status: string;
+    stage: string;
     referral_id: number;
     selected_drugs: any[];
     is_complete: boolean;
@@ -39,7 +39,7 @@
     referral_name: '',
     company: '',
     severity: '',
-    case_status: ''
+    stage: ''
   };
 
   // Drugs modal state
@@ -95,7 +95,7 @@
         const hasSeverity = record.severity !== null && record.severity !== undefined;
         
         // Case status must be consult-approved to be a clinical case
-        const isClinicalCase = record.case_status === 'consult-approved';
+        const isClinicalCase = record.stage === 'consult-approved';
         
         return hasSeverity && isClinicalCase;
       });
@@ -134,10 +134,10 @@
           company: record.company || 'Unknown',
           timestamp: record.timestamp,
           severity: severityLabel,
-          case_status: record.case_status,
+          stage: record.stage,
           referral_id: record.referral_id,
           selected_drugs: selectedDrugs,
-          is_complete: record.case_status === 'assessment-complete'
+          is_complete: record.stage === 'assessment-complete'
         };
       });
       
@@ -157,7 +157,7 @@
         (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
         (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
-        (!filterCriteria.case_status || record.case_status?.toLowerCase().includes(filterCriteria.case_status.toLowerCase()))
+        (!filterCriteria.stage || record.stage?.toLowerCase().includes(filterCriteria.stage.toLowerCase()))
       );
     });
   }
@@ -167,7 +167,7 @@
       referral_name: '',
       company: '',
       severity: '',
-      case_status: ''
+      stage: ''
     };
     filteredCases = [...clinicalCases];
   }
@@ -206,7 +206,7 @@
       filteredCases = clinicalCases.filter(record => 
         record.referral_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
-        record.case_status?.toLowerCase().includes(term)
+        record.stage?.toLowerCase().includes(term)
       );
     }
   }
@@ -241,9 +241,9 @@
     }
   }
 
-  function getCaseStatusClass(caseStatus: string | undefined) {
-    if (!caseStatus) return '';
-    switch (caseStatus.toLowerCase()) {
+  function getStageClass(stage: string | undefined) {
+    if (!stage) return '';
+    switch (stage.toLowerCase()) {
       case 'awaiting-submission': return 'case-status-awaiting';
       case 'report-sent': return 'case-status-completed';
       case 'awaiting-employer-ok': return 'case-status-pending';
@@ -272,7 +272,7 @@
     const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
     if (caseIndex !== -1) {
       clinicalCases[caseIndex].is_complete = true;
-      clinicalCases[caseIndex].case_status = 'assessment-complete';
+      clinicalCases[caseIndex].stage = 'assessment-complete';
       filteredCases = [...clinicalCases];
 
     }
@@ -282,7 +282,7 @@
     const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
     if (caseIndex !== -1) {
       clinicalCases[caseIndex].is_complete = false;
-      clinicalCases[caseIndex].case_status = 'consult-approved';
+      clinicalCases[caseIndex].stage = 'consult-approved';
       filteredCases = [...clinicalCases];
 
     }
@@ -376,7 +376,7 @@
                 <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Severity
                 </th>
-                <th on:click={() => sortBy('case_status')} class="sortable typo-body" data-sort={sortColumn === 'case_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                <th on:click={() => sortBy('stage')} class="sortable typo-body" data-sort={sortColumn === 'stage' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Status
                 </th>
                 <th>Drugs</th>
@@ -405,9 +405,9 @@
                     {/if}
                   </td>
                   <td class="typo-body">
-                    {#if record.case_status}
-                      <span class="case-status-pill {getCaseStatusClass(record.case_status)}">
-                        {record.case_status}
+                    {#if record.stage}
+                      <span class="case-status-pill {getStageClass(record.stage)}">
+                        {record.stage}
                       </span>
                     {:else}
                       —
@@ -484,13 +484,13 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-case-status">Case Status</label>
+          <label for="filter-stage">Stage</label>
           <input
-            id="filter-case-status"
+            id="filter-stage"
             type="text"
             class="input-base"
-            bind:value={filterCriteria.case_status}
-            placeholder="Filter by case status..."
+            bind:value={filterCriteria.stage}
+            placeholder="Filter by stage..."
           />
         </div>
 

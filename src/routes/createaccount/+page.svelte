@@ -26,6 +26,7 @@
   let lastName = '';
   let category = '';
   let categoryOptions: string[] = [];
+  let selectedCompanyCategory = '';
 
   let twoFactorEnabled = false;
   let loginNotifications = false;
@@ -49,9 +50,8 @@
       isProviderAdmin = user.category === 'provider' && user.is_admin;
               providerId = user.company_id;
 
-      categoryOptions = isProviderAdmin
-        ? ['referrer']
-        : ['admin', 'referrer', 'provider', 'clinician'];
+      // Category options will be set based on company selection
+      categoryOptions = [];
     } catch (err) {
       console.error('Auth error', err);
       showAlert('You must be logged in');
@@ -172,6 +172,58 @@
       siteSearch = '';
       siteSuggestions = [];
       selectedSiteId = null;
+      
+      // Update category options based on company selection
+      updateCategoryOptions(name);
+    }
+  }
+
+  async function updateCategoryOptions(companyName: string) {
+    try {
+      // For now, let's use a simple mapping based on known companies
+      // This is a temporary workaround until the server is restarted with the updated /api/clients endpoint
+      // TODO: Once server is restarted, replace this with the proper API call to get company category
+      const companyCategoryMap: { [key: string]: string } = {
+        'Thiess': 'client',
+        'ReadyMedGo': 'platform',
+        'Resile': 'provider'
+      };
+      
+      const companyCategory = companyCategoryMap[companyName];
+      console.log('Company category for', companyName, ':', companyCategory);
+      
+      if (companyCategory) {
+        selectedCompanyCategory = companyCategory;
+        
+        // Set category options based on company category
+        switch (companyCategory) {
+          case 'client':
+            categoryOptions = ['referrer'];
+            break;
+          case 'provider':
+            categoryOptions = ['admin', 'provider'];
+            break;
+          case 'platform':
+            categoryOptions = ['admin'];
+            break;
+          default:
+            categoryOptions = [];
+        }
+        
+        // Reset category if current selection is not valid for this company
+        if (category && !categoryOptions.includes(category)) {
+          category = '';
+        }
+      } else {
+        selectedCompanyCategory = '';
+        categoryOptions = [];
+        category = '';
+      }
+    } catch (err) {
+      console.error('Error fetching company category:', err);
+      selectedCompanyCategory = '';
+      categoryOptions = [];
+      category = '';
     }
   }
 
@@ -342,23 +394,6 @@
         </div>
       </div>
 
-      <div class="form-row">
-        <div class="form-group half-width">
-          <label class="input-label">Role</label>
-          <input class="input-base typo-body" bind:value={role} />
-        </div>
-
-        <div class="form-group half-width">
-          <label class="input-label">Category</label>
-          <select class="input-base typo-body" bind:value={category} required>
-            <option value="" disabled selected>Select a category</option>
-            {#each categoryOptions as option}
-              <option value={option}>{option}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
-
       <div class="form-group">
         <label class="input-label">Company</label>
         <div class="company-input-wrapper">
@@ -405,6 +440,31 @@
           {/if}
         </div>
         <!-- Debug: {companySuggestions.length} suggestions -->
+      </div>
+
+      <div class="form-row">
+        <div class="form-group half-width">
+          <label class="input-label">Role</label>
+          <input class="input-base typo-body" bind:value={role} />
+        </div>
+
+        <div class="form-group half-width">
+          <label class="input-label">Category {#if !company}{/if}</label>
+          <select class="input-base typo-body" bind:value={category} required disabled={!company}>
+            <option value="" disabled selected>
+              {#if !company}
+                Select a company first
+              {:else if categoryOptions.length === 0}
+                No categories available
+              {:else}
+                Select a category
+              {/if}
+            </option>
+            {#each categoryOptions as option}
+              <option value={option}>{option}</option>
+            {/each}
+          </select>
+        </div>
       </div>
 
       <div class="form-group">

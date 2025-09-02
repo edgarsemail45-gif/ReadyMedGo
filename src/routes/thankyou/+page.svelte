@@ -27,8 +27,9 @@
   <ReferralBranding {accessCode} baseUrl={BASE_URL} />
   
   <div class="card form-card">
-    <h2 class="typo-title">Thank you</h2>
+    <h2 class="typo-title">Thank you for your submission</h2>
     <p class="typo-body">Your employer will be in touch with you shortly.</p>
+    <p class="typo-body close-window-text">You may close this window</p>
   </div>
 </div>
 
@@ -78,9 +79,35 @@
       margin-bottom: 1.25rem;
     }
 
-    .typo-body {
-      font-size: 1rem;
-      line-height: 1.5;
-    }
+      .typo-body {
+    font-size: 1rem;
+    line-height: 1.5;
   }
+}
+
+/* Close window text styling */
+.close-window-text {
+  margin-top: 1.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  background: linear-gradient(135deg, var(--color-primary, #2563eb), var(--color-secondary, #7c3aed));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .close-window-text {
+    margin-top: 1.25rem;
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .close-window-text {
+    margin-top: 1rem;
+    font-size: 0.95rem;
+  }
+}
 </style>

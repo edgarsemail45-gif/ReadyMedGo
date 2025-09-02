@@ -70,29 +70,30 @@
 
     <form on:submit|preventDefault={submitReset}>
       <div class="form-group">
-        <label class="typo-body">New Password</label>
-        <div class="password-wrapper">
-          <input
-            class="input-base typo-body"
-            type={showPassword ? 'text' : 'password'}
-            bind:value={password}
-            required
-          />
-          <button type="button" on:click={togglePasswordVisibility} class="button small-button">
-            {showPassword ? 'Hide' : 'Show'}
-          </button>
-        </div>
+        <label class="typo-body" for="new-password">New Password</label>
+        <input
+          id="new-password"
+          class="input-base typo-body"
+          type={showPassword ? 'text' : 'password'}
+          bind:value={password}
+          required
+        />
       </div>
 
       <div class="form-group">
-        <label class="typo-body">Confirm Password</label>
+        <label class="typo-body" for="confirm-password">Confirm Password</label>
         <input
+          id="confirm-password"
           class="input-base typo-body"
           type={showPassword ? 'text' : 'password'}
           bind:value={confirmPassword}
           required
         />
       </div>
+
+      <button class="button typo-button center-button" type="button" on:click={togglePasswordVisibility}>
+        {showPassword ? 'Hide' : 'Show'}
+      </button>
 
       <button class="button typo-button center-button" type="submit">
         Set New Password
@@ -115,16 +116,12 @@
 {/if}
 
 <style>
-  .password-wrapper {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
-
   .small-button {
     font-size: 0.8rem;
-    padding: 0.3em 0.6em;
+    padding: 0.2em 0.4em;
     margin-left: 5px;
+    width: auto;
+    min-width: auto;
   }
 
   /* Modal styles */

@@ -46,6 +46,12 @@
   let clientSearch = '';
   let clientSuggestions: string[] = [];
   let userCompany = '';
+  let userCategory = '';
+  
+  // Referrer selection variables
+  let selectedReferrerId = '';
+  let referrerOptions: any[] = [];
+  let showReferrerField = false;
   
   // Company access code flow variables
   let companyAccessCodeMode = false;
@@ -104,6 +110,15 @@
 
         isAdmin = data?.is_admin ?? false;
         userCompany = data?.company ?? '';
+        userCategory = data?.category ?? '';
+        
+        // Determine if referrer field should be shown
+        showReferrerField = (userCategory === 'admin' || userCategory === 'provider') && !companyAccessCodeMode;
+        
+        // Load referrer options if needed
+        if (showReferrerField) {
+          await loadReferrerOptions();
+        }
 
         if (!isAdmin) {
           // For non-admin users, set clientName from company field or company_id lookup
@@ -147,6 +162,21 @@
     } catch (err) {
       console.error('Error fetching company sites:', err);
       showAlert('Failed to load company sites. Please refresh the page.');
+    }
+  }
+
+  // Load referrer options for non-client users
+  async function loadReferrerOptions() {
+    try {
+      const res = await fetch(`${BASE_URL}/api/referrers`, { credentials: 'include' });
+      if (!res.ok) {
+        console.error('Failed to fetch referrers');
+        return;
+      }
+      const data = await res.json();
+      referrerOptions = data;
+    } catch (err) {
+      console.error('Error fetching referrers:', err);
     }
   }
 
@@ -302,19 +332,7 @@
       return;
     }
 
-    // Validate that site is selected from existing sites (not free text)
-    if (!site || site.trim() === '') {
-      showAlert('Please select a site from the dropdown.');
-      return;
-    }
-
-    // For non-admin users in normal mode, ensure site was chosen from suggestions
-    if (!isAdmin && !companyAccessCodeMode) {
-      if (!siteWasChosenFromSuggestions) {
-        showAlert('Please select a valid site from dropdown. You cannot enter custom site names.');
-        return;
-      }
-    }
+    // Site field is now optional - no validation required
 
     // Set loading state
     isCreatingReferral = true;
@@ -331,6 +349,11 @@
 
     if (isAdmin) {
       payload.clientName = clientName || clientSearch;
+    }
+
+    // Add referrer selection for non-client users
+    if (showReferrerField && selectedReferrerId) {
+      payload.referrerId = selectedReferrerId;
     }
 
     try {
@@ -404,143 +427,165 @@
     <h2 class="typo-subtitle">Generate Referral</h2>
 
     <form on:submit|preventDefault={createReferral}>
-      <div class="form-group">
-        <label class="typo-body input-label" for="firstName">First Name</label>
-        <input id="firstName" class="input-base typo-body" bind:value={firstName} required />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body input-label" for="lastName">Last Name</label>
-        <input id="lastName" class="input-base typo-body" bind:value={lastName} required />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body input-label" for="email">Email</label>
-        <input id="email" class="input-base typo-body" type="email" bind:value={email} required />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body input-label" for="role">Role</label>
-        <input id="role" class="input-base typo-body" bind:value={role} />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body input-label" for="dateOfBirth">Date of Birth</label>
-        <input id="dateOfBirth" class="input-base typo-body" type="date" bind:value={dateOfBirth} required />
-      </div>
-
-<div class="form-group">
-  <label class="typo-body input-label" for="company">Company</label>
-
-  {#if isAdmin && !companyAccessCodeMode}
-    <div class="company-input-wrapper">
-      <input
-        id="company"
-        class="input-base typo-body"
-        placeholder="Type to search or enter new"
-        bind:value={clientSearch}
-        on:input={fetchClientSuggestions}
-        required
-        disabled={!!clientName}
-      />
-      {#if clientName}
-                  <span 
-            class="remove-company-btn" 
-            on:click={() => { clientName = ''; clientSearch = ''; }}
-            title="Remove selected company"
-          >
-            ×
-          </span>
-      {/if}
-    </div>
-    
-    {#if clientSuggestions.length > 0}
-      <div class="suggestions" use:clickOutside={() => clientSuggestions = []}>
-        {#each clientSuggestions as suggestion}
-          <div 
-            class="suggestion-item typo-body" 
-            on:click={() => selectClient(suggestion)}
-            on:keydown={(e) => e.key === 'Enter' && selectClient(suggestion)}
-            tabindex="0"
-            role="button"
-          >
-            {suggestion}
+      <div class="form-grid">
+        <div class="form-column">
+          <div class="form-group">
+            <label class="typo-body input-label" for="firstName">First Name</label>
+            <input id="firstName" class="input-base typo-body" bind:value={firstName} required />
           </div>
-        {/each}
-      </div>
-    {/if}
-  {:else}
-    <input id="company" class="input-base typo-body" value={userCompany} readonly required />
-  {/if}
-</div>
 
-      <div class="form-group">
-        <label class="typo-body input-label" for="site">Site</label>
-        
-        {#if companyAccessCodeMode && siteSuggestions.length > 0}
-          <!-- Company access code mode: Show dropdown of available sites -->
-          <select 
-            id="site"
-            class="input-base typo-body"
-            bind:value={site}
-            on:change={() => (siteWasChosenFromSuggestions = true)}
-            required
-          >
-            <option value="">Select a site</option>
-            {#each siteSuggestions as suggestion}
-              <option value={suggestion}>{suggestion}</option>
-            {/each}
-          </select>
-        {:else}
-          <!-- Normal mode: Show searchable input -->
-          <div class="site-input-wrapper">
-            <input 
-              id="site"
-              class="input-base typo-body"
-              placeholder={isAdmin && !companyAccessCodeMode ? "Type to search or create site" : "Type to search existing sites"}
-              bind:value={siteSearch}
-              on:input={fetchSiteSuggestions}
-              on:focus={fetchSiteSuggestions}
-              disabled={!!site}
-            />
-            {#if site}
-              <span 
-                class="remove-site-btn" 
-                on:click={() => { site = ''; siteSearch = ''; selectedSiteId = null; siteWasChosenFromSuggestions = false; }}
-                title="Remove selected site"
-              >
-                ×
-              </span>
+          <div class="form-group">
+            <label class="typo-body input-label" for="role">Role</label>
+            <input id="role" class="input-base typo-body" bind:value={role} />
+          </div>
+
+          <div class="form-group">
+            <label class="typo-body input-label" for="email">Email</label>
+            <input id="email" class="input-base typo-body" type="email" bind:value={email} required />
+          </div>
+
+          <div class="form-group">
+            <label class="typo-body input-label" for="dateOfBirth">Date of Birth</label>
+            <input id="dateOfBirth" class="input-base typo-body" type="date" bind:value={dateOfBirth} required />
+          </div>
+        </div>
+
+        <div class="form-column">
+          <div class="form-group">
+            <label class="typo-body input-label" for="lastName">Last Name</label>
+            <input id="lastName" class="input-base typo-body" bind:value={lastName} required />
+          </div>
+
+          <div class="form-group">
+            <label class="typo-body input-label" for="company">Company</label>
+
+            {#if isAdmin && !companyAccessCodeMode}
+              <div class="company-input-wrapper">
+                <input
+                  id="company"
+                  class="input-base typo-body"
+                  placeholder="Type to search or enter new"
+                  bind:value={clientSearch}
+                  on:input={fetchClientSuggestions}
+                  required
+                  disabled={!!clientName}
+                />
+                {#if clientName}
+                            <button 
+                  type="button"
+                  class="remove-company-btn" 
+                  on:click={() => { clientName = ''; clientSearch = ''; }}
+                  title="Remove selected company"
+                  aria-label="Remove selected company"
+                >
+                  ×
+                </button>
+                {/if}
+              </div>
+              
+              {#if clientSuggestions.length > 0}
+                <div class="suggestions" use:clickOutside={() => clientSuggestions = []}>
+                  {#each clientSuggestions as suggestion}
+                    <div 
+                      class="suggestion-item typo-body" 
+                      on:click={() => selectClient(suggestion)}
+                      on:keydown={(e) => e.key === 'Enter' && selectClient(suggestion)}
+                      tabindex="0"
+                      role="button"
+                    >
+                      {suggestion}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            {:else}
+              <input id="company" class="input-base typo-body" value={userCompany} readonly required />
             {/if}
           </div>
-          
-          {#if siteSuggestions.length > 0}
-            <div class="suggestions" use:clickOutside={() => siteSuggestions = []}>
-              {#each siteSuggestions as suggestion}
-                <div 
-                  class="suggestion-item typo-body" 
-                  on:click={() => selectSite(suggestion)}
-                  on:keydown={(e) => e.key === 'Enter' && selectSite(suggestion)}
-                  tabindex="0"
-                  role="button"
-                >
-                  {suggestion}
-                </div>
-              {/each}
+
+          {#if showReferrerField}
+            <div class="form-group">
+              <label class="typo-body input-label optional" for="referrer">Referrer</label>
+              <select id="referrer" class="input-base typo-body" bind:value={selectedReferrerId}>
+                <option value="">Select a referrer</option>
+                {#each referrerOptions as referrer}
+                  <option value={referrer.id}>
+                    {referrer.first_name} {referrer.last_name} - {referrer.company_name}
+                  </option>
+                {/each}
+              </select>
             </div>
           {/if}
-        {/if}
+
+          <div class="form-group">
+            <label class="typo-body input-label optional" for="site">Site</label>
+            
+            {#if companyAccessCodeMode && siteSuggestions.length > 0}
+              <!-- Company access code mode: Show dropdown of available sites -->
+              <select 
+                id="site"
+                class="input-base typo-body"
+                bind:value={site}
+                on:change={() => (siteWasChosenFromSuggestions = true)}
+              >
+                <option value="">Select a site</option>
+                {#each siteSuggestions as suggestion}
+                  <option value={suggestion}>{suggestion}</option>
+                {/each}
+              </select>
+            {:else}
+              <!-- Normal mode: Show searchable input -->
+              <div class="site-input-wrapper">
+                <input 
+                  id="site"
+                  class="input-base typo-body"
+                  placeholder={isAdmin && !companyAccessCodeMode ? "Type to search or create site" : "Type to search existing sites"}
+                  bind:value={siteSearch}
+                  on:input={fetchSiteSuggestions}
+                  on:focus={fetchSiteSuggestions}
+                  disabled={!!site}
+                />
+                {#if site}
+                  <button 
+                    type="button"
+                    class="remove-site-btn" 
+                    on:click={() => { site = ''; siteSearch = ''; selectedSiteId = null; siteWasChosenFromSuggestions = false; }}
+                    title="Remove selected site"
+                    aria-label="Remove selected site"
+                  >
+                    ×
+                  </button>
+                {/if}
+              </div>
+              
+              {#if siteSuggestions.length > 0}
+                <div class="suggestions" use:clickOutside={() => siteSuggestions = []}>
+                  {#each siteSuggestions as suggestion}
+                    <div 
+                      class="suggestion-item typo-body" 
+                      on:click={() => selectSite(suggestion)}
+                      on:keydown={(e) => e.key === 'Enter' && selectSite(suggestion)}
+                      tabindex="0"
+                      role="button"
+                    >
+                      {suggestion}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            {/if}
+          </div>
+        </div>
       </div>
 
-<div class="form-group">
-  <label class="input-label">Email Options</label>
-  <div class="checkbox-field">
-    <label class="checkbox-label">
-      <input type="checkbox" bind:checked={emailReferral} />
-      <span class="checkbox-text">Email tool to referral</span>
-    </label>
-  </div>
-</div>
+      <div class="form-group">
+        <div class="checkbox-field">
+          <label class="checkbox-label" for="emailReferral">
+            <input id="emailReferral" type="checkbox" bind:checked={emailReferral} />
+            <span class="checkbox-text">Email tool to referral</span>
+          </label>
+        </div>
+      </div>
 
 
       <button 
@@ -583,25 +628,7 @@
 
 
 
-  .remove-company-btn {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 16px;
-    color: #666;
-    z-index: 1;
-    padding: 0;
-    margin: 0;
-  }
-
-  .remove-company-btn:hover {
-    color: #333;
-  }
-
+  .remove-company-btn,
   .remove-site-btn {
     position: absolute;
     right: 8px;
@@ -615,8 +642,14 @@
     z-index: 1;
     padding: 0;
     margin: 0;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
+  .remove-company-btn:hover,
   .remove-site-btn:hover {
     color: #333;
   }
@@ -672,16 +705,43 @@
     margin-bottom: 5px;
   }
 
-.checkbox-align {
-  align-items: flex-start;
-}
+  /* Two-column layout for referral form */
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
 
-.no-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
+  .form-column {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .form-column .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .form-column .form-group:last-child {
+    margin-bottom: 0;
+  }
+
+  /* Responsive: stack columns on smaller screens */
+  @media (max-width: 768px) {
+    .form-grid {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+  }
+
+  /* Ensure optional fields show as optional */
+  .input-label.optional::after {
+    content: " (optional)";
+    color: #666;
+    font-weight: normal;
+  }
+
+
 
 /* Checkbox field styling */
 .checkbox-field {

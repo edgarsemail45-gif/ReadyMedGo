@@ -772,6 +772,8 @@ async function fetchCompanies() {
   // User Edit Modal State
   let showUserEditModal = false;
   let editingUser: any = null;
+  let categoryOptions: string[] = [];
+  let selectedCompanyCategory = '';
 
   function openUserEditModal(u: any) {
     editingUser = u;
@@ -791,6 +793,15 @@ async function fetchCompanies() {
     };
     companyModalSearch = u.company || '';
     companyModalSuggestions = [];
+    
+    // Initialize category options based on current company
+    if (u.company) {
+      updateCategoryOptionsModal(u.company);
+    } else {
+      categoryOptions = [];
+      selectedCompanyCategory = '';
+    }
+    
     showUserEditModal = true;
   }
 
@@ -799,6 +810,8 @@ async function fetchCompanies() {
     editingUser = null;
     editingId = null;
     editBuffer = {};
+    categoryOptions = [];
+    selectedCompanyCategory = '';
   }
 
   async function fetchCompanySuggestions() {
@@ -930,6 +943,58 @@ async function fetchCompanies() {
       companyModalSuggestions = [];
       showCompanyModal = false;
       editingUserForCompany = null;
+      
+      // Update category options based on company selection
+      updateCategoryOptionsModal(name);
+    }
+  }
+
+  async function updateCategoryOptionsModal(companyName: string) {
+    try {
+      // For now, let's use a simple mapping based on known companies
+      // This is a temporary workaround until the server is restarted with the updated /api/clients endpoint
+      // TODO: Once server is restarted, replace this with the proper API call to get company category
+      const companyCategoryMap: { [key: string]: string } = {
+        'Thiess': 'client',
+        'ReadyMedGo': 'platform',
+        'Resile': 'provider'
+      };
+      
+      const companyCategory = companyCategoryMap[companyName];
+      console.log('Company category for', companyName, ':', companyCategory);
+      
+      if (companyCategory) {
+        selectedCompanyCategory = companyCategory;
+        
+        // Set category options based on company category
+        switch (companyCategory) {
+          case 'client':
+            categoryOptions = ['referrer'];
+            break;
+          case 'provider':
+            categoryOptions = ['admin', 'provider'];
+            break;
+          case 'platform':
+            categoryOptions = ['admin'];
+            break;
+          default:
+            categoryOptions = [];
+        }
+        
+        // Reset category if current selection is not valid for this company
+        if (editBuffer.category && !categoryOptions.includes(editBuffer.category)) {
+          editBuffer.category = '';
+        }
+      } else {
+        selectedCompanyCategory = '';
+        categoryOptions = [];
+        editBuffer.category = '';
+      }
+    } catch (err) {
+      console.error('Error fetching company category:', err);
+      selectedCompanyCategory = '';
+      categoryOptions = [];
+      editBuffer.category = '';
     }
   }
 
@@ -1320,6 +1385,28 @@ async function fetchCompanies() {
 
         {:else}
           <span class="typo-body">{editBuffer.company}</span>
+        {/if}
+      </div>
+
+      <div class="form-group">
+        <label class="input-label" for="user-category">Category</label>
+        {#if editable(editingUser)}
+          <select id="user-category" class="input-base typo-body" bind:value={editBuffer.category} required disabled={!editBuffer.company}>
+            <option value="" disabled selected>
+              {#if !editBuffer.company}
+                Select a company first
+              {:else if categoryOptions.length === 0}
+                No categories available
+              {:else}
+                Select a category
+              {/if}
+            </option>
+            {#each categoryOptions as option}
+              <option value={option}>{option}</option>
+            {/each}
+          </select>
+        {:else}
+          <span class="typo-body">{editBuffer.category}</span>
         {/if}
       </div>
 

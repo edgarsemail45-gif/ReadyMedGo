@@ -200,13 +200,28 @@ UPDATE oauth_credentials SET company_id = 1 WHERE company_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_oauth_app_config_company_id ON oauth_app_config(company_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_credentials_company_id ON oauth_credentials(company_id);
 
--- 20. Final comprehensive verification
+-- 20. Create password_resets table if it doesn't exist
+CREATE TABLE IF NOT EXISTS password_resets (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    token VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Create indexes for password_resets table
+CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);
+CREATE INDEX IF NOT EXISTS idx_password_resets_expires_at ON password_resets(expires_at);
+
+-- 21. Final comprehensive verification
 SELECT 'Final verification:' as info;
 SELECT 
     table_name,
     COUNT(*) as column_count
 FROM information_schema.columns 
-WHERE table_name IN ('users', 'provider_clients', 'branding_settings', 'provider_logos', 'oauth_app_config', 'oauth_credentials')
+WHERE table_name IN ('users', 'provider_clients', 'branding_settings', 'provider_logos', 'oauth_app_config', 'oauth_credentials', 'password_resets')
     AND column_name = 'company_id'
 GROUP BY table_name
 ORDER BY table_name;

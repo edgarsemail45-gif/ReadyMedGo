@@ -18,9 +18,11 @@
     id: number;
     selected_drugs: string;
     timestamp: string;
+    submitted_date?: string;
     severity?: string;
     user_id: number;
-    case_status?: string;
+    stage?: string; // Renamed from case_status
+    status?: string; // New fitness status field
     is_active?: boolean;
     previous_history_id?: number;
     referral_id?: number;
@@ -32,14 +34,18 @@
     date_of_birth?: string;
     case_type?: string;
     retest_date?: string;
+    extra_json?: {
+      reportType?: number;
+      responses?: Record<string, string>;
+      drug_test_snippet?: string;
+    };
   }
 
   // Filter criteria interface
   interface FilterCriteria {
     severity: string;
-    case_status: string;
+    stage: string; // Renamed from case_status
     case_type: string;
-    referral_id: string;
     referral_name: string;
     company: string;
     role: string;
@@ -58,9 +64,8 @@
   let showFilterModal = false;
   let filterCriteria: FilterCriteria = {
     severity: '',
-    case_status: '',
+    stage: '',
     case_type: '',
-    referral_id: '',
     referral_name: '',
     company: '',
     role: '',
@@ -126,9 +131,8 @@
       return (
 
         (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
-        (!filterCriteria.case_status || record.case_status?.toLowerCase().includes(filterCriteria.case_status.toLowerCase())) &&
+        (!filterCriteria.stage || record.stage?.toLowerCase().includes(filterCriteria.stage.toLowerCase())) &&
         (!filterCriteria.case_type || record.case_type?.toLowerCase().includes(filterCriteria.case_type.toLowerCase())) &&
-        (!filterCriteria.referral_id || record.referral_id?.toString().includes(filterCriteria.referral_id)) &&
         (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
         (!filterCriteria.role || record.role?.toLowerCase().includes(filterCriteria.role.toLowerCase())) &&
@@ -145,9 +149,8 @@
   function clearFilters() {
     filterCriteria = {
       severity: '',
-      case_status: '',
+      stage: '',
       case_type: '',
-      referral_id: '',
       referral_name: '',
       company: '',
       role: '',
@@ -217,7 +220,6 @@
     } else {
       const term = searchTerm.toLowerCase();
       filteredHistoryRecords = historyRecords.filter(record => 
-        record.referral_id?.toString().includes(term) ||
         record.referral_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
         record.role?.toLowerCase().includes(term) ||
@@ -259,9 +261,39 @@
     }
   }
 
-  function getFFDStatus(severity: string | undefined): string {
-    if (!severity) return '—';
-    switch (severity.toLowerCase()) {
+  /**
+   * CRITICAL: Status is determined by REPORT TYPE, not severity level
+   * Reports 1, 4, 7, 10, 13 → "Unfit for Duty" (✕)
+   * Reports 3, 6, 9, 11, 12 → "Fit with Precautions" (—)  
+   * Reports 0, 2, 5, 8 → "Fit for Duty" (✓)
+   */
+  function getFFDStatus(record: HistoryRecord): string {
+    // First try to use the status field directly
+    if (record.status) {
+      switch (record.status) {
+        case 'Unfit for Duty': return '✕';
+        case 'Fit with Precautions': return '—';
+        case 'Fit for Duty': return '✓';
+        default: return '✓';
+      }
+    }
+    
+    // Fallback to report type calculation for backward compatibility
+    const reportType = record.extra_json?.reportType;
+    if (reportType !== undefined && reportType !== null) {
+      // Use report type to determine status
+      if ([1, 4, 7, 10, 13].includes(reportType)) {
+        return '✕'; // Unfit for Duty
+      } else if ([3, 6, 9, 11, 12].includes(reportType)) {
+        return '—'; // Fit with Precautions
+      } else if ([0, 2, 5, 8].includes(reportType)) {
+        return '✓'; // Fit for Duty
+      }
+    }
+    
+    // Final fallback to severity-based logic
+    if (!record.severity) return '—';
+    switch (record.severity.toLowerCase()) {
       case 'minor': return '✓';
       case 'moderate': return '—';
       case 'major': return '✕';
@@ -270,9 +302,33 @@
     }
   }
 
-  function getFFDStatusClass(severity: string | undefined): string {
-    if (!severity) return '';
-    switch (severity.toLowerCase()) {
+  function getFFDStatusClass(record: HistoryRecord): string {
+    // First try to use the status field directly
+    if (record.status) {
+      switch (record.status) {
+        case 'Unfit for Duty': return 'unfit-for-duty';
+        case 'Fit with Precautions': return 'fit-with-precautions';
+        case 'Fit for Duty': return 'fit-for-duty';
+        default: return 'fit-for-duty';
+      }
+    }
+    
+    // Fallback to report type calculation for backward compatibility
+    const reportType = record.extra_json?.reportType;
+    if (reportType !== undefined && reportType !== null) {
+      // Use report type to determine status
+      if ([1, 4, 7, 10, 13].includes(reportType)) {
+        return 'unfit-for-duty';
+      } else if ([3, 6, 9, 11, 12].includes(reportType)) {
+        return 'fit-with-precautions';
+      } else if ([0, 2, 5, 8].includes(reportType)) {
+        return 'fit-for-duty';
+      }
+    }
+    
+    // Fallback to severity-based logic for backward compatibility
+    if (!record.severity) return '';
+    switch (record.severity.toLowerCase()) {
       case 'minor': return 'fit-for-duty';
       case 'moderate': return 'fit-with-precautions';
       case 'major': return 'unfit-for-duty';
@@ -281,9 +337,28 @@
     }
   }
 
-  function getFFDStatusText(severity: string | undefined): string {
-    if (!severity) return 'No Status';
-    switch (severity.toLowerCase()) {
+  function getFFDStatusText(record: HistoryRecord): string {
+    // First try to use the status field directly
+    if (record.status) {
+      return record.status;
+    }
+    
+    // Fallback to report type calculation for backward compatibility
+    const reportType = record.extra_json?.reportType;
+    if (reportType !== undefined && reportType !== null) {
+      // Use report type to determine status
+      if ([1, 4, 7, 10, 13].includes(reportType)) {
+        return 'Unfit for Duty';
+      } else if ([3, 6, 9, 11, 12].includes(reportType)) {
+        return 'Fit with Precautions';
+      } else if ([0, 2, 5, 8].includes(reportType)) {
+        return 'Fit for Duty';
+      }
+    }
+    
+    // Final fallback to severity-based logic
+    if (!record.severity) return 'No Status';
+    switch (record.severity.toLowerCase()) {
       case 'minor': return 'Fit for Duty';
       case 'moderate': return 'Fit with Precautions';
       case 'major': return 'Unfit for Duty';
@@ -379,9 +454,10 @@
                 <th on:click={() => sortBy('timestamp')} class="sortable typo-body" data-sort={sortColumn === 'timestamp' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Created Date
                 </th>
-                <th on:click={() => sortBy('referral_id')} class="sortable typo-body referral-id-column" data-sort={sortColumn === 'referral_id' ? (sortAscending ? 'asc' : 'desc') : ''}>
-                  Referral ID
+                <th on:click={() => sortBy('submitted_date')} class="sortable typo-body" data-sort={sortColumn === 'submitted_date' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Submitted Date
                 </th>
+
                 <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Referral Name
                 </th>
@@ -397,17 +473,16 @@
                         <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''} title="✓ Fit for Duty | — Fit with Precautions | ✕ Unfit for Duty">
           Status
         </th>
-        <th on:click={() => sortBy('case_status')} class="sortable typo-body" data-sort={sortColumn === 'case_status' ? (sortAscending ? 'asc' : 'desc') : ''}>
+        <th on:click={() => sortBy('stage')} class="sortable typo-body" data-sort={sortColumn === 'stage' ? (sortAscending ? 'asc' : 'desc') : ''}>
           Stage
         </th>
-        <th on:click={() => sortBy('case_type')} class="sortable typo-body" data-sort={sortColumn === 'case_type' ? (sortAscending ? 'asc' : 'desc') : ''}>
+        <th on:click={() => sortBy('case_type')} class="sortable typo-body type-column" data-sort={sortColumn === 'case_type' ? (sortAscending ? 'asc' : 'desc') : ''}>
           Type
         </th>
                         <th on:click={() => sortBy('retest_date')} class="sortable typo-body retest-date-column" data-sort={sortColumn === 'retest_date' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Retest Date
                 </th>
-        <th on:click={() => sortBy('is_active')} class="sortable typo-body" data-sort={sortColumn === 'is_active' ? (sortAscending ? 'asc' : 'desc') : ''}>
-          Active
+        <th on:click={() => sortBy('is_active')} class="sortable typo-body active-column" data-sort={sortColumn === 'is_active' ? (sortAscending ? 'asc' : 'desc') : ''}>
         </th>
 
               </tr>
@@ -418,9 +493,10 @@
                   <td class="typo-body" title={formatDateTime(record.timestamp)}>
                     {formatDateTime(record.timestamp)}
                   </td>
-                  <td class="typo-body referral-id-column" title={record.referral_id?.toString() || '—'}>
-                    {record.referral_id || '—'}
+                  <td class="typo-body" title={record.submitted_date ? formatDateTime(record.submitted_date) : '—'}>
+                    {record.submitted_date ? formatDateTime(record.submitted_date) : '—'}
                   </td>
+
                   <td class="typo-body" title={record.referral_name || '—'}>
                     {record.referral_name || '—'}
                   </td>
@@ -434,27 +510,27 @@
                     {record.site || '—'}
                   </td>
                   <td class="typo-body">
-                    {#if record.severity}
-                      <div class="status-icon-container" title={getFFDStatusText(record.severity)}>
-                        <div class="status-icon-pill {getFFDStatusClass(record.severity)}"></div>
-                        <div class="status-icon {getFFDStatusClass(record.severity)}">
-                          {getFFDStatus(record.severity)}
+                    {#if record.severity || record.extra_json?.reportType !== undefined}
+                      <div class="status-icon-container" title={getFFDStatusText(record)}>
+                        <div class="status-icon-pill {getFFDStatusClass(record)}"></div>
+                        <div class="status-icon {getFFDStatusClass(record)}">
+                          {getFFDStatus(record)}
                         </div>
                       </div>
                     {:else}
                       —
                     {/if}
                   </td>
-                  <td class="typo-body" title={record.case_status || '—'}>
-                    {record.case_status || '—'}
+                  <td class="typo-body" title={record.stage || '—'}>
+                    {record.stage || '—'}
                   </td>
-                  <td class="typo-body" title={record.case_type || '—'}>
+                  <td class="typo-body type-column" title={record.case_type || '—'}>
                     {record.case_type || '—'}
                   </td>
                   <td class="typo-body retest-date-column" title={record.retest_date || '—'}>
                     {record.retest_date ? formatDate(record.retest_date) : '—'}
                   </td>
-                  <td class="typo-body">
+                  <td class="typo-body active-column">
                     <span class="active-status {record.is_active ? 'active' : 'inactive'}">
                       {record.is_active ? 'Active' : 'Inactive'}
                     </span>
@@ -473,121 +549,110 @@
 <!-- Filter Modal -->
 {#if showFilterModal}
   <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <div class="modal-header">
+    <div class="card modal-window typo-body compact-filter-modal" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header compact">
         <h3>Filter Assessment Records</h3>
         <button class="close-button" on:click={() => showFilterModal = false}>×</button>
       </div>
       
-      <div class="modal-content">
-        <div class="filter-grid">
+      <div class="modal-content compact">
+        <div class="filter-grid compact">
           <div class="filter-column">
-            <div class="form-group">
-              <label class="filter-label">Status</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Status</label>
               <input
                 id="filter-severity"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.severity}
-                placeholder="Filter by status: Minor (✓), Moderate (—), Major (✕)..."
+                placeholder="Status..."
               />
             </div>
 
-            <div class="form-group">
-              <label class="filter-label">Stage</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Stage</label>
               <input
                 id="filter-case-status"
                 type="text"
-                class="input-base"
-                bind:value={filterCriteria.case_status}
-                placeholder="Filter by stage..."
+                class="input-base compact"
+                bind:value={filterCriteria.stage}
+                placeholder="Stage..."
               />
             </div>
 
-            <div class="form-group">
-              <label class="filter-label">Type</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Type</label>
               <input
                 id="filter-case-type"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.case_type}
-                placeholder="Filter by type..."
+                placeholder="Type..."
               />
             </div>
 
-            <div class="form-group">
-              <label class="filter-label">Referral ID</label>
-              <input
-                id="filter-referral-id"
-                type="text"
-                class="input-base"
-                bind:value={filterCriteria.referral_id}
-                placeholder="Filter by referral ID..."
-              />
-            </div>
-
-            <div class="form-group">
-              <label class="filter-label">Referral Name</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Referral Name</label>
               <input
                 id="filter-referral"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.referral_name}
-                placeholder="Filter by referral name..."
+                placeholder="Referral name..."
               />
             </div>
 
-            <div class="form-group">
-              <label class="filter-label">Company</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Company</label>
               <input
                 id="filter-company"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.company}
-                placeholder="Filter by company..."
+                placeholder="Company..."
               />
             </div>
           </div>
 
           <div class="filter-column">
-            <div class="form-group">
-              <label class="filter-label">Role</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Role</label>
               <input
                 id="filter-role"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.role}
-                placeholder="Filter by role..."
+                placeholder="Role..."
               />
             </div>
 
-            <div class="form-group">
-              <label class="filter-label">Site</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Site</label>
               <input
                 id="filter-site"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.site}
-                placeholder="Filter by site..."
+                placeholder="Site..."
               />
             </div>
 
-            <div class="form-group">
-              <label class="filter-label">Email</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Email</label>
               <input
                 id="filter-email"
                 type="text"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.email}
-                placeholder="Filter by email..."
+                placeholder="Email..."
               />
             </div>
 
-            <div class="form-group">
-              <label for="filter-active">Active Status</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Active Status</label>
               <select
                 id="filter-active"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.is_active}
               >
                 <option value="">All</option>
@@ -596,22 +661,22 @@
               </select>
             </div>
 
-            <div class="form-group">
-              <label for="filter-date-from">Date From</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Date From</label>
               <input
                 id="filter-date-from"
                 type="date"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.date_from}
               />
             </div>
 
-            <div class="form-group">
-              <label for="filter-date-to">Date To</label>
+            <div class="form-group compact">
+              <label class="filter-label compact">Date To</label>
               <input
                 id="filter-date-to"
                 type="date"
-                class="input-base"
+                class="input-base compact"
                 bind:value={filterCriteria.date_to}
               />
             </div>
@@ -619,7 +684,7 @@
         </div>
       </div>
 
-      <div class="modal-footer">
+      <div class="modal-footer compact">
         <button class="button small" on:click={clearFilters}>Clear All</button>
         <button class="button small" on:click={() => showFilterModal = false}>Cancel</button>
         <button class="button" on:click={() => { applyFilters(); showFilterModal = false; }}>Apply Filters</button>
@@ -634,7 +699,7 @@
 
   /* Content container styling */
   .content-container {
-    max-width: 1750px !important; /* Increase to accommodate wider table with referral ID column */
+    max-width: 100% !important; /* Use full browser width */
   }
 
   /* Table section styling */
@@ -653,7 +718,7 @@
     align-items: center;
     width: 100%;
     margin: 0 0 0.55rem 0;
-    max-width: 1700px; /* Match table width */
+    max-width: 100%; /* Use full width */
     margin-left: auto;
     margin-right: auto; /* Center the header bar */
   }
@@ -698,8 +763,8 @@
     border-radius: 8px;
     max-height: 60vh;
     overflow-y: auto;
-    overflow-x: hidden; /* Hide horizontal scroll since table will fit */
-    width: 1700px; /* Increased width to accommodate wider table with referral ID column */
+    overflow-x: auto; /* Allow horizontal scroll if needed */
+    width: 100%; /* Use full width */
     margin: 0 auto; /* Center the table */
   }
 
@@ -725,21 +790,72 @@
 
   /* Firefox scrollbar styling */
   .table-container {
-    
+    scrollbar-width: thin;
+    scrollbar-color: #c1c1c1 #f1f1f1;
+  }
+
+  /* Table styling */
+  .employer-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 0.4rem; /* Much smaller body text */
+  }
+
+  /* Column headers - much smaller than body text */
+  .employer-table th {
+    font-size: 0.5rem; /* Restore readable header size */
+    font-weight: 600;
+  }
+
+  /* Table body cells - override typo-body class */
+  .employer-table td {
+    font-size: 0.4rem !important; /* Force smaller body text */
+    vertical-align: middle; /* Center content vertically */
+  }
+
   /* Column width styling */
-  .referral-id-column {
-    width: 80px; /* Narrow column for referral ID */
+  .employer-table th,
+  .employer-table td {
+    padding: 4px 6px; /* Smaller padding */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Override typo-body class for table cells - more specific selector */
+  .employer-table td.typo-body,
+  .employer-table th.typo-body {
+    font-size: 0.85rem !important;
+    vertical-align: middle;
+  }
+
+  /* Row height - minimum height to accommodate status circles */
+  .employer-table tbody tr {
+    min-height: 36px;
+    height: 36px;
+  }
+
+
+  
+  .retest-date-column {
+    width: 80px; /* Make retest date column narrower */
     min-width: 80px;
     max-width: 80px;
   }
-  
-  .retest-date-column {
-    width: 100px; /* Make retest date column narrower */
-    min-width: 100px;
-    max-width: 100px;
+
+  /* Type column - narrow for "initial", "retest", etc. */
+  .type-column {
+    width: 50px;
+    min-width: 50px;
+    max-width: 50px;
   }
-    scrollbar-width: thin;
-    scrollbar-color: #c1c1c1 #f1f1f1;
+
+  /* Active column - narrow for "Active"/"Inactive" */
+  .active-column {
+    width: 60px;
+    min-width: 60px;
+    max-width: 60px;
   }
 
   /* Loading and No Records */
@@ -900,6 +1016,53 @@
     color: #333;
   }
 
+  /* Compact filter modal styling */
+  .compact-filter-modal {
+    max-width: 800px;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal-header.compact {
+    padding: 1rem 1.5rem 0.75rem 1.5rem;
+  }
+
+  .modal-header.compact h3 {
+    font-size: 1.1rem;
+  }
+
+  .modal-content.compact {
+    padding: 1rem 1.5rem;
+  }
+
+  .filter-grid.compact {
+    gap: 1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .filter-column {
+    gap: 0.75rem;
+  }
+
+  .form-group.compact {
+    margin-bottom: 0.75rem;
+  }
+
+  .filter-label.compact {
+    margin-bottom: 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .input-base.compact {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+    height: auto;
+  }
+
+  .modal-footer.compact {
+    padding: 0.75rem 1.5rem;
+  }
+
   /* Active Status Styling */
   .active-status {
     padding: 0.25rem 0.5rem;
@@ -920,14 +1083,24 @@
   }
 
   /* Responsive Design */
-  @media (max-width: 1700px) {
-    .table-container {
-      width: 100%;
-      max-width: 100%;
+  @media (max-width: 1200px) {
+    .employer-table {
+      font-size: 0.35rem; /* Even smaller font on smaller screens */
     }
     
-    .table-header-bar {
-      max-width: 100%;
+    .employer-table th {
+      font-size: 0.45rem; /* Readable headers on mobile */
+    }
+    
+    .employer-table td,
+    .employer-table td.typo-body,
+    .employer-table th.typo-body {
+      font-size: 0.35rem !important; /* Smaller body text on mobile */
+    }
+    
+    .employer-table th,
+    .employer-table td {
+      padding: 2px 3px; /* Even smaller padding */
     }
   }
 

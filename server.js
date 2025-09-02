@@ -15,6 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { readdir } from 'fs/promises';
+import XLSX from 'xlsx';
 
 import { handler } from './build/handler.js';
 import { pickReportTemplate } from './src/lib/severityLogic.js';
@@ -31,6 +32,7 @@ import ImageModule from 'docxtemplater-image-module';
 import { ConfidentialClientApplication } from '@azure/msal-node';
 import { OAuth2Client as GoogleClient } from 'google-auth-library';
 import { encrypt, decrypt } from './utils/crypto.js';
+import crypto from 'crypto';
 import libre from 'libreoffice-convert';
 import { promisify } from 'util';
 
@@ -86,7 +88,9 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: false,         // true in production w/ HTTPS
+    secure: process.env.NODE_ENV === 'production', // true in production (Azure)
+    httpOnly: true,        // Prevent XSS attacks
+    sameSite: 'strict',    // CSRF protection
     maxAge: 1000 * 60 * 60 // 1 hour
   }
 }));
@@ -934,6 +938,7 @@ app.post('/api/login', async (req, res) => {
     } = userResult.rows[0];
 
     const match = await bcrypt.compare(password, password_hash);
+    
     if (!match) {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
@@ -1167,7 +1172,7 @@ app.post('/api/history', async (req, res) => {
   try {
     const selectedString = selectedDrugs.join(',');
     await client.query(
-      'INSERT INTO history (user_id, selected_drugs) VALUES ($1, $2)',
+      'INSERT INTO history (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())',
       [decoded.userId, selectedString]
     );
     res.json({ message: 'History saved' });
@@ -1189,13 +1194,13 @@ app.get('/api/history', async (req, res) => {
     if (decoded.category === 'admin' && decoded.is_admin) {
       // Admin can see all history records
       query = `
-        SELECT 
+                SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.timestamp, get_user_timezone($1)) AS timestamp, 
-          h.severity,
+          convert_to_user_timezone(h.created_date, get_user_timezone($1)) AS timestamp, 
+          convert_to_user_timezone(h.submitted_date, get_user_timezone($1)) AS submitted_date,
           h.user_id,
-          h.case_status,
+          h.stage,
           h.is_active,
           h.previous_history_id,
           COALESCE(h.referral_id, 
@@ -1207,15 +1212,17 @@ app.get('/api/history', async (req, res) => {
           s.name as site,
           r.email as email,
           r.date_of_birth as date_of_birth,
-          h.case_status AS phase_status,
+          h.stage AS phase_status,
           h.case_type,
-          h.retest_date
-      FROM history h
+          h.retest_date,
+          h.extra_json,
+          h.status
+        FROM history h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE (r.id IS NULL OR r.is_archived = false)
-        ORDER BY h.timestamp DESC
+        ORDER BY h.created_date DESC
       `;
       params = [decoded.userId];
     } else if (decoded.category === 'referrer') {
@@ -1224,10 +1231,10 @@ app.get('/api/history', async (req, res) => {
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.timestamp, get_user_timezone($2)) AS timestamp, 
-          h.severity,
+          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
+          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
           h.user_id,
-          h.case_status,
+          h.stage,
           h.is_active,
           h.previous_history_id,
           COALESCE(h.referral_id, 
@@ -1239,15 +1246,17 @@ app.get('/api/history', async (req, res) => {
           s.name as site,
           r.email as email,
           r.date_of_birth as date_of_birth,
-          h.case_status AS phase_status,
+          h.stage AS phase_status,
           h.case_type,
-          h.retest_date
+          h.retest_date,
+          h.extra_json,
+          h.status
         FROM history h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE r.company_id = $1 AND (r.id IS NULL OR r.is_archived = false)
-        ORDER BY h.timestamp DESC
+        ORDER BY h.created_date DESC
       `;
       params = [decoded.company_id, decoded.userId];
     } else if (decoded.category === 'provider') {
@@ -1256,10 +1265,10 @@ app.get('/api/history', async (req, res) => {
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.timestamp, get_user_timezone($2)) AS timestamp, 
-          h.severity,
+          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
+          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
           h.user_id,
-          h.case_status,
+          h.stage,
           h.is_active,
           h.previous_history_id,
           COALESCE(h.referral_id, 
@@ -1271,9 +1280,11 @@ app.get('/api/history', async (req, res) => {
           s.name as site,
           r.email as email,
           r.date_of_birth as date_of_birth,
-          h.case_status AS phase_status,
+          h.stage AS phase_status,
           h.case_type,
-          h.retest_date
+          h.retest_date,
+          h.extra_json,
+          h.status
         FROM history h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
@@ -1281,7 +1292,7 @@ app.get('/api/history', async (req, res) => {
         WHERE (r.company_id IN (
           SELECT company_id FROM provider_clients WHERE provider_id = $1
         ) OR r.company_id = $1) AND (r.id IS NULL OR r.is_archived = false)
-        ORDER BY h.timestamp DESC
+        ORDER BY h.created_date DESC
       `;
       params = [decoded.company_id, decoded.userId];
     } else {
@@ -1290,10 +1301,10 @@ app.get('/api/history', async (req, res) => {
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.timestamp, get_user_timezone($2)) AS timestamp, 
-          h.severity,
+          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
+          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
           h.user_id,
-          h.case_status,
+          h.stage,
           h.is_active,
           h.previous_history_id,
           NULL as referral_id,
@@ -1303,12 +1314,14 @@ app.get('/api/history', async (req, res) => {
           NULL as site,
           NULL as email,
           NULL as date_of_birth,
-          h.case_status as phase_status,
+          h.stage as phase_status,
           h.case_type,
-          h.retest_date
+          h.retest_date,
+          h.extra_json,
+          h.status
         FROM history h
       WHERE h.user_id = $1
-      ORDER BY h.timestamp DESC
+      ORDER BY h.created_date DESC
       `;
       params = [decoded.userId, decoded.userId];
     }
@@ -1344,10 +1357,10 @@ app.post('/api/history/batch', async (req, res) => {
   }
   try {
     for (const item of interactions) {
-      const { selectedDrugs, severity } = item;
+      const { selectedDrugs } = item;
       await client.query(
-        `INSERT INTO history (user_id, selected_drugs, severity) VALUES ($1, $2, $3)`,
-        [decoded.userId, selectedDrugs, severity || 'unknown']
+        `INSERT INTO history (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())`,
+        [decoded.userId, selectedDrugs]
       );
     }
     res.json({ message: 'Batch insert completed' });
@@ -1408,11 +1421,11 @@ app.get('/api/user', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/employeeInteractions
+ * /api/referralAssessments
  * Return list of history rows for a referral
  * (dummyUserId = -referralId)
  **************************************************************************************************************************************************************************/
-app.get('/api/employeeInteractions', async (req, res) => {
+app.get('/api/referralAssessments', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
 
@@ -1461,31 +1474,26 @@ app.get('/api/employeeInteractions', async (req, res) => {
     }
 
 
-    const dummyUserId = -Number(empId);
+    const referralId = Number(empId);
     const result = await pool.query(
       `SELECT
         id,
         selected_drugs,
-        COALESCE(
-          NULLIF(severity, 'Questionnaire'),
-          CASE (extra_json->>'reportType')::int
-            WHEN 2 THEN 'Minor'      WHEN 3 THEN 'Minor'
-            WHEN 4 THEN 'Moderate'   WHEN 5 THEN 'Moderate'
-            WHEN 6 THEN 'Major'      WHEN 7 THEN 'Major'
-            ELSE 'None'
-          END
-        ) AS level,
-        timestamp
+        submitted_date as timestamp,
+        extra_json,
+        status
       FROM history
-      WHERE user_id = $1
-      ORDER BY timestamp DESC`,
-      [dummyUserId]
+      WHERE referral_id = $1
+      ORDER BY submitted_date DESC`,
+      [referralId]
     );
+
+
 
     res.json(result.rows);
   } catch (err) {
-    console.error('/api/employeeInteractions error:', err);
-    res.status(500).json({ error: 'Server error fetching referral interactions' });
+    console.error('/api/referralAssessments error:', err);
+    res.status(500).json({ error: 'Server error fetching referral assessments' });
   }
 });
 
@@ -1515,7 +1523,8 @@ app.post('/api/createReferral', async (req, res) => {
     dateOfBirth,
     emailReferral,
     companyName,
-    clientName
+    clientName,
+    referrerId
   } = req.body;
 
   if (!email) return res.status(400).json({ error: 'Missing email' });
@@ -1526,33 +1535,81 @@ app.post('/api/createReferral', async (req, res) => {
     let employerId = decoded.userId;
     let clientId;
 
-    if (decoded.is_admin && (clientName || companyName)) {
-      const companyToUse = clientName || companyName;
-      console.log(`🔍 [createReferral] Admin user creating referral for company: ${companyToUse}`);
-      const clientResult = await client.query(
-        'SELECT id FROM companies WHERE company_name ILIKE $1 AND is_archived = false LIMIT 1',
-        [companyToUse]
-      );
-      if (clientResult.rows.length > 0) {
-        clientId = clientResult.rows[0].id;
-      } else {
-        const insertResult = await client.query(
-          'INSERT INTO companies (company_name) VALUES ($1) RETURNING id',
-          [companyToUse]
-        );
-        clientId = insertResult.rows[0].id;
+    // Handle referrer selection for non-client users
+    if (referrerId && (decoded.category === 'admin' || decoded.category === 'provider')) {
+      // Validate that the referrer is accessible to this user
+      let referrerQuery;
+      let referrerParams;
+
+      if (decoded.category === 'admin' && decoded.is_admin) {
+        // Platform admins can select any client referrer
+        referrerQuery = `
+          SELECT u.id, u.company_id, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          WHERE u.id = $1 AND u.category = 'referrer' 
+          AND u.is_archived = false AND c.is_archived = false
+          AND c.category = 'client'
+        `;
+        referrerParams = [referrerId];
+      } else if (decoded.category === 'provider') {
+        // Provider users can only select referrers from their client companies
+        referrerQuery = `
+          SELECT u.id, u.company_id, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          JOIN provider_clients pc ON c.id = pc.company_id
+          WHERE u.id = $1 AND u.category = 'referrer' 
+          AND u.is_archived = false AND c.is_archived = false
+          AND c.category = 'client' AND pc.provider_id = $2
+        `;
+        referrerParams = [referrerId, decoded.company_id];
       }
-    } else {
-      const userResult = await client.query(
-        'SELECT company_id FROM users WHERE id = $1',
-        [decoded.userId]
-      );
-      if (userResult.rows.length === 0) {
-        return res.status(404).json({ error: 'User not found' });
+
+      if (referrerQuery) {
+        const referrerResult = await client.query(referrerQuery, referrerParams);
+        if (referrerResult.rows.length === 0) {
+          return res.status(403).json({ error: 'Selected referrer is not accessible' });
+        }
+        employerId = referrerId;
+        clientId = referrerResult.rows[0].company_id;
+        console.log(`🔍 [createReferral] Using selected referrer: ${referrerResult.rows[0].company_name} (ID: ${referrerId})`);
+        console.log(`🔍 [createReferral] Set clientId to: ${clientId} for company: ${referrerResult.rows[0].company_name}`);
       }
-      clientId = userResult.rows[0].company_id;
     }
 
+    // Only set clientId if it wasn't already set by referrer selection logic above
+    if (!clientId) {
+      if (decoded.is_admin && (clientName || companyName)) {
+        const companyToUse = clientName || companyName;
+        console.log(`🔍 [createReferral] Admin user creating referral for company: ${companyToUse}`);
+        const clientResult = await client.query(
+          'SELECT id FROM companies WHERE company_name ILIKE $1 AND is_archived = false LIMIT 1',
+          [companyToUse]
+        );
+        if (clientResult.rows.length > 0) {
+          clientId = clientResult.rows[0].id;
+        } else {
+          const insertResult = await client.query(
+            'INSERT INTO companies (company_name) VALUES ($1) RETURNING id',
+            [companyToUse]
+          );
+          clientId = insertResult.rows[0].id;
+        }
+      } else {
+        const userResult = await client.query(
+          'SELECT company_id FROM users WHERE id = $1',
+          [decoded.userId]
+        );
+        if (userResult.rows.length === 0) {
+          return res.status(404).json({ error: 'User not found' });
+        }
+        clientId = userResult.rows[0].company_id;
+      }
+    }
+
+    console.log(`🔍 [createReferral] Final values - employerId: ${employerId}, clientId: ${clientId}`);
+    
     // Look up site_id if site name is provided
     let siteId = null;
     if (site) {
@@ -1679,10 +1736,23 @@ app.post('/api/createReferral', async (req, res) => {
       return res.status(500).json({ error: 'Email not configured for this provider' });
     }
 
-    const fromAddress =
-      transporter.options?.auth?.user ||
-      process.env.SMTP_FROM ||
-      'noreply@readymedgo.com';
+    // Get the from address from SMTP settings instead of transporter options
+    let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
+    try {
+      const smtpResult = await client.query(
+        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
+        [providerId]
+      );
+      if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
+        fromAddress = smtpResult.rows[0].smtp_from;
+        console.log(`📧 [createReferral] Using provider email: ${fromAddress}`);
+      } else {
+        console.log(`⚠️ [createReferral] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
+      }
+    } catch (err) {
+      console.error(`❌ [createReferral] Error getting SMTP from address:`, err);
+      console.log(`⚠️ [createReferral] Using fallback from address: ${fromAddress}`);
+    }
 
     await transporter.sendMail({
       from: fromAddress,
@@ -1804,10 +1874,23 @@ app.post('/api/resendReferralLink', async (req, res) => {
     const transporter = await getSmtpTransporter(providerId, client);
     if (!transporter) return res.status(500).json({ error: 'Email not configured for this provider' });
 
-    const fromAddress =
-      transporter.options?.auth?.user ||
-      process.env.SMTP_FROM ||
-      'noreply@readymedgo.com';
+    // Get the from address from SMTP settings instead of transporter options
+    let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
+    try {
+      const smtpResult = await client.query(
+        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
+        [providerId]
+      );
+      if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
+        fromAddress = smtpResult.rows[0].smtp_from;
+        console.log(`📧 [resendReferralLink] Using provider email: ${fromAddress}`);
+      } else {
+        console.log(`⚠️ [resendReferralLink] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
+      }
+    } catch (err) {
+      console.error(`❌ [resendReferralLink] Error getting SMTP from address:`, err);
+      console.log(`⚠️ [resendReferralLink] Using fallback from address: ${fromAddress}`);
+    }
 
     await transporter.sendMail({
       from: fromAddress,
@@ -1939,15 +2022,50 @@ app.post('/api/referralSubmit', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/referrers
+ * /api/referrers - Get available referrers based on user type
  **************************************************************************************************************************************************************************/
 app.get('/api/referrers', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
   try {
-    const result = await client.query(`
-      SELECT id, first_name, last_name, site, role, email, company
-      FROM users
-      WHERE is_admin = false
-    `);
+    let query;
+    let params;
+
+    if (decoded.category === 'admin' && decoded.is_admin) {
+      // Platform admins can see all client referrers
+      query = `
+        SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+        FROM users u
+        JOIN companies c ON u.company_id = c.id
+        WHERE u.category = 'referrer' 
+        AND u.is_archived = false 
+        AND c.is_archived = false
+        AND c.category = 'client'
+        ORDER BY c.company_name, u.first_name, u.last_name
+      `;
+      params = [];
+    } else if (decoded.category === 'provider') {
+      // Provider users can only see referrers from their client companies
+      query = `
+        SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+        FROM users u
+        JOIN companies c ON u.company_id = c.id
+        JOIN provider_clients pc ON c.id = pc.company_id
+        WHERE u.category = 'referrer' 
+        AND u.is_archived = false 
+        AND c.is_archived = false
+        AND c.category = 'client'
+        AND pc.provider_id = $1
+        ORDER BY c.company_name, u.first_name, u.last_name
+      `;
+      params = [decoded.company_id];
+    } else {
+      // Client users cannot select referrers - they are the referrer
+      return res.json([]);
+    }
+
+    const result = await client.query(query, params);
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching referrers:', err);
@@ -1964,11 +2082,16 @@ app.get('/api/referrers', async (req, res) => {
 
 
 
+
+
 /**************************************************************************************************************************************************************************
  * /api/companies
  **************************************************************************************************************************************************************************/
 app.get('/api/companies', async (req, res) => {
   console.log('🔍 /api/companies endpoint hit');
+  
+  const user = verifyToken(req, res);
+  if (!user) return;
 
   try {
     const result = await client.query(`
@@ -2779,7 +2902,24 @@ function registerSendReportRoute(app) {
       }
 
       const transporter = await getSmtpTransporter(providerId, client);
-      const fromAddress = transporter.options?.auth?.user || process.env.SMTP_FROM || 'noreply@readymedgo.com';
+      
+      // Get the from address from SMTP settings instead of transporter options
+      let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
+      try {
+        const smtpResult = await client.query(
+          'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
+          [providerId]
+        );
+        if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
+          fromAddress = smtpResult.rows[0].smtp_from;
+          console.log(`📧 [sendReport] Using provider email: ${fromAddress}`);
+        } else {
+          console.log(`⚠️ [sendReport] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
+        }
+      } catch (err) {
+        console.error(`❌ [sendReport] Error getting SMTP from address:`, err);
+        console.log(`⚠️ [sendReport] Using fallback from address: ${fromAddress}`);
+      }
 
       // Send report to the referral (person who took the test) - only if company setting allows it
       if (sendReportToReferral) {
@@ -2806,13 +2946,13 @@ function registerSendReportRoute(app) {
       if (referralId) {
         // Update the referral table
         await client.query(
-          `UPDATE referrals SET submission_count = submission_count + 1, can_submit = false, used_at = NOW() WHERE id = $1`,
+          `UPDATE referrals SET submission_count = submission_count + 1, can_submit = false WHERE id = $1`,
           [referralId]
         );
         
         // Get company settings for approval requirements
         const companySettingsRes = await client.query(
-          `SELECT c.approval_required_for_retest, c.approval_required_for_consult 
+          `SELECT c.approval_required_for_retest, c.approval_required_for_consult, c.company_name
            FROM referrals r 
            JOIN users u ON r.employer_id = u.id 
            JOIN companies c ON u.company_id = c.id AND c.is_archived = false
@@ -2823,6 +2963,18 @@ function registerSendReportRoute(app) {
         const companySettings = companySettingsRes.rows[0] || {};
         const approvalRequiredForRetest = companySettings.approval_required_for_retest || false;
         const approvalRequiredForConsult = companySettings.approval_required_for_consult || false;
+        
+        console.log(`Company settings for referral ${referralId}:`, {
+          companyName: companySettings.company_name,
+          approvalRequiredForRetest,
+          approvalRequiredForConsult,
+          reportType,
+          rawSettings: companySettings
+        });
+        
+        if (companySettingsRes.rows.length === 0) {
+          console.error(`No company settings found for referral ${referralId}`);
+        }
         
         // Determine the appropriate status based on report type
         let newStatus = 'report-sent';
@@ -2858,20 +3010,46 @@ function registerSendReportRoute(app) {
           }
         }
         
+        // Determine the fitness status based on report type
+        let fitnessStatus = 'Fit for Duty'; // Default
+        if ([1, 4, 7, 10, 13].includes(reportType)) {
+          fitnessStatus = 'Unfit for Duty';
+        } else if ([3, 6, 9, 11, 12].includes(reportType)) {
+          fitnessStatus = 'Fit with Precautions';
+        } else if ([0, 2, 5, 8].includes(reportType)) {
+          fitnessStatus = 'Fit for Duty';
+        }
+
         // Update the history record with submitted data and appropriate status
+        // If this is a retest case that will create a new record, mark the current one as 'initial'
+        let caseType = 'initial'; // Default case type
+        if (shouldCreateRetestRecord) {
+          caseType = 'initial'; // Mark the original assessment as 'initial'
+        } else if (shouldCreateConsultRecord) {
+          caseType = 'consult'; // Mark consult cases appropriately
+        }
+        
+        // Update the most recent history record for this referral that is awaiting submission
         await client.query(
           `UPDATE history SET 
             selected_drugs = $1, 
-            severity = $2, 
-            case_status = $3,
+            stage = $2,
+            status = $3,
             is_active = $4,
-            extra_json = $5
-           WHERE referral_id = $6 AND case_status = 'awaiting-submission'`,
+            case_type = $5,
+            extra_json = $6,
+            submitted_date = NOW()
+           WHERE id = (
+             SELECT id FROM history 
+             WHERE referral_id = $7 AND stage = 'awaiting-submission' AND is_active = true
+             ORDER BY created_date DESC LIMIT 1
+           )`,
           [
             JSON.stringify(pickedDrugs || []),
-            Math.max(...(levelValues || [0])),
             newStatus,
+            fitnessStatus,
             isActive,
+            caseType,
             JSON.stringify({
               responses,
               reportType,
@@ -2885,19 +3063,34 @@ function registerSendReportRoute(app) {
         
         // If retest is approved (no approval needed or already approved), create new retest record
         if (shouldCreateRetestRecord) {
+          // Deactivate any existing retest records for this referral
+          await client.query(
+            `UPDATE history SET is_active = false 
+             WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
+            [referralId]
+          );
+
           const retestDate = new Date();
           retestDate.setDate(retestDate.getDate() + 14); // 14 days from now
           
           await client.query(
             `INSERT INTO history (
-              user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type, retest_date
-            ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'retest', $4)`,
+              user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, 
+              case_type, retest_date, status
+            ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest', $4, $5)`,
             [
               null, // user_id is null for referrals
               referralId,
               '[]', // Empty drug data for new retest
-              retestDate
+              retestDate,
+              fitnessStatus // Use the same fitness status as the original assessment
             ]
+          );
+          
+          // Reset submission limit for retest cases that are automatically approved
+          await client.query(
+            `UPDATE referrals SET can_submit = true WHERE id = $1`,
+            [referralId]
           );
         }
         
@@ -2906,9 +3099,11 @@ function registerSendReportRoute(app) {
         
         // Create approval records when approval is required
         if (newStatus === 'awaiting-employer-ok') {
-          // Get the history record ID that was just updated
+          // Get the history record ID that was just updated - use a more reliable query
           const historyRes = await client.query(
-            `SELECT id FROM history WHERE referral_id = $1 AND case_status = 'awaiting-employer-ok' ORDER BY timestamp DESC LIMIT 1`,
+            `SELECT id FROM history 
+             WHERE referral_id = $1 AND stage = 'awaiting-employer-ok' 
+             ORDER BY submitted_date DESC, created_date DESC LIMIT 1`,
             [referralId]
           );
           
@@ -2916,12 +3111,18 @@ function registerSendReportRoute(app) {
             const historyId = historyRes.rows[0].id;
             const approvalType = CONSULT_REPORTS.includes(reportType) ? 'consult' : 'retest';
             
+            console.log(`Creating approval for referral ${referralId}, history ${historyId}, type: ${approvalType}`);
+            
             await client.query(
               `INSERT INTO approvals (
                 referral_id, history_id, approval_type, status, created_date
               ) VALUES ($1, $2, $3, 'open', NOW())`,
               [referralId, historyId, approvalType]
             );
+            
+            console.log(`Approval created successfully for referral ${referralId}`);
+          } else {
+            console.error(`No history record found for referral ${referralId} with stage 'awaiting-employer-ok'`);
           }
         }
         
@@ -3450,9 +3651,8 @@ app.get('/api/clinicianCases', async (req, res) => {
   try {
     const { rows: history } = await client.query(`
       SELECT h.id,
-             h.timestamp,
+             h.submitted_date as timestamp,
              h.selected_drugs,
-             h.severity,
              h.extra_json,
              h.user_id,
              r.first_name,
@@ -3465,7 +3665,7 @@ app.get('/api/clinicianCases', async (req, res) => {
         FROM history h
         LEFT JOIN referrals r ON r.id = -h.user_id
         LEFT JOIN users u ON r.employer_id = u.id
-        ORDER BY h.timestamp DESC
+        ORDER BY h.submitted_date DESC
     `);
 
     const cases = history.map(h => {
@@ -3478,9 +3678,11 @@ app.get('/api/clinicianCases', async (req, res) => {
       const recent = picked.filter(d => d.recentUse).map(d => d.name);
       const interactions = extra.interactions || [];
 
-      // Compute fitness using ±1s matching severity
+      // Use the status field directly from the history record
       let fitness_status = 'Unknown';
-      if (Array.isArray(interactions) && h.timestamp) {
+      if (h.status) {
+        fitness_status = h.status;
+      } else if (Array.isArray(interactions) && h.timestamp) {
         const hTime = new Date(h.timestamp).getTime();
         let maxLevel = 'Minor';
         let maxPriority = 0;
@@ -3593,10 +3795,10 @@ app.get('/api/employees', async (req, res) => {
         convert_to_user_timezone(r.created_at, get_user_timezone($${filterParams.length})) AS created_at,
         r.status,
         COALESCE(
-          (SELECT h.case_status 
+          (SELECT h.stage 
            FROM history h 
            WHERE h.referral_id = r.id 
-           ORDER BY h.timestamp DESC
+           ORDER BY h.submitted_date DESC
            LIMIT 1), 
           r.status
         ) as phase_status,
@@ -3604,11 +3806,20 @@ app.get('/api/employees', async (req, res) => {
           (SELECT h.case_type 
            FROM history h 
            WHERE h.referral_id = r.id 
-           ORDER BY h.timestamp DESC
+           ORDER BY h.submitted_date DESC
            LIMIT 1), 
           'initial'
         ) as case_type,
-        convert_to_user_timezone(r.used_at, get_user_timezone($${filterParams.length})) AS last_use_date,
+        (SELECT h.status 
+         FROM history h 
+         WHERE h.referral_id = r.id 
+         AND h.submitted_date IS NOT NULL
+         ORDER BY h.submitted_date DESC
+         LIMIT 1) as fitness_status,
+        convert_to_user_timezone(
+          (SELECT h.submitted_date FROM history h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.submitted_date DESC LIMIT 1),
+          get_user_timezone($${filterParams.length})
+        ) AS last_use_date,
         c.company_name as company,
         s.name as site,
         CONCAT(u.first_name, ' ', u.last_name) as referrer
@@ -3682,21 +3893,21 @@ app.get('/api/employeeStatus', async (req, res) => {
   }
 
   try {
-    // Get the active completed case's severity as the phase status
+    // Get the active completed case's status as the phase status
     // This represents the current fitness for duty status from the active case
     const { rows } = await client.query(
-      `SELECT h.severity 
+      `SELECT h.status 
        FROM history h 
        WHERE h.referral_id = $1 
        AND h.is_active = true 
-       AND h.case_status = 'completed'
+       AND h.stage = 'completed'
        LIMIT 1`,
       [empId]
     );
     
     let phaseStatus = null;
     if (rows.length > 0) {
-      phaseStatus = rows[0].severity;
+      phaseStatus = rows[0].status;
     } else {
       // Fallback: if no history records, get the referral's basic status
       const referralRows = await client.query(
@@ -3758,11 +3969,18 @@ app.post('/api/reactivateReferral', async (req, res) => {
     if (!referral.can_submit || referral.used_at) {
       console.log('🔄 Creating new history record for reset referral case');
       
+      // Deactivate any existing retest records for this referral
+      await client.query(
+        `UPDATE history SET is_active = false 
+         WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
+        [referralId]
+      );
+      
       // Create new history record for this new case
       newHistoryResult = await client.query(
         `INSERT INTO history (
-          user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type
-        ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'retest')`,
+          user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+        ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest')`,
         [
           -referralId, // Negative user_id indicates this is a referral
           referralId,
@@ -3858,9 +4076,9 @@ app.post('/api/referralLoginByCode', async (req, res) => {
       // Use ON CONFLICT to prevent duplicates if this referral already has a history record
       await client.query(
         `INSERT INTO history (
-          user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type
-        ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'initial')
-        ON CONFLICT (referral_id, case_status, case_type) DO NOTHING`,
+          user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+        ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'initial')
+        ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
         [
           -referral.id, // Negative user_id indicates this is a referral
           referral.id,
@@ -4308,7 +4526,7 @@ app.get('/api/xero/companies', async (req, res) => {
 
   try {
     const result = await client.query(`
-      SELECT DISTINCT company_name as company
+      SELECT DISTINCT company_name as company, category
       FROM companies 
       WHERE is_archived = false
       ORDER BY company_name
@@ -4420,12 +4638,12 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
 
   try {
     // Get invoice data
-    const result = await client.query(`
+    let query = `
       SELECT 
         h.id,
         COALESCE(r.first_name, u.first_name) AS first_name,
         COALESCE(r.last_name, u.last_name) AS last_name,
-        h.timestamp,
+        h.submitted_date as timestamp,
         COALESCE(u.company, employer.company, c.company_name) as client_company
       FROM history h
       LEFT JOIN users u ON h.user_id = u.id
@@ -4433,10 +4651,21 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
       LEFT JOIN users employer ON r.employer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       WHERE COALESCE(u.company, employer.company, c.company_name) = $1
-        AND h.timestamp >= $2
-        AND h.timestamp <= $3
-      ORDER BY h.timestamp DESC
-    `, [company, startDate, endDate]);
+        AND h.submitted_date >= $2
+        AND h.submitted_date <= $3
+    `;
+    
+    let params = [company, startDate, endDate];
+    
+    // Add client filtering if specific clients are selected
+    if (clients && clients.length > 0) {
+      query += ` AND COALESCE(u.company, employer.company, c.company_name) = ANY($4)`;
+      params.push(clients);
+    }
+    
+    query += ` ORDER BY h.submitted_date DESC`;
+
+    const result = await client.query(query, params);
 
     // Get billing rates
     const ratesResult = await client.query(
@@ -4507,7 +4736,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
         h.id,
         COALESCE(r.first_name, u.first_name) AS first_name,
         COALESCE(r.last_name, u.last_name) AS last_name,
-        h.timestamp,
+        h.submitted_date as timestamp,
         COALESCE(u.company, employer.company, c.company_name) as client_company
       FROM history h
       LEFT JOIN users u ON h.user_id = u.id
@@ -4515,9 +4744,9 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       LEFT JOIN users employer ON r.employer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       WHERE COALESCE(u.company, employer.company, c.company_name) = $1
-        AND h.timestamp >= $2
-        AND h.timestamp <= $3
-      ORDER BY h.timestamp DESC
+        AND h.submitted_date >= $2
+        AND h.submitted_date <= $3
+      ORDER BY h.submitted_date DESC
     `, [company, startDate, endDate]);
 
     // Get billing rates
@@ -4700,8 +4929,8 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
       LEFT JOIN users employer ON r.employer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       WHERE COALESCE(u.company, employer.company, c.company_name) = $1
-        AND h.timestamp >= $2
-        AND h.timestamp <= $3
+        AND h.submitted_date >= $2
+        AND h.submitted_date <= $3
     `, [company, startDate, endDate]);
 
     const stats = result.rows[0];
@@ -4715,6 +4944,179 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
   } catch (error) {
     console.error('Error checking invoiced status:', error);
     res.status(500).json({ error: 'Failed to check invoiced status' });
+  }
+});
+
+// Export invoice data to Excel
+app.post('/api/xero/export-excel', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { company, startDate, endDate, clients, invoiceType = 'bulk' } = req.body;
+
+  try {
+    // Get invoice data (same as preview)
+    let query = `
+      SELECT 
+        h.id,
+        COALESCE(r.first_name, u.first_name) AS first_name,
+        COALESCE(r.last_name, u.last_name) AS last_name,
+        h.submitted_date as timestamp,
+        COALESCE(u.company, employer.company, c.company_name) as client_company,
+        COALESCE(r.email, u.email) as email,
+        COALESCE(r.role, u.role) as role,
+        COALESCE(s.name, us.name) as site
+      FROM history h
+      LEFT JOIN users u ON h.user_id = u.id
+      LEFT JOIN referrals r ON h.referral_id = r.id
+      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
+      LEFT JOIN sites s ON r.site_id = s.id
+      LEFT JOIN sites us ON u.site_id = us.id
+      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+        AND h.submitted_date >= $2
+        AND h.submitted_date <= $3
+    `;
+    
+    let params = [company, startDate, endDate];
+    
+    // Add client filtering if specific clients are selected
+    if (clients && clients.length > 0) {
+      query += ` AND COALESCE(u.company, employer.company, c.company_name) = ANY($4)`;
+      params.push(clients);
+    }
+    
+    query += ` ORDER BY h.submitted_date DESC`;
+
+    const result = await client.query(query, params);
+
+    // Get billing rates
+    const ratesResult = await client.query(
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1',
+      [decoded.userId]
+    );
+
+    const rates = {};
+    ratesResult.rows.forEach(row => {
+      rates[row.client_company] = row.billing_rate;
+    });
+
+    // Create Excel workbook
+    const workbook = XLSX.utils.book_new();
+
+    if (invoiceType === 'bulk') {
+      // Create bulk invoice sheet
+      const bulkData = [
+        ['Invoice Summary'],
+        ['Company', company],
+        ['Period', `${startDate} to ${endDate}`],
+        ['Invoice Type', 'Bulk'],
+        ['Total Assessments', result.rows.length],
+        ['Total Amount', result.rows.reduce((sum, row) => sum + (rates[row.client_company] || 0), 0)],
+        [''],
+        ['Assessment Details'],
+        ['ID', 'First Name', 'Last Name', 'Email', 'Role', 'Site', 'Client Company', 'Assessment Date', 'Billing Rate', 'Amount']
+      ];
+
+      result.rows.forEach(row => {
+        const rate = rates[row.client_company] || 0;
+        bulkData.push([
+          row.id,
+          row.first_name || '',
+          row.last_name || '',
+          row.email || '',
+          row.role || '',
+          row.site || '',
+          row.client_company || '',
+          new Date(row.timestamp).toLocaleDateString(),
+          rate,
+          rate
+        ]);
+      });
+
+      const bulkSheet = XLSX.utils.aoa_to_sheet(bulkData);
+      XLSX.utils.book_append_sheet(workbook, bulkSheet, 'Bulk Invoice');
+
+    } else {
+      // Create itemised invoice sheet
+      const itemisedData = [
+        ['Invoice Summary'],
+        ['Company', company],
+        ['Period', `${startDate} to ${endDate}`],
+        ['Invoice Type', 'Itemised'],
+        ['Total Assessments', result.rows.length],
+        ['Total Amount', result.rows.reduce((sum, row) => sum + (rates[row.client_company] || 0), 0)],
+        [''],
+        ['Client Breakdown']
+      ];
+
+      // Group by client for itemised view
+      const clientBreakdown = {};
+      result.rows.forEach(row => {
+        const clientName = row.client_company || 'Unknown';
+        if (!clientBreakdown[clientName]) {
+          clientBreakdown[clientName] = {
+            name: clientName,
+            assessments: 0,
+            rate: rates[clientName] || 0,
+            amount: 0,
+            details: []
+          };
+        }
+        clientBreakdown[clientName].assessments++;
+        clientBreakdown[clientName].amount += rates[clientName] || 0;
+        clientBreakdown[clientName].details.push(row);
+      });
+
+      // Add client summary
+      itemisedData.push(['Client', 'Assessments', 'Rate per Assessment', 'Total Amount']);
+      Object.values(clientBreakdown).forEach(client => {
+        itemisedData.push([
+          client.name,
+          client.assessments,
+          client.rate,
+          client.amount
+        ]);
+      });
+
+      itemisedData.push(['']);
+      itemisedData.push(['Detailed Assessment List']);
+      itemisedData.push(['ID', 'First Name', 'Last Name', 'Email', 'Role', 'Site', 'Client Company', 'Assessment Date', 'Billing Rate', 'Amount']);
+
+      result.rows.forEach(row => {
+        const rate = rates[row.client_company] || 0;
+        itemisedData.push([
+          row.id,
+          row.first_name || '',
+          row.last_name || '',
+          row.email || '',
+          row.role || '',
+          row.site || '',
+          row.client_company || '',
+          new Date(row.timestamp).toLocaleDateString(),
+          rate,
+          rate
+        ]);
+      });
+
+      const itemisedSheet = XLSX.utils.aoa_to_sheet(itemisedData);
+      XLSX.utils.book_append_sheet(workbook, itemisedSheet, 'Itemised Invoice');
+    }
+
+    // Generate Excel file buffer
+    const excelBuffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+    // Set response headers for file download
+    const filename = `Invoice_${company}_${startDate}_to_${endDate}_${invoiceType}.xlsx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', excelBuffer.length);
+
+    res.send(excelBuffer);
+
+  } catch (error) {
+    console.error('Error exporting to Excel:', error);
+    res.status(500).json({ error: 'Failed to export to Excel' });
   }
 });
 
@@ -4732,14 +5134,14 @@ const result = await client.query(`
     COALESCE(r.first_name, u.first_name) AS first_name,
     COALESCE(r.last_name, u.last_name) AS last_name,
     COALESCE(r.date_of_birth, u.date_of_birth) AS date_of_birth,
-    h.timestamp,
+    h.submitted_date as timestamp,
     $2::text AS rate
   FROM history h
   LEFT JOIN users u ON h.user_id = u.id
   LEFT JOIN referrals r ON h.referral_id = r.id
   LEFT JOIN users employer ON r.employer_id = employer.id
   WHERE COALESCE(u.company, employer.company) = $1
-  ORDER BY h.timestamp DESC
+  ORDER BY h.submitted_date DESC
 `, [company, process.env.INVOICE_RATE]);
 
 
@@ -4959,9 +5361,9 @@ app.post('/api/accessCodeLogin', async (req, res) => {
     // Use ON CONFLICT to prevent duplicates if this referral already has a history record
     await client.query(
       `INSERT INTO history (
-        user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type
-      ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'initial')
-      ON CONFLICT (referral_id, case_status, case_type) DO NOTHING`,
+        user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+      ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'initial')
+      ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
       [
         -referralId, // Negative user_id indicates this is a referral
         referralId,
@@ -5493,12 +5895,14 @@ app.post('/api/resetPassword', async (req, res) => {
     const user = userRes.rows[0];
     console.log(`🔍 Found user: ${user.username} (ID: ${user.id}) with company_id: ${user.company_id}`);
     const token = crypto.randomUUID();
-    const expiresAt = dayjs().add(1, 'hour').toISOString();
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour from now in UTC
+
+
 
     // Step 2: Insert token into password_resets
     await client.query(
       `INSERT INTO password_resets (user_id, token, expires_at)
-       VALUES ($1, $2, $3)`,
+       VALUES ($1, $2, $3::timestamp with time zone AT TIME ZONE 'UTC')`,
       [user.id, token, expiresAt]
     );
 
@@ -5691,7 +6095,7 @@ app.post('/api/submitReset', async (req, res) => {
 
   try {
     const resetRes = await client.query(
-      `SELECT user_id, expires_at FROM password_resets WHERE token = $1 LIMIT 1`,
+      `SELECT user_id, expires_at AT TIME ZONE 'UTC' as expires_at FROM password_resets WHERE token = $1 LIMIT 1`,
       [token]
     );
 
@@ -5703,7 +6107,7 @@ app.post('/api/submitReset', async (req, res) => {
     
     // Convert both times to UTC timestamps for accurate comparison
     const expirationTime = new Date(expires_at).getTime();
-    const currentTime = new Date().getTime();
+    const currentTime = Date.now();
     
     // Debug logging for token expiration
     console.log('Token expiration check:', {
@@ -5720,7 +6124,7 @@ app.post('/api/submitReset', async (req, res) => {
     }
 
     const hashed = await bcrypt.hash(password, 10);
-    await client.query(`UPDATE users SET password = $1 WHERE id = $2`, [hashed, user_id]);
+    await client.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [hashed, user_id]);
     await client.query(`DELETE FROM password_resets WHERE token = $1`, [token]);
 
     res.json({ message: 'Password updated' });
@@ -5740,9 +6144,9 @@ app.post('/api/submitReset', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- /api/companies for conditional lookup field on referral page
+ /api/companies/search for conditional lookup field on referral page
  **************************************************************************************************************************************************************************/
-app.get('/api/companies', async (req, res) => {
+app.get('/api/companies/search', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
   
@@ -6649,27 +7053,50 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
         });
       }
       
-      transporter = await getSmtpTransporter(resolvedClientId, client, false); // NO FALLBACK for test emails
-      console.log('🔍 getSmtpTransporter returned transporter:', transporter ? 'SUCCESS' : 'FAILED');
-      
-      // Get the from email from the stored config
-      console.log('🔍 Querying smtp_settings for company_id:', resolvedClientId);
-      const smtpResult = await client.query(
-        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
-        [resolvedClientId]
-      );
-      
-      console.log('🔍 smtp_settings query result:', smtpResult.rows);
-      
-      if (!smtpResult.rows.length || !smtpResult.rows[0].smtp_from) {
-        console.log('❌ No active email configuration found for company_id:', resolvedClientId);
+      try {
+        transporter = await getSmtpTransporter(resolvedClientId, client, false); // NO FALLBACK for test emails
+        console.log('🔍 getSmtpTransporter returned transporter:', transporter ? 'SUCCESS' : 'FAILED');
+        
+        if (!transporter) {
+          console.log('❌ getSmtpTransporter returned null/undefined for company_id:', resolvedClientId);
+          return res.status(400).json({ 
+            error: 'Failed to create email transporter. Please check your email configuration and try again.' 
+          });
+        }
+        
+        // Get the from email from the stored config
+        console.log('🔍 Querying smtp_settings for company_id:', resolvedClientId);
+        const smtpResult = await client.query(
+          'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
+          [resolvedClientId]
+        );
+        
+        console.log('🔍 smtp_settings query result:', smtpResult.rows);
+        
+        if (!smtpResult.rows.length || !smtpResult.rows[0].smtp_from) {
+          console.log('❌ No active email configuration found for company_id:', resolvedClientId);
+          return res.status(400).json({ 
+            error: 'No active email configuration found for this company. Please complete your email setup first.' 
+          });
+        }
+        
+        fromEmail = smtpResult.rows[0].smtp_from;
+        console.log('📧 From email set to (stored):', fromEmail);
+        
+        // Validate fromEmail is not undefined
+        if (!fromEmail) {
+          console.log('❌ fromEmail is undefined for company_id:', resolvedClientId);
+          return res.status(400).json({ 
+            error: 'Email configuration incomplete. Please check your SMTP "From" address setting.' 
+          });
+        }
+        
+      } catch (smtpError) {
+        console.error('❌ Error getting SMTP transporter:', smtpError.message);
         return res.status(400).json({ 
-          error: 'No active email configuration found for this company. Please complete your email setup first.' 
+          error: `Email configuration error: ${smtpError.message}. Please check your email settings.` 
         });
       }
-      
-      fromEmail = smtpResult.rows[0].smtp_from;
-      console.log('📧 From email set to (stored):', fromEmail);
     } else {
       console.log('❌ Neither full SMTP config nor company_id provided');
       return res.status(400).json({ 
@@ -7277,7 +7704,7 @@ app.get('/api/clients', async (req, res) => {
 
   try {
     let result;
-    let sql = 'SELECT id, company_name FROM companies WHERE is_archived = false';
+    let sql = 'SELECT id, company_name, category FROM companies WHERE is_archived = false';
     let params = [];
     let paramCount = 0;
 
@@ -7410,7 +7837,8 @@ app.post('/api/updateReferral', async (req, res) => {
     site,
     email,
     date_of_birth,
-    company
+    company,
+    referrerId
   } = req.body;
 
   try {
@@ -7423,9 +7851,14 @@ app.post('/api/updateReferral', async (req, res) => {
 
     const referral = rows[0];
 
-    // Check permissions based on user category
-    if (decoded.category === 'provider') {
-      // Provider admins can only edit referrals from their company or linked clients
+    // Check permissions based on user category - match the same logic as /api/employees
+    if (decoded.category === 'referrer') {
+      // Referrers can edit referrals from their own company (same as viewing permissions)
+      if (referral.company_id !== decoded.company_id) {
+        return res.status(403).json({ error: 'Cannot edit referral from this company' });
+      }
+    } else if (decoded.category === 'provider') {
+      // Provider admins can edit referrals from their company or linked clients
       const allowed = await client.query(
         `SELECT 1 FROM provider_clients pc
          JOIN companies c ON c.id = pc.company_id AND c.is_archived = false
@@ -7436,10 +7869,6 @@ app.post('/api/updateReferral', async (req, res) => {
       if (allowed.rowCount === 0) {
         return res.status(403).json({ error: 'Cannot edit referral from this company' });
       }
-    } else if (decoded.category === 'referrer') {
-      // Referrers can only edit their own referrals
-      if (referral.created_by !== decoded.userId)
-        return res.status(403).json({ error: 'Cannot edit referral created by another user' });
     }
     // Platform admins can edit any referral
 
@@ -7469,7 +7898,53 @@ app.post('/api/updateReferral', async (req, res) => {
       }
     }
 
-    // Update the referral - now including company_id
+    // Handle referrer selection for non-client users
+    let newEmployerId = referral.employer_id; // Default to current employer
+    if (referrerId && (decoded.category === 'admin' || decoded.category === 'provider')) {
+      // Validate that the referrer is accessible to this user
+      let referrerQuery;
+      let referrerParams;
+
+      if (decoded.category === 'admin' && decoded.is_admin) {
+        // Platform admins can select any client referrer
+        referrerQuery = `
+          SELECT u.id, u.company_id, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          WHERE u.id = $1 AND u.category = 'referrer' 
+          AND u.is_archived = false AND c.is_archived = false
+          AND c.category = 'client'
+        `;
+        referrerParams = [referrerId];
+      } else if (decoded.category === 'provider') {
+        // Provider users can only select referrers from their client companies
+        referrerQuery = `
+          SELECT u.id, u.company_id, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          JOIN provider_clients pc ON c.id = pc.company_id
+          WHERE u.id = $1 AND u.category = 'referrer' 
+          AND u.is_archived = false AND c.is_archived = false
+          AND c.category = 'client' AND pc.provider_id = $2
+        `;
+        referrerParams = [referrerId, decoded.company_id];
+      }
+
+      if (referrerQuery) {
+        const referrerResult = await client.query(referrerQuery, referrerParams);
+        if (referrerResult.rows.length === 0) {
+          return res.status(403).json({ error: 'Selected referrer is not accessible' });
+        }
+        newEmployerId = referrerId;
+        // Update company_id to match the referrer's company if not already set
+        if (!newClientId) {
+          newClientId = referrerResult.rows[0].company_id;
+        }
+        console.log(`🔍 [updateReferral] Using selected referrer: ${referrerResult.rows[0].company_name} (ID: ${referrerId})`);
+      }
+    }
+
+    // Update the referral - now including company_id and employer_id
     await client.query(
       `UPDATE referrals
        SET first_name = $1,
@@ -7478,9 +7953,10 @@ app.post('/api/updateReferral', async (req, res) => {
            site_id = $4,
            email = $5,
            date_of_birth = $6,
-           company_id = $7
-       WHERE id = $8`,
-      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, referralId]
+           company_id = $7,
+           employer_id = $8
+       WHERE id = $9`,
+      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, newEmployerId, referralId]
     );
 
     // Log the audit trail
@@ -7770,7 +8246,7 @@ app.post('/api/approve', async (req, res) => {
         // Consult case approved - mark as consult-approved (NO new history record created)
         await client.query(
           `UPDATE history SET 
-            case_status = 'consult-approved',
+            stage = 'consult-approved',
             is_active = false
            WHERE id = $1`,
           [historyId]
@@ -7779,10 +8255,17 @@ app.post('/api/approve', async (req, res) => {
         // Retest case approved - mark as retest-approved and create new retest record
         await client.query(
           `UPDATE history SET 
-            case_status = 'retest-approved',
+            stage = 'retest-approved',
             is_active = false
            WHERE id = $1`,
           [historyId]
+        );
+
+        // Deactivate any existing retest records for this referral
+        await client.query(
+          `UPDATE history SET is_active = false 
+           WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
+          [referralId]
         );
 
         // Create new retest record with 14-day retest date
@@ -7791,8 +8274,8 @@ app.post('/api/approve', async (req, res) => {
         
         await client.query(
           `INSERT INTO history (
-            user_id, referral_id, selected_drugs, timestamp, is_active, case_status, case_type, retest_date
-          ) VALUES ($1, $2, $3, NOW(), true, 'awaiting-submission', 'retest', $4)`,
+            user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type, retest_date
+          ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest', $4)`,
           [
             null, // user_id is null for referrals
             referralId,
@@ -7814,7 +8297,7 @@ app.post('/api/approve', async (req, res) => {
       // Request rejected - mark as report-sent and inactive
       await client.query(
         `UPDATE history SET 
-          case_status = 'report-sent',
+          stage = 'report-sent',
           is_active = false
          WHERE id = $1`,
         [historyId]
@@ -7905,7 +8388,23 @@ async function notify_approval_users(referral_id, approval_id) {
       return;
     }
 
-    const fromAddress = transporter.options?.auth?.user || process.env.SMTP_FROM || 'noreply@readymedgo.com';
+    // Get the from address from SMTP settings instead of transporter options
+    let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
+    try {
+      const smtpResult = await client.query(
+        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
+        [providerId]
+      );
+      if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
+        fromAddress = smtpResult.rows[0].smtp_from;
+        console.log(`📧 [notify_approval_users] Using provider email: ${fromAddress}`);
+      } else {
+        console.log(`⚠️ [notify_approval_users] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
+      }
+    } catch (err) {
+      console.error(`❌ [notify_approval_users] Error getting SMTP from address:`, err);
+      console.log(`⚠️ [notify_approval_users] Using fallback from address: ${fromAddress}`);
+    }
 
     // Send notifications to each user
     for (const user of usersResult.rows) {

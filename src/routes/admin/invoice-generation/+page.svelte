@@ -178,9 +178,63 @@
     });
   }
 
+  async function exportToExcel() {
+    if (!selectedCompany || !startDate || !endDate) {
+      showAlert('Please select a company and date range');
+      return;
+    }
+
+    try {
+      const response = await fetch(`${BASE_URL}/api/xero/export-excel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          company: selectedCompany,
+          startDate,
+          endDate,
+          clients: selectedClients,
+          invoiceType: invoiceType
+        })
+      });
+
+      if (response.ok) {
+        // Get the filename from the response headers
+        const contentDisposition = response.headers.get('Content-Disposition');
+        const filename = contentDisposition 
+          ? contentDisposition.split('filename=')[1]?.replace(/"/g, '')
+          : `Invoice_${selectedCompany}_${startDate}_to_${endDate}_${invoiceType}.xlsx`;
+
+        // Create blob and download
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+
+        showAlert('Excel file downloaded successfully!');
+      } else {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to export to Excel');
+      }
+    } catch (err: any) {
+      console.error('Error exporting to Excel:', err);
+      showAlert(`Failed to export to Excel: ${err.message}`);
+    }
+  }
+
   function getClientOptions() {
     if (!selectedCompany) return [];
     return contactMappings.filter((m: any) => m.client_company === selectedCompany);
+  }
+
+  function getClientCompanies() {
+    // Only show companies with category 'client' for invoice generation
+    return companies.filter((company: any) => company.category === 'client');
   }
 
   function formatDate(dateString: string) {
@@ -249,10 +303,10 @@
       
       <div class="form-grid">
         <div class="form-group">
-          <label>Company</label>
+          <label>Client</label>
           <select bind:value={selectedCompany} class="input-base">
-            <option value="">Select a company</option>
-            {#each companies as company}
+            <option value="">Select a client</option>
+            {#each getClientCompanies() as company}
               <option value={company.company}>{company.company}</option>
             {/each}
           </select>
@@ -298,6 +352,13 @@
       <div class="form-actions">
         <button class="button" on:click={previewInvoice} disabled={!selectedCompany}>
           Preview Invoice
+        </button>
+        <button 
+          class="button secondary" 
+          on:click={exportToExcel} 
+          disabled={!selectedCompany}
+        >
+          Export to Excel
         </button>
         <button 
           class="button primary" 
@@ -593,6 +654,20 @@
   }
 
   .primary:disabled {
+    background-color: #6c757d;
+    cursor: not-allowed;
+  }
+
+  .secondary {
+    background-color: #28a745;
+    color: white;
+  }
+
+  .secondary:hover {
+    background-color: #218838;
+  }
+
+  .secondary:disabled {
     background-color: #6c757d;
     cursor: not-allowed;
   }

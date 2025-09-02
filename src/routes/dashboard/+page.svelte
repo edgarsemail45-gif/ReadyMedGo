@@ -11,8 +11,7 @@
   const isAdmin = data.isAdmin;
   const isApprover = data.isApprover;
   
-  console.log('Dashboard frontend data:', data);
-  console.log('isApprover value:', isApprover);
+
 
 
   let companySearchTerm = '';
@@ -23,6 +22,10 @@
   let companySearch = '';
   let companySuggestions: string[] = [];
   let editingCompanyField: number | null = null;
+  
+  // Referrer selection variables
+  let referrerOptions: any[] = [];
+  let showReferrerField = false;
 
   // Modal state for company editing
   let showCompanyModal = false;
@@ -55,6 +58,12 @@
     selected_drugs: string;
     level?: string;
     timestamp?: string; // ISO string
+    status?: string; // Fitness status: 'Fit for Duty', 'Fit with Precautions', 'Unfit for Duty'
+    extra_json?: {
+      reportType?: number;
+      responses?: Record<string, string>;
+      drug_test_snippet?: string;
+    };
   }
   interface Employee {
   id: number;
@@ -64,12 +73,13 @@
   site: string;
   email: string;
   date_of_birth: string;
-  company?: string; // ✅ Add this line
-  referrer?: string; // Add referrer field
+  company?: string;
+  referrer?: string;
+  employer_id?: number;
   last_use_date?: string;
   showInteractions?: boolean;
   interactions?: Interaction[];
-    generatedReports?: Report[];
+  generatedReports?: Report[];
   phase_status?: string;
   uses?: number; 
   token?: string;
@@ -77,6 +87,7 @@
   access_code?: string;
   created_at?: string;
   status?: string;
+  fitness_status?: string; // The actual fitness status from history
   // Approval-related fields
   case_type?: string;
   approval_required_for_retest?: boolean;
@@ -147,7 +158,7 @@ onMount(async () => {
     if (isEmployee) {
       await fetchHistory();
     } else {
-      await fetchEmployeesAndAllInteractions();
+      await fetchReferralsWithAssessments();
       await fetchGeneratedReports();
     }
 
@@ -195,7 +206,7 @@ async function deleteReferral() {
       filteredEmployees = filteredEmployees.filter(e => e.token !== referralToDeleteToken);
       
       // Refresh data from server to ensure consistency
-      await fetchEmployeesAndAllInteractions();
+      await fetchReferralsWithAssessments();
     }
   } catch (err) {
     console.error(err);
@@ -221,7 +232,7 @@ async function resetUses(token: string) {
     }
 
     showAlert('Submission access has been reset.');
-    await fetchEmployeesAndAllInteractions(); // or whatever your refresh method is
+    await fetchReferralsWithAssessments(); // or whatever your refresh method is
 
     await fetchGeneratedReports();
   });
@@ -233,10 +244,7 @@ async function loadAccessCode() {
       credentials: 'include'
     });
     const text = await res.text();
-    console.log('RAW response from /api/me:', text);
-
     const data = JSON.parse(text);
-    console.log('Parsed data:', data);
 
     accessCode = data.client_access_code;
     
@@ -244,8 +252,10 @@ async function loadAccessCode() {
     userData = data;
     isEmployee = userData.is_employee;
     
-    // Debug: log userData to see what's available
-    console.log('userData loaded:', userData);
+    // Determine if referrer field should be shown
+    showReferrerField = (userData.category === 'admin' || userData.category === 'provider');
+    
+
   } catch (err) {
     console.error('Failed to fetch access code:', err);
   }
@@ -323,7 +333,8 @@ async function loadAccessCode() {
         credentials: 'include',
         body: JSON.stringify({
           referralId: editingReferralId,
-          ...editReferralBuffer
+          ...editReferralBuffer,
+          referrerId: editReferralBuffer.referrerId || null
         })
       });
 
@@ -447,7 +458,7 @@ async function loadAccessCode() {
     showCompanyModal = true;
   }
 
-  function openReferralEditModal(emp: Employee) {
+  async function openReferralEditModal(emp: Employee) {
     editingReferralId = emp.id;
     
     // Format date for HTML date input (YYYY-MM-DD)
@@ -468,10 +479,17 @@ async function loadAccessCode() {
       site_suggestions: [],
       email: emp.email,
       date_of_birth: formattedDate,
-      company: emp.company
+      company: emp.company,
+      referrerId: emp.employer_id || ''
     };
     companyModalSearch = emp.company || ''; // Initialize search with current company
     editingReferralForCompany = emp;
+    
+    // Load referrer options if needed
+    if (showReferrerField) {
+      await loadReferrerOptions();
+    }
+    
     showReferralEditModal = true;
   }
 
@@ -492,6 +510,21 @@ async function loadAccessCode() {
 
   function hideCompanySuggestions() {
     companyModalSuggestions = [];
+  }
+
+  // Load referrer options for non-client users
+  async function loadReferrerOptions() {
+    try {
+      const res = await fetch(`${BASE_URL}/api/referrers`, { credentials: 'include' });
+      if (!res.ok) {
+        console.error('Failed to fetch referrers');
+        return;
+      }
+      const data = await res.json();
+      referrerOptions = data;
+    } catch (err) {
+      console.error('Error fetching referrers:', err);
+    }
   }
 
   async function createSite() {
@@ -673,63 +706,26 @@ async function fetchGeneratedReports() {
 
 
 /**
- * Fetch employees. Then for each employee, fetch their interactions 
- * and phase status so we can calculate the pill status right away.
+ * Fetch referrals with their most recent assessment data
  */
-async function fetchEmployeesAndAllInteractions() {
+async function fetchReferralsWithAssessments() {
   try {
-    // 1) Fetch the employees list
+    // Fetch the referrals list with all data included
     const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
     if (!res.ok) {
       const errorData = await res.json();
-      showAlert(errorData.error || 'Failed to load employees');
+      showAlert(errorData.error || 'Failed to load referrals');
       return;
     }
     const data: Employee[] = await res.json();
     
-    // Debug: Log the raw API response
-    console.log('🔍 Debug: Raw API response for /api/employees:');
-    data.forEach(emp => {
-      console.log(`Raw: ${emp.first_name} ${emp.last_name} (ID: ${emp.id}): can_submit = ${emp.can_submit}, type: ${typeof emp.can_submit}`);
-    });
 
-    // 2) For each employee, fetch interactions and most recent history record
-    const fetches = data.map(async (emp) => {
-      try {
-        // Fetch interactions
-        const iRes = await fetch(`${BASE_URL}/api/employeeInteractions?empId=${emp.id}`, { credentials: 'include' });
-
-        if (iRes.ok) {
-          const iData: Interaction[] = await iRes.json();
-          emp.interactions = iData;
-        } else {
-          console.error('Interaction fetch failed for', emp.id);
-        }
-
-        // Note: phase_status and case_type are now correctly provided by the /api/employees endpoint
-        // Calculate approval-related fields based on the data we have
-        emp.pending_approval = emp.phase_status === 'awaiting-employer-ok';
-        emp.approval_type = emp.case_type === 'retest' ? 'retest' : 
-                           emp.case_type === 'clinical' ? 'clinical' : undefined;
-      } catch (err) {
-        console.error('Error fetching data for employee', emp.id, err);
-      }
-    });
-
-    // Wait for all fetches to complete
-    await Promise.all(fetches);
-    
-    // Debug: Log the can_submit values
-    console.log('🔍 Debug: can_submit values after data processing:');
-    data.forEach(emp => {
-      console.log(`Employee ${emp.first_name} ${emp.last_name} (ID: ${emp.id}): can_submit = ${emp.can_submit}, type: ${typeof emp.can_submit}`);
-    });
     
     employees = data;
     filteredEmployees = [...employees]; // Initialize filtered employees
   } catch (err) {
-    console.error('Error fetching employees', err);
-    showAlert('Server error fetching employees');
+    console.error('Error fetching referrals', err);
+    showAlert('Server error fetching referrals');
   }
 }
 
@@ -946,57 +942,25 @@ async function fetchEmployeesAndAllInteractions() {
 
   /**
    * Determine the "Status" pill for an employee's most recent reaction date:
+   * CRITICAL: Status is determined by REPORT TYPE, not severity level
    */
   function getStatusForMostRecentDate(emp: Employee) {
-    // If no last_use_date but status indicates a report was sent, show status
-    if (!emp.last_use_date && !(emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok')) {
-      return null;
-    }
-    if (!emp.interactions || emp.interactions.length === 0) {
-      return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
-    }
-
-    if (!emp.last_use_date) {
-      return null;
-    }
-    
-    const empDateMs = new Date(emp.last_use_date).getTime();
-    if (isNaN(empDateMs)) {
-      return null;
-    }
-
-    // Filter interactions that are within ±1 second of the employee's date/time
-    const latest = emp.interactions.filter((itx) => {
-      if (!itx.timestamp) return false;
-      const itxMs = new Date(itx.timestamp).getTime();
-      if (isNaN(itxMs)) return false;
-      return Math.abs(empDateMs - itxMs) <= 1000;
-    });
-
-    if (latest.length === 0) {
-      return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
-    }
-
-    // Among these interactions, find the highest severity
-    let maxPri = 0;
-    let maxLevel = 'Minor';
-    for (const itx of latest) {
-      const lv = itx.level || 'Unknown';
-      const p = severityPriority(lv);
-      if (p > maxPri) {
-        maxPri = p;
-        maxLevel = lv;
+    // Use the fitness_status directly from the API response
+    if (emp.fitness_status) {
+      switch (emp.fitness_status) {
+        case 'Unfit for Duty':
+          return { cssClass: 'unfit-for-duty', text: 'Unfit for Duty' };
+        case 'Fit with Precautions':
+          return { cssClass: 'fit-with-precautions', text: 'Fit with Precautions' };
+        case 'Fit for Duty':
+          return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
+        default:
+          return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
       }
     }
 
-    // Map severity to fitness for duty status
-    if (maxLevel === 'Moderate') {
-      return { cssClass: 'fit-with-precautions', text: 'Fit with Precautions' };
-    } else if (maxLevel === 'Major') {
-      return { cssClass: 'unfit-for-duty', text: 'Unfit for Duty' };
-    } else {
-      return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
-    }
+    // If no fitness_status, default to Fit for Duty
+    return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
   }
 
   function statusClass(emp: Employee): string {
@@ -1061,7 +1025,7 @@ async function fetchEmployeesAndAllInteractions() {
     // Small delay to prevent rapid firing
     phaseStatusTimeout = setTimeout(() => {
       activeJourneyEmployee = emp;
-      journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 400); // width: 300, height: 400
+      journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 250); // width: 300, height: 250 (smaller)
       showJourneyModal = true;
     }, 50);
   }
@@ -1523,8 +1487,8 @@ async function fetchEmployeesAndAllInteractions() {
               <td class="typo-body status-cell" 
                   on:mouseenter={(e) => showCurrentStatus(emp, e)}
                   on:mouseleave={hideCurrentStatus}
-                  title="{emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok' ? statusText(emp) : '—'}">
-                {#if emp.last_use_date || emp.status === 'report-sent' || emp.status === 'consult-sent' || emp.status === 'awaiting-employer-ok'}
+                  title="{emp.fitness_status || emp.last_use_date ? statusText(emp) : '—'}">
+                {#if emp.fitness_status || emp.last_use_date}
                   <div class="status-icon-container">
                     <div class="status-icon-pill {statusClass(emp)}"></div>
                     <div class="status-icon {statusClass(emp)}">
@@ -1682,129 +1646,145 @@ async function fetchEmployeesAndAllInteractions() {
 
 {#if showReferralEditModal}
   <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" style="max-width: 700px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
-
-      <div class="form-group">
-        <label class="input-label" for="r-first">First Name</label>
-        <input id="r-first" class="input-base typo-body" bind:value={editReferralBuffer.first_name} required />
-      </div>
-
-      <div class="form-group">
-        <label class="input-label" for="r-last">Last Name</label>
-        <input id="r-last" class="input-base typo-body" bind:value={editReferralBuffer.last_name} required />
-      </div>
-
-      <div class="form-group">
-        <label class="input-label" for="ref-company">Company</label>
-        
-        <div class="company-input-wrapper">
-          <input 
-            id="ref-company"
-            class="input-base typo-body" 
-            placeholder="Type to search or create company"
-            bind:value={companyModalSearch}
-            on:input={fetchCompanyModalSuggestions}
-            on:focus={fetchCompanyModalSuggestions}
-            on:blur={() => {
-              setTimeout(hideCompanySuggestions, 150);
-              // Ensure editReferralBuffer.company is synchronized with companyModalSearch
-              if (companyModalSearch.trim() !== editReferralBuffer.company) {
-                editReferralBuffer.company = companyModalSearch.trim();
-              }
-            }}
-            required
-
-          />
-          {#if editReferralBuffer.company}
-            <span 
-              class="remove-company-btn" 
-              on:click={() => { editReferralBuffer.company = ''; companyModalSearch = ''; }}
-              title="Remove selected company"
-            >
-              ×
-            </span>
-          {/if}
-        </div>
-        
-        {#if companyModalSuggestions.length > 0}
-          <div class="suggestions">
-            {#each companyModalSuggestions as suggestion}
-              <div 
-                class="suggestion-item typo-body" 
-                on:click={() => selectCompanyInline(suggestion)}
-                on:keydown={(e) => e.key === 'Enter' && selectCompanyInline(suggestion)}
-                tabindex="0"
-                role="button"
-                class:admin-only={suggestion.startsWith('+ Create')}
-                data-admin={data.isAdmin}
-              >
-                {suggestion}
-              </div>
-            {/each}
+    <div class="card modal-window typo-body" style="max-width: 900px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
+      
+      <div class="modal-form-grid">
+        <div class="modal-form-column">
+          <div class="form-group">
+            <label class="input-label" for="r-first">First Name</label>
+            <input id="r-first" class="input-base typo-body" bind:value={editReferralBuffer.first_name} required />
           </div>
-        {/if}
-        
 
-      </div>
-
-      <div class="form-group">
-        <label class="input-label" for="r-role">Role</label>
-        <input id="r-role" class="input-base typo-body" bind:value={editReferralBuffer.role} />
-      </div>
-
-      <div class="form-group">
-        <label class="input-label site-optional" for="r-site">Site</label>
-        
-        <div class="site-input-wrapper">
-          <input 
-            id="r-site"
-            class="input-base typo-body" 
-            placeholder="Type to search or create site"
-            bind:value={editReferralBuffer.site_search}
-            on:input={fetchSiteModalSuggestions}
-            on:focus={fetchSiteModalSuggestions}
-            on:blur={() => setTimeout(() => { editReferralBuffer.site_suggestions = []; }, 150)}
-            disabled={!editReferralBuffer.company}
-
-          />
-          {#if editReferralBuffer.site}
-            <span 
-              class="remove-site-btn" 
-              on:click={() => { editReferralBuffer.site = ''; editReferralBuffer.site_search = ''; }}
-              title="Remove selected site"
-            >
-              ×
-            </span>
-          {/if}
-        </div>
-        
-        {#if editReferralBuffer.site_suggestions?.length > 0}
-          <div class="suggestions">
-            {#each editReferralBuffer.site_suggestions as suggestion}
-              <div 
-                class="suggestion-item typo-body" 
-                on:click={() => selectSiteModal(suggestion)}
-                on:keydown={(e) => e.key === 'Enter' && selectSiteModal(suggestion)}
-                tabindex="0"
-                role="button"
-                class:admin-only={suggestion.startsWith('+ Create')}
-                data-admin={data.isAdmin}
-              >
-                {suggestion}
-              </div>
-            {/each}
+          <div class="form-group">
+            <label class="input-label" for="r-last">Last Name</label>
+            <input id="r-last" class="input-base typo-body" bind:value={editReferralBuffer.last_name} required />
           </div>
-        {/if}
-      </div>
 
-      <div class="form-group">
-        <label class="input-label" for="r-email">Email</label>
-        <input id="r-email" class="input-base typo-body" type="email" bind:value={editReferralBuffer.email} required />
-      </div>
+          <div class="form-group">
+            <label class="input-label" for="r-email">Email</label>
+            <input id="r-email" class="input-base typo-body" type="email" bind:value={editReferralBuffer.email} required />
+          </div>
 
-      <div class="form-group">
-        <label class="input-label" for="r-dob">Date of Birth</label>
-        <input id="r-dob" class="input-base typo-body" type="date" bind:value={editReferralBuffer.date_of_birth} required />
+          <div class="form-group">
+            <label class="input-label" for="r-dob">Date of Birth</label>
+            <input id="r-dob" class="input-base typo-body" type="date" bind:value={editReferralBuffer.date_of_birth} required />
+          </div>
+        </div>
+
+        <div class="modal-form-column">
+          <div class="form-group">
+            <label class="input-label" for="ref-company">Company</label>
+            
+            <div class="company-input-wrapper">
+              <input 
+                id="ref-company"
+                class="input-base typo-body" 
+                placeholder="Type to search or create company"
+                bind:value={companyModalSearch}
+                on:input={fetchCompanyModalSuggestions}
+                on:focus={fetchCompanyModalSuggestions}
+                on:blur={() => {
+                  setTimeout(hideCompanySuggestions, 150);
+                  // Ensure editReferralBuffer.company is synchronized with companyModalSearch
+                  if (companyModalSearch.trim() !== editReferralBuffer.company) {
+                    editReferralBuffer.company = companyModalSearch.trim();
+                  }
+                }}
+                required
+              />
+              {#if editReferralBuffer.company}
+                <span 
+                  class="remove-company-btn" 
+                  on:click={() => { editReferralBuffer.company = ''; companyModalSearch = ''; }}
+                  title="Remove selected company"
+                >
+                  ×
+                </span>
+              {/if}
+            </div>
+            
+            {#if companyModalSuggestions.length > 0}
+              <div class="suggestions">
+                {#each companyModalSuggestions as suggestion}
+                  <div 
+                    class="suggestion-item typo-body" 
+                    on:click={() => selectCompanyInline(suggestion)}
+                    on:keydown={(e) => e.key === 'Enter' && selectCompanyInline(suggestion)}
+                    tabindex="0"
+                    role="button"
+                    class:admin-only={suggestion.startsWith('+ Create')}
+                    data-admin={data.isAdmin}
+                  >
+                    {suggestion}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+
+          {#if showReferrerField}
+            <div class="form-group">
+              <label class="input-label" for="r-referrer">Referrer</label>
+              <select id="r-referrer" class="input-base typo-body" bind:value={editReferralBuffer.referrerId}>
+                <option value="">Select a referrer</option>
+                {#each referrerOptions as referrer}
+                  <option value={referrer.id}>
+                    {referrer.first_name} {referrer.last_name} - {referrer.company_name}
+                  </option>
+                {/each}
+              </select>
+            </div>
+          {/if}
+
+          <div class="form-group">
+            <label class="input-label" for="r-role">Role</label>
+            <input id="r-role" class="input-base typo-body" bind:value={editReferralBuffer.role} />
+          </div>
+
+          <div class="form-group">
+            <label class="input-label site-optional" for="r-site">Site</label>
+            
+            <div class="site-input-wrapper">
+              <input 
+                id="r-site"
+                class="input-base typo-body" 
+                placeholder="Type to search or create site"
+                bind:value={editReferralBuffer.site_search}
+                on:input={fetchSiteModalSuggestions}
+                on:focus={fetchSiteModalSuggestions}
+                on:blur={() => setTimeout(() => { editReferralBuffer.site_suggestions = []; }, 150)}
+                disabled={!editReferralBuffer.company}
+              />
+              {#if editReferralBuffer.site}
+                <span 
+                  class="remove-site-btn" 
+                  on:click={() => { editReferralBuffer.site = ''; editReferralBuffer.site_search = ''; }}
+                  title="Remove selected site"
+                >
+                  ×
+                </span>
+              {/if}
+            </div>
+            
+            {#if editReferralBuffer.site_suggestions?.length > 0}
+              <div class="suggestions">
+                {#each editReferralBuffer.site_suggestions as suggestion}
+                  <div 
+                    class="suggestion-item typo-body" 
+                    on:click={() => selectSiteModal(suggestion)}
+                    on:keydown={(e) => e.key === 'Enter' && selectSiteModal(suggestion)}
+                    tabindex="0"
+                    role="button"
+                    class:admin-only={suggestion.startsWith('+ Create')}
+                    data-admin={data.isAdmin}
+                  >
+                    {suggestion}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        </div>
       </div>
 
       <div class="modal-buttons">
@@ -2277,6 +2257,39 @@ async function fetchEmployeesAndAllInteractions() {
     width: 100%;
   }
 
+  /* Two-column layout for referral edit modal */
+  .modal-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .modal-form-column {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .modal-form-column .form-group {
+    margin-bottom: 1.2rem;
+  }
+
+  .modal-form-column .form-group:last-child {
+    margin-bottom: 0;
+  }
+
+  /* Responsive: stack columns on smaller screens */
+  @media (max-width: 768px) {
+    .modal-form-grid {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    
+    .modal-window {
+      max-width: 500px !important;
+    }
+  }
+
   /* Hide create options for non-admin users by default */
   .suggestion-item.admin-only {
     display: none;
@@ -2566,50 +2579,71 @@ async function fetchEmployeesAndAllInteractions() {
     z-index: 10000;
     background: white;
     border: 1px solid #ddd;
-    border-radius: 8px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-    padding: 16px;
-    min-width: 300px;
-    max-width: 400px;
+    border-radius: 6px; /* Smaller border radius */
+    box-shadow: 0 3px 15px rgba(0, 0, 0, 0.12); /* Smaller shadow */
+    padding: 8px; /* Further reduced padding */
+    min-width: 240px; /* Smaller minimum width */
+    max-width: 300px; /* Smaller max width */
+    max-height: 70vh; /* Smaller max height */
+    overflow-y: auto; /* Allow scrolling if content exceeds height */
+  }
+
+  /* Custom scrollbar for journey modal */
+  .journey-modal::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .journey-modal::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+  }
+
+  .journey-modal::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+  }
+
+  .journey-modal::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
   }
 
   .journey-header {
-    margin-bottom: 16px;
+    margin-bottom: 8px; /* Further reduced margin */
     text-align: center;
   }
 
   .journey-header h4 {
-    margin: 0 0 4px 0;
+    margin: 0 0 3px 0;
     color: #333;
-    font-size: 1.1rem;
+    font-size: 0.95rem; /* Smaller font size */
   }
 
   .journey-subtitle {
     margin: 0;
     color: #666;
-    font-size: 0.9rem;
+    font-size: 0.8rem; /* Smaller font size */
   }
 
   .current-stage-indicator {
-    margin-top: 12px;
-    padding: 8px 12px;
+    margin-top: 8px; /* Reduced margin */
+    padding: 6px 10px; /* Reduced padding */
     background: #e3f2fd;
     border: 1px solid #2196f3;
-    border-radius: 6px;
+    border-radius: 4px; /* Smaller border radius */
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px; /* Reduced gap */
   }
 
   .current-stage-label {
-    font-size: 0.8rem;
+    font-size: 0.7rem; /* Smaller font size */
     color: #1976d2;
     font-weight: 500;
   }
 
   .current-stage-name {
-    font-size: 0.9rem;
+    font-size: 0.8rem; /* Smaller font size */
     color: #1565c0;
     font-weight: 600;
   }
@@ -2622,7 +2656,7 @@ async function fetchEmployeesAndAllInteractions() {
     position: relative;
     display: flex;
     align-items: flex-start;
-    margin-bottom: 16px;
+    margin-bottom: 6px; /* Even more compact */
   }
 
   .journey-step:last-child {
@@ -2630,18 +2664,18 @@ async function fetchEmployeesAndAllInteractions() {
   }
   .step-indicator {
     flex-shrink: 0;
-    width: 24px;
-    height: 24px;
+    width: 20px; /* Smaller indicator */
+    height: 20px; /* Smaller indicator */
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-right: 12px;
-    margin-top: 2px;
+    margin-right: 10px; /* Reduced margin */
+    margin-top: 1px; /* Reduced margin */
   }
 
   .step-icon {
-    font-size: 14px;
+    font-size: 12px; /* Smaller icon */
     font-weight: bold;
   }
 
@@ -2682,7 +2716,8 @@ async function fetchEmployeesAndAllInteractions() {
   .step-label {
     font-weight: 500;
     color: #333;
-    margin-bottom: 4px;
+    margin-bottom: 1px; /* Even more compact */
+    font-size: 0.85rem; /* Smaller font size */
   }
 
   .journey-step.current .step-label {
@@ -2691,32 +2726,32 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   .step-description {
-    font-size: 0.8rem;
+    font-size: 0.7rem; /* Smaller font size */
     color: #555;
-    margin-bottom: 4px;
-    line-height: 1.3;
+    margin-bottom: 1px; /* Even more compact */
+    line-height: 1.2; /* Tighter line height */
   }
 
   /* Approval Status Section */
   .approval-status-section {
-    margin-top: 20px;
-    padding-top: 20px;
+    margin-top: 12px; /* Further reduced margin */
+    padding-top: 12px; /* Further reduced padding */
     border-top: 1px solid #eee;
   }
 
   .approval-header h5 {
-    margin: 0 0 16px 0;
+    margin: 0 0 12px 0; /* Reduced margin */
     color: #333;
-    font-size: 1rem;
+    font-size: 0.9rem; /* Smaller font size */
     font-weight: 600;
   }
 
   .approval-item {
     display: flex;
     align-items: flex-start;
-    padding: 12px;
-    border-radius: 8px;
-    margin-bottom: 12px;
+    padding: 8px; /* Further reduced padding */
+    border-radius: 6px; /* Smaller border radius */
+    margin-bottom: 8px; /* Further reduced margin */
   }
 
   .approval-item.pending {
@@ -2735,9 +2770,9 @@ async function fetchEmployeesAndAllInteractions() {
   }
 
   .approval-icon {
-    font-size: 1.2rem;
-    margin-right: 12px;
-    margin-top: 2px;
+    font-size: 1rem; /* Smaller icon */
+    margin-right: 10px; /* Reduced margin */
+    margin-top: 1px; /* Reduced margin */
   }
 
   .approval-content {
@@ -2747,28 +2782,28 @@ async function fetchEmployeesAndAllInteractions() {
   .approval-title {
     font-weight: 600;
     color: #333;
-    margin-bottom: 4px;
-    font-size: 0.95rem;
+    margin-bottom: 3px; /* Reduced margin */
+    font-size: 0.85rem; /* Smaller font size */
   }
 
   .approval-description {
     color: #666;
-    font-size: 0.85rem;
-    line-height: 1.4;
+    font-size: 0.75rem; /* Smaller font size */
+    line-height: 1.3; /* Tighter line height */
   }
 
   .step-date {
-    font-size: 0.75rem;
+    font-size: 0.65rem; /* Smaller font size */
     color: #666;
     font-style: italic;
   }
 
   .step-connector {
     position: absolute;
-    left: 11px;
-    top: 24px;
+    left: 9px; /* Adjusted for smaller indicator */
+    top: 21px; /* Adjusted for smaller indicator and reduced margin */
     width: 2px;
-    height: 16px;
+    height: 20px; /* Adjusted for smaller spacing */
     background: #dee2e6;
   }
 

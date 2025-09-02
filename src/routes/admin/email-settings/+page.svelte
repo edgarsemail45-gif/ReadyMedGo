@@ -647,292 +647,180 @@
 <!-- CONTENT -->
 <div class="content-container">
   <div class="employer-panel">
-         <h2 class="typo-subtitle pb-5">
-       {#if data.userCategory === 'provider' && data.isAdmin}
-         Email Settings for {data.userClientName}
-       {:else if data.userCategory === 'admin'}
-         Email Settings
-       {/if}
-     </h2>
+    <h2 class="typo-subtitle pb-5">Email Settings</h2>
 
-    {#if data.userCategory === 'provider' && data.isAdmin}
-      <!-- Provider Admin View - Simple Form -->
-      <div class="provider-form-container">
-        <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
-          Configure email settings for your company. These settings will be used for all system emails sent on behalf of your company.
-        </p>
-        
-        <!-- Current Configuration Status -->
-        {#if rows.length > 0}
-          <div class="current-config-status">
-            <h4>Current Configuration</h4>
-            <div class="status-item">
-              <strong>Method:</strong> {rows[0].auth_type === 'basic' ? 'Basic Authentication' : rows[0].auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'}
-            </div>
-            <div class="status-item">
-              <strong>Status:</strong> <span class="status-active">Active</span>
-            </div>
+    <!-- Unified Email Settings View -->
+    <div class="provider-form-container">
+      <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
+        Configure email settings for your company. These settings will be used for all system emails sent on behalf of your company.
+      </p>
+      
+      <!-- Current Configuration Status -->
+      {#if rows.length > 0}
+        <div class="current-config-status">
+          <h4>Current Configuration</h4>
+          <div class="status-item">
+            <strong>Method:</strong> {rows[0].auth_type === 'basic' ? 'Basic Authentication' : rows[0].auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'}
           </div>
-        {/if}
-         
-         <div class="form-grid">
-          <div class="form-group">
-            <label class="input-label">SMTP Host</label>
-            <input 
-              class="input-base" 
-              bind:value={providerFormData.smtp_host} 
-              placeholder="e.g., smtp.gmail.com" 
-            />
-          </div>
-          
-          <div class="form-group">
-            <label class="input-label">SMTP Port</label>
-            <input 
-              class="input-base" 
-              bind:value={providerFormData.smtp_port} 
-              placeholder="e.g., 587" 
-              type="number"
-            />
-          </div>
-          
-          <div class="form-group">
-            <label class="input-label">Authentication Type</label>
-            <select class="input-base" bind:value={providerFormData.auth_type}>
-              <option value="basic">Basic Authentication</option>
-              <option value="ms365">Microsoft 365 (OAuth)</option>
-              <option value="gmail">Gmail (OAuth)</option>
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label class="input-label">SMTP User</label>
-            <input
-              class="input-base"
-              bind:value={providerFormData.smtp_user}
-              placeholder="Email address"
-              disabled={providerFormData.auth_type !== 'basic'}
-            />
-          </div>
-          
-          <div class="form-group">
-            <label class="input-label">SMTP Password</label>
-            <input
-              class="input-base"
-              bind:value={providerFormData.smtp_pass}
-              placeholder="Password"
-              type="password"
-              disabled={providerFormData.auth_type !== 'basic'}
-            />
-          </div>
-          
-          <div class="form-group">
-            <label class="input-label">SMTP From</label>
-            <input
-              class="input-base"
-              bind:value={providerFormData.smtp_from}
-              placeholder="From email address"
-              disabled={providerFormData.auth_type !== 'basic'}
-            />
+          <div class="status-item">
+            <strong>Status:</strong> <span class="status-active">Active</span>
           </div>
         </div>
-
-        <!-- OAuth Configuration Section -->
-        <div class="form-section">
-          <h3 class="section-title">OAuth Configuration</h3>
-          <p class="oauth-note">
-            OAuth configuration is only needed when using Microsoft 365 or Gmail authentication methods.
-            These fields are automatically disabled when using Basic Authentication.
-          </p>
-          
-          <!-- Microsoft 365 OAuth -->
-          <div class="oauth-provider-section">
-            <h4 class="oauth-provider-title">Microsoft 365</h4>
-            <div class="form-grid">
-              <div class="form-group">
-                <label class="input-label">Client ID</label>
-                <input
-                  class="input-base"
-                  bind:value={oauthConfig.microsoft.oauth_client_id}
-                  placeholder="Microsoft OAuth Client ID"
-                  disabled={providerFormData.auth_type !== 'ms365'}
-                />
-              </div>
-              <div class="form-group">
-                <label class="input-label">Client Secret</label>
-                <input
-                  class="input-base"
-                  bind:value={oauthConfig.microsoft.oauth_client_secret}
-                  placeholder="Microsoft OAuth Client Secret"
-                  type="password"
-                  disabled={providerFormData.auth_type !== 'ms365'}
-                />
-              </div>
-              <div class="form-group">
-                <label class="input-label">Redirect URI</label>
-                <input
-                  class="input-base"
-                  bind:value={oauthConfig.microsoft.redirect_uri}
-                  placeholder="Microsoft OAuth Redirect URI"
-                  disabled={providerFormData.auth_type !== 'ms365'}
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- Google OAuth -->
-          <div class="oauth-provider-section">
-            <h4 class="oauth-provider-title">Google</h4>
-            <div class="form-grid">
-              <div class="form-group">
-                <label class="input-label">Client ID</label>
-                <input
-                  class="input-base"
-                  bind:value={oauthConfig.google.oauth_client_id}
-                  placeholder="Google OAuth Client ID"
-                  disabled={providerFormData.auth_type !== 'gmail'}
-                />
-              </div>
-              <div class="form-group">
-                <label class="input-label">Client Secret</label>
-                <input
-                  class="input-base"
-                  bind:value={oauthConfig.google.oauth_client_secret}
-                  placeholder="Google OAuth Client Secret"
-                  type="password"
-                  disabled={providerFormData.auth_type !== 'gmail'}
-                />
-              </div>
-              <div class="form-group">
-                <label class="input-label">Redirect URI</label>
-                <input
-                  class="input-base"
-                  bind:value={oauthConfig.google.redirect_uri}
-                  placeholder="Google OAuth Redirect URI"
-                  disabled={providerFormData.auth_type !== 'gmail'}
-                />
-              </div>
-            </div>
-          </div>
+      {/if}
+       
+       <div class="form-grid">
+        <div class="form-group">
+          <label class="input-label">SMTP Host</label>
+          <input 
+            class="input-base" 
+            bind:value={providerFormData.smtp_host} 
+            placeholder="e.g., smtp.gmail.com" 
+          />
         </div>
         
-                 <div class="form-actions">
-           <button class="button" on:click={saveProviderSettings}>Save Settings</button>
-           <button class="button small" on:click={() => openTestEmailModal(data.userClientId)} disabled={!data.userClientId}>
-          Test Email
-        </button>
-        {#if !data.userClientId}
-          <div class="text-sm text-gray-500 mt-1">
-            ⚠️ Test Email disabled: No company association found
-          </div>
-        {/if}
-         </div>
+        <div class="form-group">
+          <label class="input-label">SMTP Port</label>
+          <input 
+            class="input-base" 
+            bind:value={providerFormData.smtp_port} 
+            placeholder="e.g., 587" 
+            type="number"
+          />
+        </div>
+        
+        <div class="form-group">
+          <label class="input-label">Authentication Type</label>
+          <select class="input-base" bind:value={providerFormData.auth_type}>
+            <option value="basic">Basic Authentication</option>
+            <option value="ms365">Microsoft 365 (OAuth)</option>
+            <option value="gmail">Gmail (OAuth)</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label class="input-label">SMTP User</label>
+          <input
+            class="input-base"
+            bind:value={providerFormData.smtp_user}
+            placeholder="Email address"
+            disabled={providerFormData.auth_type !== 'basic'}
+          />
+        </div>
+        
+        <div class="form-group">
+          <label class="input-label">SMTP Password</label>
+          <input
+            class="input-base"
+            bind:value={providerFormData.smtp_pass}
+            placeholder="Password"
+            type="password"
+            disabled={providerFormData.auth_type !== 'basic'}
+          />
+        </div>
+        
+        <div class="form-group">
+          <label class="input-label">SMTP From</label>
+          <input
+            class="input-base"
+            bind:value={providerFormData.smtp_from}
+            placeholder="From email address"
+            disabled={providerFormData.auth_type !== 'basic'}
+          />
+        </div>
       </div>
 
-    {:else if data.userCategory === 'admin'}
-      <!-- Platform Admin View - Full Table -->
-      <p class="typo-body mb-3" style="color: #666;">
-        Select a provider company to manage their email configuration
-      </p>
+      <!-- OAuth Configuration Section -->
+      <div class="form-section">
+        <h3 class="section-title">OAuth Configuration</h3>
+        <p class="oauth-note">
+          OAuth configuration is only needed when using Microsoft 365 or Gmail authentication methods.
+          These fields are automatically disabled when using Basic Authentication.
+        </p>
+        
+        <!-- Microsoft 365 OAuth -->
+        <div class="oauth-provider-section">
+          <h4 class="oauth-provider-title">Microsoft 365</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="input-label">Client ID</label>
+              <input
+                class="input-base"
+                bind:value={oauthConfig.microsoft.oauth_client_id}
+                placeholder="Microsoft OAuth Client ID"
+                disabled={providerFormData.auth_type !== 'ms365'}
+              />
+            </div>
+            <div class="form-group">
+              <label class="input-label">Client Secret</label>
+              <input
+                class="input-base"
+                bind:value={oauthConfig.microsoft.oauth_client_secret}
+                placeholder="Microsoft OAuth Client Secret"
+                type="password"
+                disabled={providerFormData.auth_type !== 'ms365'}
+              />
+            </div>
+            <div class="form-group">
+              <label class="input-label">Redirect URI</label>
+              <input
+                class="input-base"
+                bind:value={oauthConfig.microsoft.redirect_uri}
+                placeholder="Microsoft OAuth Redirect URI"
+                disabled={providerFormData.auth_type !== 'ms365'}
+              />
+            </div>
+          </div>
+        </div>
 
-      <table class="employer-table">
-        <thead>
-          <tr>
-            <th class="typo-body">Select Provider</th>
-            <th class="typo-body">SMTP Host</th>
-            <th class="typo-body">SMTP Port</th>
-            <th class="typo-body">SMTP User</th>
-            <th class="typo-body">SMTP Password</th>
-            <th class="typo-body">SMTP From</th>
-            <th class="typo-body">Auth Type</th>
-            <th class="typo-body">Actions</th>
-          </tr>
-          <tr>
-            <td>
-              <select 
-                class="input-base" 
-                on:change={handleProviderSelect} 
-                bind:value={newRow.company_id}
-              >
-                <option value="" disabled selected>Select provider</option>
-                {#each allProviders as provider}
-                  <option value={provider.id}>{provider.name}</option>
-                {/each}
-              </select>
-            </td>
-            <td><input class="input-base" bind:value={newRow.smtp_host} placeholder="e.g., smtp.gmail.com" /></td>
-            <td><input class="input-base" bind:value={newRow.smtp_port} placeholder="e.g., 587" /></td>
-            <td>
+        <!-- Google OAuth -->
+        <div class="oauth-provider-section">
+          <h4 class="oauth-provider-title">Google</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="input-label">Client ID</label>
               <input
                 class="input-base"
-                bind:value={newRow.smtp_user}
-                placeholder="Email address"
-                disabled={newRow.auth_type !== 'basic'}
+                bind:value={oauthConfig.google.oauth_client_id}
+                placeholder="Google OAuth Client ID"
+                disabled={providerFormData.auth_type !== 'gmail'}
               />
-            </td>
-            <td>
+            </div>
+            <div class="form-group">
+              <label class="input-label">Client Secret</label>
               <input
                 class="input-base"
-                bind:value={newRow.smtp_pass}
-                placeholder="Password"
-                disabled={newRow.auth_type !== 'basic'}
+                bind:value={oauthConfig.google.oauth_client_secret}
+                placeholder="Google OAuth Client Secret"
+                type="password"
+                disabled={providerFormData.auth_type !== 'gmail'}
               />
-            </td>
-            <td>
+            </div>
+            <div class="form-group">
+              <label class="input-label">Redirect URI</label>
               <input
                 class="input-base"
-                bind:value={newRow.smtp_from}
-                placeholder="From email address"
-                disabled={newRow.auth_type !== 'basic'}
+                bind:value={oauthConfig.google.redirect_uri}
+                placeholder="Google OAuth Redirect URI"
+                disabled={providerFormData.auth_type !== 'gmail'}
               />
-            </td>
-            <td>
-              <select class="input-base" bind:value={newRow.auth_type}>
-                <option value="basic">Basic Authentication</option>
-                <option value="ms365">Microsoft 365 (OAuth)</option>
-                <option value="gmail">Gmail (OAuth)</option>
-              </select>
-            </td>
-            <td>
-              <div style="display: flex; gap: 6px;">
-                <button class="button small" on:click={createRow}>Add</button>
-                <button class="button small" on:click={() => openTestEmailModal('new')}>Test Email</button>
-              </div>
-            </td>
-          </tr>
-        </thead>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+               <div class="form-actions">
+         <button class="button" on:click={saveProviderSettings}>Save Settings</button>
+         <button class="button small" on:click={() => openTestEmailModal(data.userClientId)} disabled={!data.userClientId}>
+        Test Email
+      </button>
+      {#if !data.userClientId}
+        <div class="text-sm text-gray-500 mt-1">
+          ⚠️ Test Email disabled: No company association found
+        </div>
+      {/if}
+       </div>
+    </div>
 
-        <tbody>
-          {#each rows as row}
-            <tr>
-              <td class="typo-body">{row.company_name || `Company ${row.company_id}`}</td>
-              <td class="typo-body">{row.smtp_host}</td>
-              <td class="typo-body">{row.smtp_port}</td>
-              <td class="typo-body">{row.smtp_user}</td>
-              <td class="typo-body">{row.smtp_pass}</td>
-              <td class="typo-body">{row.smtp_from}</td>
-              <td class="typo-body">{row.auth_type}</td>
-              <td style="display: flex; gap: 6px;">
-                {#if row.auth_type === 'basic'}
-                  <button class="button small" on:click={() => openEditModal(row)}>
-                    Edit
-                  </button>
-                  <button class="button small" on:click={() => openTestEmailModal(row.company_id)}>
-                    Test Email
-                  </button>
-                  <button class="button small danger" on:click={() => confirmDeleteRow(row.id)}>
-                    Delete
-                  </button>
-                {:else}
-                  <button class="button small" on:click={() => activeActionRow = row}>
-                    Show Actions
-                  </button>
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
   </div>
 </div>
 
