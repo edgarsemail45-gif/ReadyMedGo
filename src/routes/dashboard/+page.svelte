@@ -876,7 +876,7 @@ async function fetchReferralsWithAssessments() {
      function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
     if (!isoString) return '';
     // Backend already returns timezone-adjusted dates, just format them
-    // Parse directly without adding 'Z' since backend already provides proper timezone info
+    // Use the same simple approach as the approvals page
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return ''; // invalid date fallback
 
@@ -891,7 +891,7 @@ async function fetchReferralsWithAssessments() {
   function formatInteractionDate(isoString?: string) {
     if (!isoString) return '';
     // Backend already returns timezone-adjusted dates, just format them
-    // Parse directly without adding 'Z' since backend already provides proper timezone info
+    // Use the same simple approach as the approvals page
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return '';
     const day = String(d.getDate()).padStart(2, '0');
@@ -905,7 +905,7 @@ async function fetchReferralsWithAssessments() {
   function formatDateDDMMYYYY(isoString?: string) {
     if (!isoString) return '';
     // Backend already returns timezone-adjusted dates, just format them
-    // Parse directly without adding 'Z' since backend already provides proper timezone info
+    // Use the same simple approach as the approvals page
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return '';
     const day = String(d.getDate()).padStart(2, '0');
