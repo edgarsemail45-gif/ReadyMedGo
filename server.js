@@ -3820,7 +3820,7 @@ app.get('/api/employees', async (req, res) => {
          ORDER BY h.created_date DESC
          LIMIT 1) as fitness_status,
 
-         convert_to_user_timezone(
+now         convert_to_user_timezone(
           (SELECT h.submitted_date FROM history h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1),
           get_user_timezone($${filterParams.length})
         ) AS last_use_date,
@@ -8119,9 +8119,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          a.created_date,
+          convert_to_user_timezone(a.created_date, get_user_timezone($1)) AS created_date,
           a.approved,
-          a.approval_date,
+          convert_to_user_timezone(a.approval_date, get_user_timezone($1)) AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
@@ -8132,7 +8132,7 @@ app.get('/api/approvals', async (req, res) => {
         LEFT JOIN users u ON u.id = a.approver_id
         ORDER BY a.created_date DESC
       `;
-      params = [];
+      params = [user.id];
     } else if (user.category === 'referrer') {
       // Referrer can see approvals for their referrals
       query = `
@@ -8141,9 +8141,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          a.created_date,
+          convert_to_user_timezone(a.created_date, get_user_timezone($2)) AS created_date,
           a.approved,
-          a.approval_date,
+          convert_to_user_timezone(a.approval_date, get_user_timezone($2)) AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
@@ -8155,7 +8155,7 @@ app.get('/api/approvals', async (req, res) => {
         WHERE r.employer_id = $1
         ORDER BY a.created_date DESC
       `;
-      params = [user.userId];
+      params = [user.userId, user.id];
     } else if (user.category === 'provider') {
       // Provider can see approvals for their clients' referrals
       query = `
@@ -8164,9 +8164,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          a.created_date,
+          convert_to_user_timezone(a.created_date, get_user_timezone($2)) AS created_date,
           a.approved,
-          a.approval_date,
+          convert_to_user_timezone(a.approval_date, get_user_timezone($2)) AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
@@ -8180,7 +8180,7 @@ app.get('/api/approvals', async (req, res) => {
         )
         ORDER BY a.created_date DESC
       `;
-      params = [user.company_id];
+      params = [user.company_id, user.id];
     } else {
       return res.status(403).json({ error: 'Access denied' });
     }
