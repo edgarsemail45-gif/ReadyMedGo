@@ -3806,8 +3806,7 @@ app.get('/api/employees', async (req, res) => {
           (SELECT h.stage 
            FROM history h 
            WHERE h.referral_id = r.id 
-           AND h.submitted_date IS NOT NULL
-           ORDER BY h.submitted_date DESC
+           ORDER BY h.created_date DESC
            LIMIT 1), 
           'awaiting-submission'
         ) as stage,
