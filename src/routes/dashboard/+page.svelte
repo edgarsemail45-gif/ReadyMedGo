@@ -1165,7 +1165,32 @@ async function fetchReferralsWithAssessments() {
         date: emp.last_use_date,
         description: 'Standard report has been generated and sent to the user'
       });
-    } else if (status === 'assessment-complete') {
+    } else if (status === 'awaiting-employer-ok') {
+      // Case awaiting approval (consult or retest)
+      const isRetest = emp.case_type === 'retest';
+      const isConsult = emp.case_type === 'clinical';
+      
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: isRetest 
+            ? 'Retest report has been generated and sent' 
+            : 'Consultation report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'current',
+          date: undefined,
+          description: isRetest 
+            ? 'Retest approval required from employer' 
+            : 'Clinical case approval required from employer'
+        }
+      );
+    } else if (status === 'consult-approved') {
       // Case completed, no further action needed
       steps.push({
         id: 'report',
@@ -1226,7 +1251,7 @@ async function fetchReferralsWithAssessments() {
         {
           id: 'consult-approved',
           label: 'Consult Approved',
-          status: 'completed',
+          status: 'current',
           date: emp.last_use_date,
           description: 'Consultation case has been approved and completed'
         }
@@ -1251,7 +1276,7 @@ async function fetchReferralsWithAssessments() {
         {
           id: 'retest-approved',
           label: 'Retest Approved',
-          status: 'completed',
+          status: 'current',
           date: emp.last_use_date,
           description: 'Retest case has been approved and completed'
         }
@@ -1267,6 +1292,24 @@ async function fetchReferralsWithAssessments() {
           description: 'New retest case has been created and is awaiting submission'
         });
       }
+    } else if (status === 'completed') {
+      // Case is fully completed
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Report has been generated and sent'
+        },
+        {
+          id: 'complete',
+          label: 'Assessment Complete',
+          status: 'current',
+          date: emp.last_use_date,
+          description: 'Assessment completed, no further action required'
+        }
+      );
     } else if (emp.last_use_date) {
       // Generic case - add basic "Report Sent" step
       steps.push({
