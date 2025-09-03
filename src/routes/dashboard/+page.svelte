@@ -1210,7 +1210,7 @@ async function fetchReferralsWithAssessments() {
       });
     } else if (status === 'consult-approved') {
       // Consult case that was approved (either instantly or manually)
-      console.log('🔍 Debug: Robert E. Lee - consult-approved branch executed');
+      console.log('🔍 Debug: Robert E. Lee - consult-approved branch executed', { status, emp_stage: emp.stage });
       steps.push(
         {
           id: 'report',
@@ -1322,6 +1322,7 @@ async function fetchReferralsWithAssessments() {
       );
     } else if (emp.last_use_date) {
       // Generic case - add basic "Report Sent" step
+      console.log('🔍 Debug: Robert E. Lee - generic case executed', { status, emp_stage: emp.stage });
       steps.push({
         id: 'report',
         label: 'Report Sent',
