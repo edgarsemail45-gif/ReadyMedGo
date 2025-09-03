@@ -1121,23 +1121,7 @@ async function fetchReferralsWithAssessments() {
     // Use stage from history (most recent record, regardless of active status)
     const status = emp.stage || 'awaiting-submission';
     
-    // Debug: Skip processing if we don't have the correct stage data yet
-    if (emp.first_name === 'Robert' && emp.last_name === 'E. Lee' && emp.stage !== 'consult-approved') {
-      console.log('🔍 Debug: Robert E. Lee - skipping processing, stage not ready:', emp.stage);
-      return []; // Return empty array to avoid incorrect processing
-    }
-    
-    // Debug logging for Robert E. Lee
-    if (emp.first_name === 'Robert' && emp.last_name === 'E. Lee') {
-      console.log('🔍 Debug: Robert E. Lee journey data:', {
-        emp_status: emp.status,
-        emp_stage: emp.stage,
-        final_status: status,
-        last_use_date: emp.last_use_date,
-        case_type: emp.case_type,
-        timestamp: new Date().toISOString()
-      });
-    }
+
 
     // Build steps based on status
     let steps = [
@@ -1217,7 +1201,6 @@ async function fetchReferralsWithAssessments() {
       });
     } else if (status === 'consult-approved') {
       // Consult case that was approved (either instantly or manually)
-      console.log('🔍 Debug: Robert E. Lee - consult-approved branch executed', { status, emp_stage: emp.stage });
       steps.push(
         {
           id: 'report',
@@ -1329,7 +1312,6 @@ async function fetchReferralsWithAssessments() {
       );
     } else if (emp.last_use_date) {
       // Generic case - add basic "Report Sent" step
-      console.log('🔍 Debug: Robert E. Lee - generic case executed', { status, emp_stage: emp.stage });
       steps.push({
         id: 'report',
         label: 'Report Sent',
