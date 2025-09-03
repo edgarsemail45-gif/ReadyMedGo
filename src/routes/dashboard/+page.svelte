@@ -1121,6 +1121,12 @@ async function fetchReferralsWithAssessments() {
     // Use stage from history (most recent record, regardless of active status)
     const status = emp.stage || 'awaiting-submission';
     
+    // Debug: Skip processing if we don't have the correct stage data yet
+    if (emp.first_name === 'Robert' && emp.last_name === 'E. Lee' && emp.stage !== 'consult-approved') {
+      console.log('🔍 Debug: Robert E. Lee - skipping processing, stage not ready:', emp.stage);
+      return []; // Return empty array to avoid incorrect processing
+    }
+    
     // Debug logging for Robert E. Lee
     if (emp.first_name === 'Robert' && emp.last_name === 'E. Lee') {
       console.log('🔍 Debug: Robert E. Lee journey data:', {
@@ -1128,7 +1134,8 @@ async function fetchReferralsWithAssessments() {
         emp_stage: emp.stage,
         final_status: status,
         last_use_date: emp.last_use_date,
-        case_type: emp.case_type
+        case_type: emp.case_type,
+        timestamp: new Date().toISOString()
       });
     }
 
