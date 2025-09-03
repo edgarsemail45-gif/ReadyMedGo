@@ -1118,13 +1118,14 @@ async function fetchReferralsWithAssessments() {
   // Get journey steps for a referral
   function getJourneySteps(emp: Employee) {
     // Determine the current status and build appropriate journey steps
-    // Use status from history (which is now history.stage)
-    const status = emp.status || 'awaiting-submission';
+    // Use stage from history (most recent record, regardless of active status)
+    const status = emp.stage || 'awaiting-submission';
     
     // Debug logging for Robert E. Lee
     if (emp.first_name === 'Robert' && emp.last_name === 'E. Lee') {
       console.log('🔍 Debug: Robert E. Lee journey data:', {
-        status: emp.status,
+        emp_status: emp.status,
+        emp_stage: emp.stage,
         final_status: status,
         last_use_date: emp.last_use_date,
         case_type: emp.case_type
