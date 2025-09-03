@@ -1148,10 +1148,10 @@ async function fetchReferralsWithAssessments() {
       },
       { 
         id: 'submitted', 
-        label: 'Tool Submitted', 
+        label: 'Assessment Complete', 
         status: emp.last_use_date ? 'completed' : 'pending', 
         date: emp.last_use_date,
-        description: 'User has submitted the medication assessment tool'
+        description: 'User has completed the medication assessment tool'
       }
     ];
 
@@ -1206,31 +1206,6 @@ async function fetchReferralsWithAssessments() {
         date: emp.last_use_date,
         description: 'Assessment completed, no further action required'
       });
-    } else if (status === 'awaiting-employer-ok') {
-      // Case awaiting approval (consult or retest)
-      const isRetest = emp.case_type === 'retest';
-      const isConsult = emp.case_type === 'clinical';
-      
-      steps.push(
-        {
-          id: 'report',
-          label: 'Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: isRetest 
-            ? 'Retest report has been generated and sent' 
-            : 'Consultation report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'current',
-          date: undefined,
-          description: isRetest 
-            ? 'Retest approval required from employer' 
-            : 'Clinical case approval required from employer'
-        }
-      );
     } else if (status === 'consult-approved') {
       // Consult case that was approved (either instantly or manually)
       steps.push(
