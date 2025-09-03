@@ -1121,12 +1121,13 @@ async function fetchReferralsWithAssessments() {
     // Use status from history (which is now history.stage)
     const status = emp.status || 'awaiting-submission';
     
-    // Debug logging for Dave Dubin
-    if (emp.first_name === 'Dave' && emp.last_name === 'Dubin') {
-      console.log('🔍 Debug: Dave Dubin journey data:', {
+    // Debug logging for Robert E. Lee
+    if (emp.first_name === 'Robert' && emp.last_name === 'E. Lee') {
+      console.log('🔍 Debug: Robert E. Lee journey data:', {
         status: emp.status,
         final_status: status,
-        last_use_date: emp.last_use_date
+        last_use_date: emp.last_use_date,
+        case_type: emp.case_type
       });
     }
 
@@ -1208,6 +1209,7 @@ async function fetchReferralsWithAssessments() {
       });
     } else if (status === 'consult-approved') {
       // Consult case that was approved (either instantly or manually)
+      console.log('🔍 Debug: Robert E. Lee - consult-approved branch executed');
       steps.push(
         {
           id: 'report',
