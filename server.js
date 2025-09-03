@@ -8257,13 +8257,14 @@ app.post('/api/approve', async (req, res) => {
       // So we don't need to do anything additional here
       console.log(`✅ ${approvalType} approval processed by database function for referral ${referralId}`);
     } else {
-      // Request rejected - mark as report-sent and inactive
+      // Request rejected - mark as rejected stage and inactive
+      const rejectedStage = approvalType === 'consult' ? 'consult-rejected' : 'retest-rejected';
       await client.query(
         `UPDATE history SET 
-          stage = 'report-sent',
+          stage = $1,
           is_active = false
-         WHERE id = $1`,
-        [historyId]
+         WHERE id = $2`,
+        [rejectedStage, historyId]
       );
     }
 

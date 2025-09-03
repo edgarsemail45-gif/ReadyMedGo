@@ -1292,22 +1292,54 @@ async function fetchReferralsWithAssessments() {
           description: 'New retest case has been created and is awaiting submission'
         });
       }
-    } else if (status === 'completed') {
-      // Case is fully completed
+    } else if (status === 'consult-rejected') {
+      // Consult case that was rejected
       steps.push(
         {
           id: 'report',
           label: 'Report Sent',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Report has been generated and sent'
+          description: 'Consultation report has been generated and sent'
         },
         {
-          id: 'complete',
-          label: 'Assessment Complete',
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Approval process has been completed'
+        },
+        {
+          id: 'consult-rejected',
+          label: 'Consult Rejected',
           status: 'current',
           date: emp.last_use_date,
-          description: 'Assessment completed, no further action required'
+          description: 'Consultation case has been rejected'
+        }
+      );
+    } else if (status === 'retest-rejected') {
+      // Retest case that was rejected
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Retest report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Approval process has been completed'
+        },
+        {
+          id: 'retest-rejected',
+          label: 'Retest Rejected',
+          status: 'current',
+          date: emp.last_use_date,
+          description: 'Retest case has been rejected'
         }
       );
     } else if (emp.last_use_date) {
