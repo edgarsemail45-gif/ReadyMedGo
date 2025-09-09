@@ -824,6 +824,38 @@
     text-overflow: ellipsis;
   }
 
+  /* Date columns - narrow for date/time format like "03/09/2025, 20:05" */
+  .employer-table th:nth-child(1),
+  .employer-table td:nth-child(1),
+  .employer-table th:nth-child(2),
+  .employer-table td:nth-child(2) {
+    width: 120px;
+    min-width: 120px;
+    max-width: 120px;
+  }
+
+  /* Type column - wider to show full header */
+  .type-column {
+    width: 80px;
+    min-width: 80px;
+    max-width: 80px;
+  }
+
+  /* Status column - narrow, just wide enough for "Status" + arrow */
+  .employer-table th:nth-child(7),
+  .employer-table td:nth-child(7) {
+    width: 70px;
+    min-width: 70px;
+    max-width: 70px;
+  }
+
+  /* Retest Date column - wider to show full header */
+  .retest-date-column {
+    width: 100px;
+    min-width: 100px;
+    max-width: 100px;
+  }
+
   /* Override typo-body class for table cells - more specific selector */
   .employer-table td.typo-body,
   .employer-table th.typo-body {
@@ -838,19 +870,6 @@
   }
 
 
-  
-  .retest-date-column {
-    width: 80px; /* Make retest date column narrower */
-    min-width: 80px;
-    max-width: 80px;
-  }
-
-  /* Type column - narrow for "initial", "retest", etc. */
-  .type-column {
-    width: 50px;
-    min-width: 50px;
-    max-width: 50px;
-  }
 
   /* Active column - narrow for "Active"/"Inactive" */
   .active-column {
