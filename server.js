@@ -110,7 +110,7 @@ async function resolveAppConfig(company_id, provider) {
     'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id=$1 AND provider=$2 LIMIT 1',
     [company_id, provider]
   )).rows[0];
-  if (row) return { id: row.oauth_client_id, secret: decrypt(row.oauth_client_secret), redirect: row.redirect_uri };
+  if (row) return { id: row.oauth_client_id, secret: row.oauth_client_secret ? decrypt(row.oauth_client_secret) : null, redirect: row.redirect_uri };
   return provider === 'google'
     ? { id: process.env.GOOGLE_CLIENT_ID, secret: process.env.GOOGLE_CLIENT_SECRET, redirect: process.env.GOOGLE_REDIRECT }
     : { id: process.env.MS365_CLIENT_ID, secret: process.env.MS365_CLIENT_SECRET, redirect: process.env.MS365_REDIRECT };
@@ -155,13 +155,13 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     const cca = new ConfidentialClientApplication({
       auth: { 
         clientId: appConfig.oauth_client_id, 
-        clientSecret: decrypt(appConfig.oauth_client_secret), 
+        clientSecret: appConfig.oauth_client_secret ? decrypt(appConfig.oauth_client_secret) : null, 
         authority: 'https://login.microsoftonline.com/common' 
       }
     });
     
     const result = await cca.acquireTokenByRefreshToken({
-      refreshToken: decrypt(credsRow.refresh_token),
+      refreshToken: credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null,
       scopes: ['https://outlook.office.com/.default']
     });
     
@@ -180,20 +180,20 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     
   } else if (provider === 'google') {
     console.log(`🔄 [getOrRefreshToken] Refreshing Google token`);
-    const g = new GoogleClient(appConfig.oauth_client_id, decrypt(appConfig.oauth_client_secret), appConfig.redirect_uri);
-    g.setCredentials({ refresh_token: decrypt(credsRow.refresh_token) });
+    const g = new GoogleClient(appConfig.oauth_client_id, appConfig.oauth_client_secret ? decrypt(appConfig.oauth_client_secret) : null, appConfig.redirect_uri);
+    g.setCredentials({ refresh_token: credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null });
     
     const { credentials } = await g.refreshAccessToken();
     
     // Update credentials in database
     await pg.query(
       'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() WHERE id=$4',
-      [encrypt(credentials.access_token), encrypt(credentials.refresh_token ?? decrypt(credsRow.refresh_token)), new Date(credentials.expiry_date), credsRow.id]
+      [encrypt(credentials.access_token), encrypt(credentials.refresh_token ?? (credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null)), new Date(credentials.expiry_date), credsRow.id]
     );
     
     // Update local row for return
     credsRow.access_token = encrypt(credentials.access_token);
-    credsRow.refresh_token = encrypt(credentials.refresh_token ?? decrypt(credsRow.refresh_token));
+    credsRow.refresh_token = encrypt(credentials.refresh_token ?? (credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null));
     credsRow.expires_at = credentials.expiry_date;
     
     console.log(`✅ [getOrRefreshToken] Google token refreshed successfully`);
@@ -7665,7 +7665,7 @@ app.get('/api/oauth/app', authenticateAdmin, async (req, res) => {
   res.json({
     provider: providerKey,
     oauth_client_id: row.oauth_client_id,
-    oauth_client_secret: decrypt(row.oauth_client_secret),
+    oauth_client_secret: row.oauth_client_secret ? decrypt(row.oauth_client_secret) : null,
     redirect_uri: row.redirect_uri
   });
 });
