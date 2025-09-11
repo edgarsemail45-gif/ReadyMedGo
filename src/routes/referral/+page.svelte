@@ -142,6 +142,9 @@
           if (!clientName) {
             // No company found for non-admin user
             console.error('No company found for non-admin user:', data);
+          } else {
+            // Load sites for the user's company
+            await loadSitesForCompany();
           }
         }
       } catch (err) {
@@ -209,7 +212,7 @@
     }
   }
 
-  function selectClient(name: string) {
+  async function selectClient(name: string) {
     if (name === '+ Create Company') {
       const raw = clientSearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
@@ -221,13 +224,13 @@
       site = '';
       siteSearch = '';
       selectedSiteId = null;
+      // Load sites for the selected company
+      await loadSitesForCompany();
     }
   }
 
-  async function fetchSiteSuggestions() {
-    siteWasChosenFromSuggestions = false;
-    const raw = siteSearch.trim();
-    if (raw.length < 1) {
+  async function loadSitesForCompany() {
+    if (!clientName) {
       siteSuggestions = [];
       return;
     }
@@ -248,38 +251,23 @@
         companyId = null; // API will handle filtering
       }
 
-        // For non-admin users or company access code users, always go to the simple path (API handles filtering)
-        if (!isAdmin || companyAccessCodeMode) {
-          const sitesRes = await fetch(`${BASE_URL}/api/sites`, { credentials: 'include' });
-          const sitesData = await sitesRes.json();
-
-          const matches = sitesData
-            .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
-            .map((s: any) => s.name);
-
-          // Non-admin users and company access code users can only select from existing sites
-          siteSuggestions = [...matches];
-          
-          return;
-        }
-
-      if (!companyId && isAdmin && userCompany) {
-        // For provider admins, get sites for their linked companies
-
+      // For non-admin users or company access code users, always go to the simple path (API handles filtering)
+      if (!isAdmin || companyAccessCodeMode) {
         const sitesRes = await fetch(`${BASE_URL}/api/sites`, { credentials: 'include' });
         const sitesData = await sitesRes.json();
 
+        const siteNames = sitesData.map((s: any) => s.name);
+        siteSuggestions = siteNames;
+        return;
+      }
 
-        const matches = sitesData
-          .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
-          .map((s: any) => s.name);
+      if (!companyId && isAdmin && userCompany) {
+        // For provider admins, get sites for their linked companies
+        const sitesRes = await fetch(`${BASE_URL}/api/sites`, { credentials: 'include' });
+        const sitesData = await sitesRes.json();
 
-
-        
-        // Provider admins can create sites
-        const createOption = `+ Create Site`;
-        siteSuggestions = [...matches, createOption];
-
+        const siteNames = sitesData.map((s: any) => s.name);
+        siteSuggestions = siteNames;
         return;
       }
 
@@ -288,29 +276,21 @@
         const sitesRes = await fetch(`${BASE_URL}/api/sites?company_id=${companyId}`, { credentials: 'include' });
         const sitesData = await sitesRes.json();
 
-        const matches = sitesData
-          .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
-          .map((s: any) => s.name);
-
-        // Only show "Create Site" option for admins
-        if (isAdmin) {
-          const createOption = `+ Create Site`;
-          siteSuggestions = [...matches, createOption];
-        } else {
-          siteSuggestions = [...matches];
-        }
+        const siteNames = sitesData.map((s: any) => s.name);
+        siteSuggestions = siteNames;
       } else {
         siteSuggestions = [];
       }
     } catch (err) {
       console.error('Site lookup failed:', err);
-      // Only show "Create Site" option for admins
-      if (isAdmin) {
-        siteSuggestions = [`+ Create Site`];
-      } else {
-        siteSuggestions = [];
-      }
+      siteSuggestions = [];
     }
+  }
+
+  async function fetchSiteSuggestions() {
+    // This function is no longer needed for the select dropdown
+    // but keeping it for backward compatibility
+    await loadSitesForCompany();
   }
 
   function selectSite(name: string) {
@@ -519,6 +499,11 @@
 
           <div class="form-group">
             <label class="typo-body input-label optional" for="site">Site</label>
+            {#if !clientName}
+              <small class="typo-caption" style="color: #666; margin-top: 0.25rem; display: block;">
+                Select a company first to choose a site
+              </small>
+            {/if}
             
             {#if companyAccessCodeMode && siteSuggestions.length > 0}
               <!-- Company access code mode: Show dropdown of available sites -->
@@ -534,45 +519,19 @@
                 {/each}
               </select>
             {:else}
-              <!-- Normal mode: Show searchable input -->
-              <div class="site-input-wrapper">
-                <input 
-                  id="site"
-                  class="input-base typo-body"
-                  placeholder={isAdmin && !companyAccessCodeMode ? "Type to search or create site" : "Type to search existing sites"}
-                  bind:value={siteSearch}
-                  on:input={fetchSiteSuggestions}
-                  on:focus={fetchSiteSuggestions}
-                  disabled={!!site}
-                />
-                {#if site}
-                  <button 
-                    type="button"
-                    class="remove-site-btn" 
-                    on:click={() => { site = ''; siteSearch = ''; selectedSiteId = null; siteWasChosenFromSuggestions = false; }}
-                    title="Remove selected site"
-                    aria-label="Remove selected site"
-                  >
-                    ×
-                  </button>
-                {/if}
-              </div>
-              
-              {#if siteSuggestions.length > 0}
-                <div class="suggestions" use:clickOutside={() => siteSuggestions = []}>
-                  {#each siteSuggestions as suggestion}
-                    <div 
-                      class="suggestion-item typo-body" 
-                      on:click={() => selectSite(suggestion)}
-                      on:keydown={(e) => e.key === 'Enter' && selectSite(suggestion)}
-                      tabindex="0"
-                      role="button"
-                    >
-                      {suggestion}
-                    </div>
-                  {/each}
-                </div>
-              {/if}
+              <!-- Normal mode: Show select dropdown -->
+              <select 
+                id="site"
+                class="input-base typo-body"
+                bind:value={site}
+                disabled={!clientName}
+                style={!clientName ? "background-color: #f5f5f5; color: #666;" : ""}
+              >
+                <option value="">Select a site</option>
+                {#each siteSuggestions as suggestion}
+                  <option value={suggestion}>{suggestion}</option>
+                {/each}
+              </select>
             {/if}
           </div>
         </div>

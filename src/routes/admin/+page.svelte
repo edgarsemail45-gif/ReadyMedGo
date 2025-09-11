@@ -797,9 +797,12 @@ async function fetchCompanies() {
     // Initialize category options based on current company
     if (u.company) {
       updateCategoryOptionsModal(u.company);
+      // Load sites for the company
+      loadSitesForCompany();
     } else {
       categoryOptions = [];
       selectedCompanyCategory = '';
+      editBuffer.site_suggestions = [];
     }
     
     showUserEditModal = true;
@@ -884,14 +887,10 @@ async function fetchCompanies() {
     }
   }
 
-  // Modal site search functions
-  async function fetchSiteModalSuggestions() {
+  // Load sites for company
+  async function loadSitesForCompany() {
     if (!editBuffer.company) {
-      return;
-    }
-
-    const raw = editBuffer.site_search?.trim() || '';
-    if (raw.length < 1) {
+      editBuffer.site_suggestions = [];
       return;
     }
 
@@ -902,6 +901,7 @@ async function fetchCompanies() {
       const companyId = companyData.find((c: any) => c.company_name === editBuffer.company)?.id;
 
       if (!companyId) {
+        editBuffer.site_suggestions = [];
         return;
       }
 
@@ -909,16 +909,19 @@ async function fetchCompanies() {
       const sitesRes = await fetch(`${BASE_URL}/api/sites?company_id=${companyId}`, { credentials: 'include' });
       const sitesData = await sitesRes.json();
 
-      const matches = sitesData
-        .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
-        .map((s: any) => s.name);
-
-      const createOption = `+ Create Site`;
-      editBuffer.site_suggestions = [...matches, createOption];
+      const siteNames = sitesData.map((s: any) => s.name);
+      editBuffer.site_suggestions = siteNames;
     } catch (err) {
       console.error('Site lookup failed:', err);
-      editBuffer.site_suggestions = [`+ Create Site "${raw}"`];
+      editBuffer.site_suggestions = [];
     }
+  }
+
+  // Modal site search functions
+  async function fetchSiteModalSuggestions() {
+    // This function is no longer needed for the select dropdown
+    // but keeping it for backward compatibility
+    await loadSitesForCompany();
   }
 
   function selectSiteModal(name: string) {
@@ -933,7 +936,7 @@ async function fetchCompanies() {
     }
   }
 
-  function selectCompanyModal(name: string) {
+  async function selectCompanyModal(name: string) {
     if (name.startsWith('+ Create Company')) {
       const raw = companyModalSearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
@@ -946,6 +949,8 @@ async function fetchCompanies() {
       
       // Update category options based on company selection
       updateCategoryOptionsModal(name);
+      // Load sites for the selected company
+      await loadSitesForCompany();
     }
   }
 
@@ -1413,31 +1418,16 @@ async function fetchCompanies() {
       <div class="form-group">
         <label class="input-label site-optional" for="user-site">Site</label>
         {#if editable(editingUser) && editBuffer.company}
-          <div class="site-edit-container">
-            <input 
-              id="user-site"
-              class="input-base typo-body" 
-              placeholder="Type to search or create site"
-              bind:value={editBuffer.site_search}
-              on:input={fetchSiteModalSuggestions}
-              on:focus={fetchSiteModalSuggestions}
-            />
-            {#if editBuffer.site_suggestions?.length > 0}
-              <div class="suggestions">
-                {#each editBuffer.site_suggestions as suggestion}
-                  <div 
-                    class="suggestion-item typo-body" 
-                    on:click={() => selectSiteModal(suggestion)}
-                    on:keydown={(e) => e.key === 'Enter' && selectSiteModal(suggestion)}
-                    tabindex="0"
-                    role="button"
-                  >
-                    {suggestion}
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </div>
+          <select 
+            id="user-site"
+            class="input-base typo-body" 
+            bind:value={editBuffer.site}
+          >
+            <option value="">Select a site</option>
+            {#each editBuffer.site_suggestions || [] as suggestion}
+              <option value={suggestion}>{suggestion}</option>
+            {/each}
+          </select>
 
         {:else}
           <span class="typo-body">{editBuffer.site || 'No company selected'}</span>

@@ -103,17 +103,9 @@
     }
   }
 
-  async function fetchSiteSuggestions() {
+  async function loadSitesForCompany() {
     // Only allow site suggestions if a company is selected
     if (!company) {
-      siteSuggestions = [];
-      return;
-    }
-
-    const raw = siteSearch.trim();
-    console.log('fetchSiteSuggestions called with:', raw);
-    
-    if (raw.length < 1) {
       siteSuggestions = [];
       return;
     }
@@ -133,17 +125,19 @@
       const sitesRes = await fetch(`${BASE_URL}/api/sites?company_id=${companyId}`, { credentials: 'include' });
       const sitesData = await sitesRes.json();
 
-      const matches = sitesData
-        .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
-        .map((s: any) => s.name);
-
-      const createOption = `+ Create Site`;
-      siteSuggestions = [...matches, createOption];
+      const siteNames = sitesData.map((s: any) => s.name);
+      siteSuggestions = siteNames;
       console.log('Final site suggestions:', siteSuggestions);
     } catch (err) {
       console.error('Site lookup failed:', err);
-      siteSuggestions = [`+ Create Site`];
+      siteSuggestions = [];
     }
+  }
+
+  async function fetchSiteSuggestions() {
+    // This function is no longer needed for the select dropdown
+    // but keeping it for backward compatibility
+    await loadSitesForCompany();
   }
 
   function selectSite(name: string) {
@@ -158,7 +152,7 @@
     }
   }
 
-  function selectCompany(name: string) {
+  async function selectCompany(name: string) {
     if (name.startsWith('+ Create Company')) {
       const raw = companySearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
@@ -175,6 +169,8 @@
       
       // Update category options based on company selection
       updateCategoryOptions(name);
+      // Load sites for the selected company
+      await loadSitesForCompany();
     }
   }
 
@@ -469,41 +465,17 @@
 
       <div class="form-group">
         <label class="input-label site-optional">Site {#if !company}(requires company selection){/if}</label>
-        <div class="site-input-wrapper">
-          <input 
-            class="input-base typo-body"
-            placeholder={company ? "Type to search or create site" : "Select a company first"}
-            bind:value={siteSearch}
-            on:input={() => setTimeout(fetchSiteSuggestions, 100)}
-            on:focus={company ? fetchSiteSuggestions : undefined}
-            disabled={!company}
-          />
-          {#if site}
-            <span 
-              class="remove-site-btn" 
-              on:click={() => { site = ''; siteSearch = ''; selectedSiteId = null; }}
-              title="Remove selected site"
-            >
-              ×
-            </span>
-          {/if}
-
-          {#if siteSuggestions.length > 0}
-            <div class="suggestions">
-              {#each siteSuggestions as suggestion}
-                <div 
-                  class="suggestion-item typo-body" 
-                  on:click={() => selectSite(suggestion)}
-                  on:keydown={(e) => e.key === 'Enter' && selectSite(suggestion)}
-                  tabindex="0"
-                  role="button"
-                >
-                  {suggestion}
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        <select 
+          class="input-base typo-body"
+          bind:value={site}
+          disabled={!company}
+          style={!company ? "background-color: #f5f5f5; color: #666;" : ""}
+        >
+          <option value="">Select a site</option>
+          {#each siteSuggestions as suggestion}
+            <option value={suggestion}>{suggestion}</option>
+          {/each}
+        </select>
         <!-- Debug: {siteSuggestions.length} suggestions -->
       </div>
 

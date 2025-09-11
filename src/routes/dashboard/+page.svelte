@@ -437,7 +437,7 @@ async function loadAccessCode() {
     }
   }
 
-  function selectCompanyModal(name: string) {
+  async function selectCompanyModal(name: string) {
     if (name.startsWith('+ Create Company')) {
       const raw = companyModalSearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
@@ -447,6 +447,8 @@ async function loadAccessCode() {
       companyModalSuggestions = [];
       showCompanyModal = false;
       editingReferralForCompany = null;
+      // Load sites for the selected company
+      await loadSitesForCompany();
     }
   }
 
@@ -489,10 +491,15 @@ async function loadAccessCode() {
       await loadReferrerOptions();
     }
     
+    // Load sites for the company if one is selected
+    if (emp.company) {
+      await loadSitesForCompany();
+    }
+    
     showReferralEditModal = true;
   }
 
-  function selectCompanyInline(name: string) {
+  async function selectCompanyInline(name: string) {
     if (name.startsWith('+ Create Company')) {
       const raw = companyModalSearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
@@ -504,6 +511,8 @@ async function loadAccessCode() {
       editReferralBuffer.site = '';
       editReferralBuffer.site_search = '';
       editReferralBuffer.site_suggestions = [];
+      // Load sites for the selected company
+      await loadSitesForCompany();
     }
   }
 
@@ -589,13 +598,9 @@ async function loadAccessCode() {
     showCreateSiteModal = true;
   }
 
-  async function fetchSiteModalSuggestions() {
+  async function loadSitesForCompany() {
     if (!editReferralBuffer.company) {
-      return;
-    }
-
-    const raw = editReferralBuffer.site_search?.trim() || '';
-    if (raw.length < 1) {
+      editReferralBuffer.site_suggestions = [];
       return;
     }
 
@@ -606,6 +611,7 @@ async function loadAccessCode() {
       const companyId = companyData.find((c: any) => c.company_name === editReferralBuffer.company)?.id;
 
       if (!companyId) {
+        editReferralBuffer.site_suggestions = [];
         return;
       }
 
@@ -613,16 +619,18 @@ async function loadAccessCode() {
       const sitesRes = await fetch(`${BASE_URL}/api/sites?company_id=${companyId}`, { credentials: 'include' });
       const sitesData = await sitesRes.json();
 
-      const matches = sitesData
-        .filter((s: any) => s.name.toLowerCase().includes(raw.toLowerCase()))
-        .map((s: any) => s.name);
-
-      const createOption = `+ Create Site`;
-      editReferralBuffer.site_suggestions = [...matches, createOption];
+      const siteNames = sitesData.map((s: any) => s.name);
+      editReferralBuffer.site_suggestions = siteNames;
     } catch (err) {
       console.error('Site lookup failed:', err);
-      editReferralBuffer.site_suggestions = [`+ Create Site "${raw}"`];
+      editReferralBuffer.site_suggestions = [];
     }
+  }
+
+  async function fetchSiteModalSuggestions() {
+    // This function is no longer needed for the select dropdown
+    // but keeping it for backward compatibility
+    await loadSitesForCompany();
   }
 
   function selectSiteModal(name: string) {
@@ -1780,46 +1788,24 @@ async function fetchReferralsWithAssessments() {
 
           <div class="form-group">
             <label class="input-label site-optional" for="r-site">Site</label>
-            
-            <div class="site-input-wrapper">
-              <input 
-                id="r-site"
-                class="input-base typo-body" 
-                placeholder="Type to search or create site"
-                bind:value={editReferralBuffer.site_search}
-                on:input={fetchSiteModalSuggestions}
-                on:focus={fetchSiteModalSuggestions}
-                on:blur={() => setTimeout(() => { editReferralBuffer.site_suggestions = []; }, 150)}
-                disabled={!editReferralBuffer.company}
-              />
-              {#if editReferralBuffer.site}
-                <span 
-                  class="remove-site-btn" 
-                  on:click={() => { editReferralBuffer.site = ''; editReferralBuffer.site_search = ''; }}
-                  title="Remove selected site"
-                >
-                  ×
-                </span>
-              {/if}
-            </div>
-            
-            {#if editReferralBuffer.site_suggestions?.length > 0}
-              <div class="suggestions">
-                {#each editReferralBuffer.site_suggestions as suggestion}
-                  <div 
-                    class="suggestion-item typo-body" 
-                    on:click={() => selectSiteModal(suggestion)}
-                    on:keydown={(e) => e.key === 'Enter' && selectSiteModal(suggestion)}
-                    tabindex="0"
-                    role="button"
-                    class:admin-only={suggestion.startsWith('+ Create')}
-                    data-admin={data.isAdmin}
-                  >
-                    {suggestion}
-                  </div>
-                {/each}
-              </div>
+            {#if !editReferralBuffer.company}
+              <small class="typo-caption" style="color: #666; margin-top: 0.25rem; display: block;">
+                Select a company first to choose a site
+              </small>
             {/if}
+            
+            <select 
+              id="r-site"
+              class="input-base typo-body" 
+              bind:value={editReferralBuffer.site}
+              disabled={!editReferralBuffer.company}
+              style={!editReferralBuffer.company ? "background-color: #f5f5f5; color: #666;" : ""}
+            >
+              <option value="">Select a site</option>
+              {#each editReferralBuffer.site_suggestions || [] as suggestion}
+                <option value={suggestion}>{suggestion}</option>
+              {/each}
+            </select>
           </div>
         </div>
       </div>
