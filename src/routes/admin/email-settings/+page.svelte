@@ -584,8 +584,25 @@
     }
   }
 
-  function getAdminLink(): string {
-    return '/admin';
+  function handleAdminClick() {
+    window.location.href = '/admin';
+  }
+
+  async function handleLogoutClick() {
+    try {
+      const res = await fetch(`${BASE_URL}/api/logout`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      
+      if (res.ok) {
+        window.location.href = '/';
+      }
+    } catch (err) {
+      console.error('Error during logout:', err);
+      // Fallback: redirect anyway
+      window.location.href = '/';
+    }
   }
 
      // Force component update when company name changes
@@ -634,13 +651,13 @@
 <!-- TOP BAR -->
 <div class="top-bar">
   <div class="top-bar-left">
-    <button class="button" on:click={() => (window.location.href = getAdminLink())}>
+    <button class="button" on:click={handleAdminClick}>
       ← Admin
     </button>
   </div>
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
   <div class="top-bar-right">
-    <button class="button" on:click={() => (window.location.href = '/login')}>Log Out</button>
+    <button class="button" on:click={handleLogoutClick}>Log Out</button>
   </div>
 </div>
 
@@ -1117,15 +1134,7 @@
     cursor: not-allowed;
   }
 
-  /* Button styling */
-  .button {
-    padding: 0.75rem 1.5rem;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 1rem;
-    transition: all 0.2s;
-  }
+  /* Button styling - inherits from global CSS */
 
   .button.small {
     padding: 0.5rem 1rem;
