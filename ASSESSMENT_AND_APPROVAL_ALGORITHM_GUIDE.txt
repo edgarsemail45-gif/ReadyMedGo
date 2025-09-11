@@ -11,7 +11,7 @@ OVERVIEW
 The system processes medication assessments to determine fitness to work based on:
 1. Report Type (0-13) - determines the assessment outcome
 2. Company Approval Settings - determines if approval is required
-3. Assessment History - tracks the progression of each case
+3. Assessment Records - tracks the progression of each case
 
 DATABASE SCHEMA REFERENCE
 =========================
@@ -31,14 +31,14 @@ KEY TABLES:
   - approval_required_for_retest: boolean - requires approval for retest cases
   - approval_required_for_consult: boolean - requires approval for consult cases
 
-- **history**: Assessment records (the core assessment data)
+- **assessments**: Assessment records (the core assessment data)
   - id, referral_id, stage, status, case_type, is_active, retest_date, submitted_date
   - stage: 'awaiting-submission', 'awaiting-employer-ok', 'retest-approved', 'consult-approved', 'report-sent'
   - case_type: 'initial', 'retest', 'consult'
   - status: 'Fit for Duty', 'Fit with Precautions', 'Unfit for Duty'
 
 - **approvals**: Approval requests for retests and consults
-  - id, referral_id, history_id, approval_type, status, created_date
+  - id, referral_id, assessment_id, approval_type, status, created_date
   - approval_type: 'retest' or 'consult'
   - status: 'open', 'approved', 'rejected'
 
@@ -78,7 +78,7 @@ ASSESSMENT SUBMISSION ALGORITHM
 
 STEP 1: INITIAL ASSESSMENT CREATION
 -----------------------------------
-When a referral is created, a history record is automatically created via trigger:
+When a referral is created, an assessment record is automatically created via trigger:
 - stage = 'awaiting-submission'
 - case_type = NULL (defaults to NULL)
 - is_active = true
@@ -128,16 +128,16 @@ When user submits assessment (typically from /questionnaire page, or directly fr
    - If approvalRequiredForConsult = true:
      - newStatus = 'awaiting-employer-ok'
      - isActive = true
-     - shouldCreateConsultRecord = false (CRITICAL: No new history record yet!)
+     - shouldCreateConsultRecord = false (CRITICAL: No new assessment record yet!)
    - If approvalRequiredForConsult = false:
      - newStatus = 'consult-approved'
      - isActive = false
-     - shouldCreateConsultRecord = false (No new history record - consults use existing record)
+     - shouldCreateConsultRecord = false (No new assessment record - consults use existing record)
    - fitnessStatus = 'Unfit for Duty'
 
-4. **Update History Record**:
+4. **Update Assessment Record**:
    ```sql
-   UPDATE history SET 
+   UPDATE assessments SET 
      selected_drugs = $1, 
      stage = $2,
      status = $3,
@@ -146,7 +146,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
      extra_json = $6,
      submitted_date = NOW()
    WHERE id = (
-     SELECT id FROM history 
+     SELECT id FROM assessments 
      WHERE referral_id = $7 AND stage = 'awaiting-submission' AND is_active = true
      ORDER BY created_date DESC LIMIT 1
    )
@@ -155,7 +155,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
 5. **Create Retest Record (if automatically approved)**:
    Only if shouldCreateRetestRecord = true (no approval required):
    ```sql
-   INSERT INTO history (
+   INSERT INTO assessments (
      user_id, referral_id, selected_drugs, created_date, submitted_date, 
      is_active, stage, case_type, retest_date, status
    ) VALUES (
@@ -171,7 +171,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
    Only if newStatus = 'awaiting-employer-ok':
    ```sql
    INSERT INTO approvals (
-     referral_id, history_id, approval_type, status, created_date
+     referral_id, assessment_id, approval_type, status, created_date
    ) VALUES ($1, $2, $3, 'open', NOW())
    ```
    - approval_type = 'consult' for CONSULT_REPORTS, 'retest' for others
@@ -193,7 +193,7 @@ When an approval is processed (/api/processApproval):
 
    **For Retest Approvals**:
    ```sql
-   UPDATE history SET 
+   UPDATE assessments SET 
      stage = 'retest-approved',
      is_active = false
    WHERE id = $1
@@ -201,7 +201,7 @@ When an approval is processed (/api/processApproval):
    
    **Then Create New Retest Record**:
    ```sql
-   INSERT INTO history (
+   INSERT INTO assessments (
      user_id, referral_id, selected_drugs, created_date, submitted_date, 
      is_active, stage, case_type, retest_date
    ) VALUES (
@@ -213,7 +213,7 @@ When an approval is processed (/api/processApproval):
 
 3. **If Approval is REJECTED**:
    ```sql
-   UPDATE history SET 
+   UPDATE assessments SET 
      stage = 'rejected',
      is_active = false
    WHERE id = $1
@@ -242,7 +242,7 @@ CRITICAL ALGORITHM RULES
    - NOT submission_date + 14 days
    - This ensures retest is scheduled from when approval is granted
 
-5. **History Record States**:
+5. **Assessment Record States**:
    - 'awaiting-submission': Initial state, waiting for assessment
    - 'awaiting-employer-ok': Waiting for approval
    - 'retest-approved': Original assessment approved for retest
@@ -341,10 +341,10 @@ When troubleshooting assessment/approval issues:
    WHERE r.id = [referral_id]
    ```
 
-2. **Check History Records**:
+2. **Check Assessment Records**:
    ```sql
    SELECT id, stage, status, case_type, is_active, retest_date, submitted_date
-   FROM history 
+   FROM assessments 
    WHERE referral_id = [referral_id] 
    ORDER BY created_date DESC
    ```

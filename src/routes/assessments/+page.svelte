@@ -13,8 +13,8 @@
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-  // History data
-  interface HistoryRecord {
+  // Assessment data
+  interface AssessmentRecord {
     id: number;
     selected_drugs: string;
     timestamp: string;
@@ -24,7 +24,7 @@
     stage?: string; // Renamed from case_status
     status?: string; // New fitness status field
     is_active?: boolean;
-    previous_history_id?: number;
+    previous_assessment_id?: number;
     referral_id?: number;
     referral_name?: string;
     company?: string;
@@ -56,8 +56,8 @@
     date_to: string;
   }
 
-  let historyRecords: HistoryRecord[] = [];
-  let filteredHistoryRecords: HistoryRecord[] = [];
+  let assessmentRecords: AssessmentRecord[] = [];
+  let filteredAssessmentRecords: AssessmentRecord[] = [];
   let isLoading = false;
 
   // Filter state
@@ -91,43 +91,43 @@
     const urlParams = new URLSearchParams(window.location.search);
     preFilterReferralId = urlParams.get('referral');
     
-    await fetchHistoryRecords();
+    await fetchAssessmentRecords();
   });
 
-  async function fetchHistoryRecords() {
+  async function fetchAssessmentRecords() {
     isLoading = true;
     try {
-      const res = await fetch(`${BASE_URL}/api/history`, { 
+      const res = await fetch(`${BASE_URL}/api/assessments`, { 
         credentials: 'include' 
       });
       
       if (!res.ok) {
         const errorData = await res.json();
-        showAlert(errorData.error || 'Failed to load history');
+        showAlert(errorData.error || 'Failed to load assessments');
         return;
       }
 
       const data = await res.json();
-      historyRecords = data;
+      assessmentRecords = data;
       
       // Apply pre-filter if specified
       if (preFilterReferralId) {
         filterCriteria.referral_name = preFilterReferralId;
         applyFilters();
       } else {
-        filteredHistoryRecords = [...historyRecords];
+        filteredAssessmentRecords = [...assessmentRecords];
       }
       
     } catch (err) {
-      console.error('Error fetching history:', err);
-      showAlert('Server error fetching history');
+      console.error('Error fetching assessments:', err);
+      showAlert('Server error fetching assessments');
     } finally {
       isLoading = false;
     }
   }
 
   function applyFilters() {
-    filteredHistoryRecords = historyRecords.filter(record => {
+    filteredAssessmentRecords = assessmentRecords.filter(record => {
       return (
 
         (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
@@ -160,7 +160,7 @@
       date_from: '',
       date_to: ''
     };
-    filteredHistoryRecords = [...historyRecords];
+    filteredAssessmentRecords = [...assessmentRecords];
   }
 
   function sortBy(column: string) {
@@ -173,7 +173,7 @@
     }
 
     // Create a new array to trigger Svelte reactivity
-    filteredHistoryRecords = [...filteredHistoryRecords].sort((a, b) => {
+    filteredAssessmentRecords = [...filteredAssessmentRecords].sort((a, b) => {
       let aVal: any = (a as any)[column];
       let bVal: any = (b as any)[column];
       
@@ -210,16 +210,16 @@
       return 0;
     });
     
-    console.log(`Sorted ${filteredHistoryRecords.length} records by ${column} (${sortAscending ? 'asc' : 'desc'})`);
-    console.log('First few records:', filteredHistoryRecords.slice(0, 3));
+    console.log(`Sorted ${filteredAssessmentRecords.length} records by ${column} (${sortAscending ? 'asc' : 'desc'})`);
+    console.log('First few records:', filteredAssessmentRecords.slice(0, 3));
   }
 
-  function filterEmployees() {
+  function filterReferrals() {
     if (!searchTerm.trim()) {
-      filteredHistoryRecords = [...historyRecords];
+      filteredAssessmentRecords = [...assessmentRecords];
     } else {
       const term = searchTerm.toLowerCase();
-      filteredHistoryRecords = historyRecords.filter(record => 
+      filteredAssessmentRecords = assessmentRecords.filter(record => 
         record.referral_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
         record.role?.toLowerCase().includes(term) ||
@@ -268,7 +268,7 @@
    * Reports 3, 6, 9, 11, 12 → "Fit with Precautions" (—)  
    * Reports 0, 2, 5, 8 → "Fit for Duty" (✓)
    */
-  function getFFDStatus(record: HistoryRecord): string {
+  function getFFDStatus(record: AssessmentRecord): string {
     // First try to use the status field directly
     if (record.status) {
       switch (record.status) {
@@ -303,7 +303,7 @@
     }
   }
 
-  function getFFDStatusClass(record: HistoryRecord): string {
+  function getFFDStatusClass(record: AssessmentRecord): string {
     // First try to use the status field directly
     if (record.status) {
       switch (record.status) {
@@ -338,7 +338,7 @@
     }
   }
 
-  function getFFDStatusText(record: HistoryRecord): string {
+  function getFFDStatusText(record: AssessmentRecord): string {
     // First try to use the status field directly
     if (record.status) {
       return record.status;
@@ -415,7 +415,7 @@
               placeholder="Search assessment records..."
               class="input-base search-input typo-body"
               bind:value={searchTerm}
-              on:input={filterEmployees}
+              on:input={filterReferrals}
             />
                     <button
           class="button small"
@@ -441,7 +441,7 @@
       <div class="table-container">
         {#if isLoading}
           <div class="loading">Loading assessment records...</div>
-        {:else if filteredHistoryRecords.length === 0}
+        {:else if filteredAssessmentRecords.length === 0}
           <div class="no-records">
             <p>No assessment records found.</p>
             {#if searchTerm || Object.values(filterCriteria).some(v => v)}
@@ -489,7 +489,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each filteredHistoryRecords as record}
+              {#each filteredAssessmentRecords as record}
                 <tr>
                   <td class="typo-body" title={formatDateTime(record.timestamp)}>
                     {formatDateTime(record.timestamp)}

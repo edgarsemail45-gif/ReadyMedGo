@@ -6,10 +6,10 @@ RETURNS VOID AS $$
 DECLARE
     referral_id_val INTEGER;
     approval_type_val TEXT;
-    history_id_val INTEGER;
+    assessment_id_val INTEGER;
 BEGIN
     -- Get approval details
-    SELECT referral_id, approval_type, history_id INTO referral_id_val, approval_type_val, history_id_val
+    SELECT referral_id, approval_type, assessment_id INTO referral_id_val, approval_type_val, assessment_id_val
     FROM approvals
     WHERE id = approval_id_param AND status = 'open';
 
@@ -31,11 +31,11 @@ BEGIN
         IF approval_type_val = 'retest' THEN
             PERFORM approve_retest(referral_id_val);
         ELSIF approval_type_val = 'clinical_case' THEN
-            -- For clinical cases, mark the associated history record as consult-approved
-            IF history_id_val IS NOT NULL THEN
-                UPDATE history
+            -- For clinical cases, mark the associated assessment record as consult-approved
+            IF assessment_id_val IS NOT NULL THEN
+                UPDATE assessments
                 SET stage = 'consult-approved', is_active = false
-                WHERE id = history_id_val;
+                WHERE id = assessment_id_val;
             END IF;
             -- Update referral can_submit
             UPDATE referrals

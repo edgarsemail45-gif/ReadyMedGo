@@ -60,7 +60,7 @@ const RETEST_REPORTS = [1, 3, 4, 6, 7, 9, 10, 11, 12, 13]; // Reports requiring 
 
 const VALID_TABLES = new Set([
     'brands', 'drugs', 'drugs_not_found', 'generics',
-    'history', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
+    'assessments', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
 ]);
 
 // ─── Path Helpers ────────────────────────────────────────────────────────────
@@ -1159,9 +1159,9 @@ app.get('/api/interactions', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/history (POST => save, GET => fetch)
+ * /api/assessments (POST => save, GET => fetch)
  **************************************************************************************************************************************************************************/
-app.post('/api/history', async (req, res) => {
+app.post('/api/assessments', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
@@ -1172,27 +1172,27 @@ app.post('/api/history', async (req, res) => {
   try {
     const selectedString = selectedDrugs.join(',');
     await client.query(
-      'INSERT INTO history (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())',
+      'INSERT INTO assessments (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())',
       [decoded.userId, selectedString]
     );
-    res.json({ message: 'History saved' });
+    res.json({ message: 'Assessment saved' });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Error saving history' });
+    res.status(500).json({ error: 'Error saving assessment' });
   }
 });
 
-app.get('/api/history', async (req, res) => {
+app.get('/api/assessments', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
   
   try {
-    // Get all history records for the user's referrals
+    // Get all assessment records for the user's referrals
     let query;
     let params;
     
     if (decoded.category === 'admin' && decoded.is_admin) {
-      // Admin can see all history records
+      // Admin can see all assessment records
       query = `
                 SELECT 
           h.id, 
@@ -1202,7 +1202,7 @@ app.get('/api/history', async (req, res) => {
           h.user_id,
           h.stage,
           h.is_active,
-          h.previous_history_id,
+          h.previous_assessment_id,
           COALESCE(h.referral_id, 
             CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
           ) as referral_id,
@@ -1217,7 +1217,7 @@ app.get('/api/history', async (req, res) => {
           h.retest_date,
           h.extra_json,
           h.status
-        FROM history h
+        FROM assessments h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
@@ -1226,7 +1226,7 @@ app.get('/api/history', async (req, res) => {
       `;
       params = [decoded.userId];
     } else if (decoded.category === 'referrer') {
-      // Referrer can see history for referrals belonging to their company
+      // Referrer can see assessments for referrals belonging to their company
       query = `
         SELECT 
           h.id, 
@@ -1236,7 +1236,7 @@ app.get('/api/history', async (req, res) => {
           h.user_id,
           h.stage,
           h.is_active,
-          h.previous_history_id,
+          h.previous_assessment_id,
           COALESCE(h.referral_id, 
             CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
           ) as referral_id,
@@ -1251,7 +1251,7 @@ app.get('/api/history', async (req, res) => {
           h.retest_date,
           h.extra_json,
           h.status
-        FROM history h
+        FROM assessments h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
@@ -1260,7 +1260,7 @@ app.get('/api/history', async (req, res) => {
       `;
       params = [decoded.company_id, decoded.userId];
     } else if (decoded.category === 'provider') {
-      // Provider can see history for referrals belonging to their client companies
+      // Provider can see assessments for referrals belonging to their client companies
       query = `
         SELECT 
           h.id, 
@@ -1270,7 +1270,7 @@ app.get('/api/history', async (req, res) => {
           h.user_id,
           h.stage,
           h.is_active,
-          h.previous_history_id,
+          h.previous_assessment_id,
           COALESCE(h.referral_id, 
             CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
           ) as referral_id,
@@ -1285,7 +1285,7 @@ app.get('/api/history', async (req, res) => {
           h.retest_date,
           h.extra_json,
           h.status
-        FROM history h
+        FROM assessments h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
         LEFT JOIN users u ON u.id = r.employer_id
         LEFT JOIN sites s ON s.id = r.site_id
@@ -1296,7 +1296,7 @@ app.get('/api/history', async (req, res) => {
       `;
       params = [decoded.company_id, decoded.userId];
     } else {
-      // Default case - user can only see their own history
+      // Default case - user can only see their own assessments
       query = `
         SELECT 
           h.id, 
@@ -1306,7 +1306,7 @@ app.get('/api/history', async (req, res) => {
           h.user_id,
           h.stage,
           h.is_active,
-          h.previous_history_id,
+          h.previous_assessment_id,
           NULL as referral_id,
           NULL as referral_name,
           NULL as company,
@@ -1319,7 +1319,7 @@ app.get('/api/history', async (req, res) => {
           h.retest_date,
           h.extra_json,
           h.status
-        FROM history h
+        FROM assessments h
       WHERE h.user_id = $1
       ORDER BY h.created_date DESC
       `;
@@ -1330,7 +1330,7 @@ app.get('/api/history', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Error fetching history' });
+    res.status(500).json({ error: 'Error fetching assessments' });
   }
 });
 
@@ -1344,10 +1344,10 @@ app.get('/api/history', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/history/batch
- * Insert multiple history rows in a single request
+ * /api/assessments/batch
+ * Insert multiple assessment rows in a single request
  **************************************************************************************************************************************************************************/
-app.post('/api/history/batch', async (req, res) => {
+app.post('/api/assessments/batch', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
@@ -1359,14 +1359,14 @@ app.post('/api/history/batch', async (req, res) => {
     for (const item of interactions) {
       const { selectedDrugs } = item;
       await client.query(
-        `INSERT INTO history (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())`,
+        `INSERT INTO assessments (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())`,
         [decoded.userId, selectedDrugs]
       );
     }
     res.json({ message: 'Batch insert completed' });
   } catch (err) {
-    console.error('Error inserting batch history:', err);
-    res.status(500).json({ error: 'Failed to insert batch history' });
+    console.error('Error inserting batch assessments:', err);
+    res.status(500).json({ error: 'Failed to insert batch assessments' });
   }
 });
 
@@ -1380,7 +1380,7 @@ app.post('/api/history/batch', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/user (checks if user is employer or employee)
+ * /api/user (checks if user is referrer or referral)
  **************************************************************************************************************************************************************************/
 app.get('/api/user', async (req, res) => {
   const decoded = verifyToken(req, res);
@@ -1422,7 +1422,7 @@ app.get('/api/user', async (req, res) => {
 
 /**************************************************************************************************************************************************************************
  * /api/referralAssessments
- * Return list of history rows for a referral
+ * Return list of assessment rows for a referral
  * (dummyUserId = -referralId)
  **************************************************************************************************************************************************************************/
 app.get('/api/referralAssessments', async (req, res) => {
@@ -1482,7 +1482,7 @@ app.get('/api/referralAssessments', async (req, res) => {
         submitted_date as timestamp,
         extra_json,
         status
-      FROM history
+      FROM assessments
       WHERE referral_id = $1
       ORDER BY submitted_date DESC`,
       [referralId]
@@ -1965,22 +1965,22 @@ app.post('/api/referralSubmit', async (req, res) => {
       return res.status(403).json({ error: 'This referral has already been used' });
     }
 
-    // Get the current active history record for this referral
-    const historyResult = await client.query(
-      `SELECT id FROM history WHERE referral_id = $1 AND is_active = true`,
+    // Get the current active assessment record for this referral
+    const assessmentResult = await client.query(
+      `SELECT id FROM assessments WHERE referral_id = $1 AND is_active = true`,
       [referral.id]
     );
 
-    if (historyResult.rows.length === 0) {
+    if (assessmentResult.rows.length === 0) {
       return res.status(400).json({ error: 'No active case found for this referral' });
     }
 
-    const historyId = historyResult.rows[0].id;
+    const assessmentId = assessmentResult.rows[0].id;
 
     // Use the new complete_case function to update the case and referral
     await client.query(
       `SELECT complete_case($1, $2, $3)`,
-      [historyId, submission.severity, JSON.stringify(submission)]
+      [assessmentId, submission.severity, JSON.stringify(submission)]
     );
 
     // Check if an approval was created and send notifications
@@ -2113,7 +2113,7 @@ app.get('/api/companies', async (req, res) => {
       LEFT JOIN companies parent ON c.parent_company_id = parent.id
       LEFT JOIN users u ON u.company_id = c.id AND u.is_admin = false
       LEFT JOIN referrals r ON r.employer_id = u.id
-      LEFT JOIN history h ON h.user_id = -r.id
+      LEFT JOIN assessments h ON h.user_id = -r.id
       WHERE c.is_archived IS NOT TRUE
       GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, c.access_code, c.category, parent.company_name, c.approval_required_for_retest, c.approval_required_for_consult, c.send_report_to_referral
       ORDER BY c.company_name;
@@ -2404,7 +2404,7 @@ app.get('/api/protected', (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/sendReport  (docx merge + email + history)
+ * /api/sendReport  (docx merge + email + assessments)
  **************************************************************************************************************************************************************************/
 
 function registerSendReportRoute(app) {
@@ -3020,7 +3020,7 @@ function registerSendReportRoute(app) {
           fitnessStatus = 'Fit for Duty';
         }
 
-        // Update the history record with submitted data and appropriate status
+        // Update the assessment record with submitted data and appropriate status
         // If this is a retest case that will create a new record, mark the current one as 'initial'
         let caseType = 'initial'; // Default case type
         if (shouldCreateRetestRecord) {
@@ -3029,9 +3029,9 @@ function registerSendReportRoute(app) {
           caseType = 'consult'; // Mark consult cases appropriately
         }
         
-        // Update the most recent history record for this referral that is awaiting submission
+        // Update the most recent assessment record for this referral that is awaiting submission
         await client.query(
-          `UPDATE history SET 
+          `UPDATE assessments SET 
             selected_drugs = $1, 
             stage = $2,
             status = $3,
@@ -3040,7 +3040,7 @@ function registerSendReportRoute(app) {
             extra_json = $6,
             submitted_date = NOW()
            WHERE id = (
-             SELECT id FROM history 
+             SELECT id FROM assessments 
              WHERE referral_id = $7 AND stage = 'awaiting-submission' AND is_active = true
              ORDER BY created_date DESC LIMIT 1
            )`,
@@ -3065,7 +3065,7 @@ function registerSendReportRoute(app) {
         if (shouldCreateRetestRecord) {
           // Deactivate any existing retest records for this referral
           await client.query(
-            `UPDATE history SET is_active = false 
+            `UPDATE assessments SET is_active = false 
              WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
             [referralId]
           );
@@ -3074,7 +3074,7 @@ function registerSendReportRoute(app) {
           retestDate.setDate(retestDate.getDate() + 14); // 14 days from now
           
           await client.query(
-            `INSERT INTO history (
+            `INSERT INTO assessments (
               user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, 
               case_type, retest_date, status
             ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest', $4, $5)`,
@@ -3094,35 +3094,35 @@ function registerSendReportRoute(app) {
           );
         }
         
-        // If consult is approved (no approval needed), NO new history record created
+        // If consult is approved (no approval needed), NO new assessment record created
         // Consult cases just update the existing record status
         
         // Create approval records when approval is required
         if (newStatus === 'awaiting-employer-ok') {
-          // Get the history record ID that was just updated - use a more reliable query
-          const historyRes = await client.query(
-            `SELECT id FROM history 
+          // Get the assessment record ID that was just updated - use a more reliable query
+          const assessmentRes = await client.query(
+            `SELECT id FROM assessments 
              WHERE referral_id = $1 AND stage = 'awaiting-employer-ok' 
              ORDER BY submitted_date DESC, created_date DESC LIMIT 1`,
             [referralId]
           );
           
-          if (historyRes.rows.length > 0) {
-            const historyId = historyRes.rows[0].id;
+          if (assessmentRes.rows.length > 0) {
+            const assessmentId = assessmentRes.rows[0].id;
             const approvalType = CONSULT_REPORTS.includes(reportType) ? 'clinical_case' : 'retest';
             
-            console.log(`Creating approval for referral ${referralId}, history ${historyId}, type: ${approvalType}`);
+            console.log(`Creating approval for referral ${referralId}, assessment ${assessmentId}, type: ${approvalType}`);
             
             await client.query(
               `INSERT INTO approvals (
-                referral_id, history_id, approval_type, status, created_date
+                referral_id, assessment_id, approval_type, status, created_date
               ) VALUES ($1, $2, $3, 'open', NOW())`,
-              [referralId, historyId, approvalType]
+              [referralId, assessmentId, approvalType]
             );
             
             console.log(`Approval created successfully for referral ${referralId}`);
           } else {
-            console.error(`No history record found for referral ${referralId} with stage 'awaiting-employer-ok'`);
+            console.error(`No assessment record found for referral ${referralId} with stage 'awaiting-employer-ok'`);
           }
         }
         
@@ -3649,7 +3649,7 @@ app.post('/api/generateTestReport', async (req, res) => {
  **************************************************************************************************************************************************************************/
 app.get('/api/clinicianCases', async (req, res) => {
   try {
-    const { rows: history } = await client.query(`
+    const { rows: assessments } = await client.query(`
       SELECT h.id,
              h.submitted_date as timestamp,
              h.selected_drugs,
@@ -3662,13 +3662,13 @@ app.get('/api/clinicianCases', async (req, res) => {
              r.email,
              h.stage as status,
              u.company
-        FROM history h
+        FROM assessments h
         LEFT JOIN referrals r ON r.id = -h.user_id
         LEFT JOIN users u ON r.employer_id = u.id
         ORDER BY h.submitted_date DESC
     `);
 
-    const cases = history.map(h => {
+    const cases = assessments.map(h => {
       const extra =
         typeof h.extra_json === 'string'
           ? JSON.parse(h.extra_json)
@@ -3678,7 +3678,7 @@ app.get('/api/clinicianCases', async (req, res) => {
       const recent = picked.filter(d => d.recentUse).map(d => d.name);
       const interactions = extra.interactions || [];
 
-      // Use the status field directly from the history record
+      // Use the status field directly from the assessment record
       let fitness_status = 'Unknown';
       if (h.status) {
         fitness_status = h.status;
@@ -3739,9 +3739,9 @@ app.get('/api/clinicianCases', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * GET /api/employees – list all referrals (employees)
+ * GET /api/referrals – list all referrals (employees)
  **************************************************************************************************************************************************************************/
-app.get('/api/employees', async (req, res) => {
+app.get('/api/referrals', async (req, res) => {
   const token = req.cookies.session;
   if (!token) {
     return res.status(401).json({ error: 'No token provided' });
@@ -3750,7 +3750,7 @@ app.get('/api/employees', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
 
-  console.log('📥 /api/employees was called');
+  console.log('📥 /api/referrals was called');
   let filterQuery = 'WHERE r.is_archived = false';
   let filterParams = [];
 
@@ -3795,7 +3795,7 @@ app.get('/api/employees', async (req, res) => {
         convert_to_user_timezone(r.created_at, get_user_timezone($${filterParams.length})) AS created_at,
         COALESCE(
           (SELECT h.stage 
-           FROM history h 
+           FROM assessments h 
            WHERE h.referral_id = r.id 
            AND h.is_active = true
            ORDER BY h.created_date DESC
@@ -3804,7 +3804,7 @@ app.get('/api/employees', async (req, res) => {
         ) as status,
         COALESCE(
           (SELECT h.stage 
-           FROM history h 
+           FROM assessments h 
            WHERE h.referral_id = r.id 
            ORDER BY h.created_date DESC
            LIMIT 1), 
@@ -3812,7 +3812,7 @@ app.get('/api/employees', async (req, res) => {
         ) as stage,
         COALESCE(
           (SELECT h.case_type 
-           FROM history h 
+           FROM assessments h 
            WHERE h.referral_id = r.id 
            AND h.is_active = true
            ORDER BY h.created_date DESC
@@ -3820,14 +3820,14 @@ app.get('/api/employees', async (req, res) => {
           'initial'
         ) as case_type,
         (SELECT h.status 
-         FROM history h 
+         FROM assessments h 
          WHERE h.referral_id = r.id 
          AND h.submitted_date IS NOT NULL
          ORDER BY h.submitted_date DESC NULLS LAST
          LIMIT 1) as fitness_status,
 
         convert_to_user_timezone(
-          (SELECT h.submitted_date FROM history h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1),
+          (SELECT h.submitted_date FROM assessments h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1),
           get_user_timezone($${filterParams.length})
         ) AS last_use_date,
         c.company_name as company,
@@ -3843,7 +3843,7 @@ app.get('/api/employees', async (req, res) => {
       filterParams
     );
 
-    console.log(`📊 /api/employees returned ${result.rows.length} rows`);
+    console.log(`📊 /api/referrals returned ${result.rows.length} rows`);
     
     // Debug: Log can_submit values for specific referrals
     const testUser = result.rows.find(row => row.id === 37);
@@ -3893,49 +3893,6 @@ app.get('/api/employees', async (req, res) => {
 
 
 
-/**************************************************************************************************************************************************************************
- * /api/employeeStatus – return the referral's phase status
- **************************************************************************************************************************************************************************/
-app.get('/api/employeeStatus', async (req, res) => {
-  const { empId } = req.query;
-  if (!empId) {
-    return res.status(400).json({ error: 'Missing empId query param' });
-  }
-
-  try {
-    // Get the active completed case's status as the phase status
-    // This represents the current fitness for duty status from the active case
-    const { rows } = await client.query(
-      `SELECT h.status 
-       FROM history h 
-       WHERE h.referral_id = $1 
-       AND h.is_active = true 
-       AND h.stage = 'completed'
-       LIMIT 1`,
-      [empId]
-    );
-    
-    let phaseStatus = null;
-    if (rows.length > 0) {
-      phaseStatus = rows[0].status;
-    } else {
-      // Fallback: if no history records, get the most recent history stage
-      const historyRows = await client.query(
-      `SELECT stage FROM history WHERE referral_id = $1 ORDER BY created_date DESC LIMIT 1`,
-      [empId]
-    );
-      phaseStatus = historyRows.rows.length ? historyRows.rows[0].stage : 'awaiting-submission';
-    }
-    
-    res.json({ phase_status: phaseStatus });
-  } catch (err) {
-    console.error('Error fetching phase status:', err);
-    res.status(500).json({ error: 'Server error while fetching phase status' });
-  }
-});
-
-
-
 
 
 
@@ -3973,22 +3930,22 @@ app.post('/api/reactivateReferral', async (req, res) => {
       });
     }
 
-    // Reset button SHOULD create new history records for new cases
+    // Reset button SHOULD create new assessment records for new cases
     // This only happens when can_submit = false (red button state)
-    let newHistoryResult = null;
+    let newAssessmentResult = null;
     if (!referral.can_submit || referral.used_at) {
-      console.log('🔄 Creating new history record for reset referral case');
+      console.log('🔄 Creating new assessment record for reset referral case');
       
       // Deactivate any existing retest records for this referral
       await client.query(
-        `UPDATE history SET is_active = false 
+        `UPDATE assessments SET is_active = false 
          WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
         [referralId]
       );
       
-      // Create new history record for this new case
-      newHistoryResult = await client.query(
-        `INSERT INTO history (
+      // Create new assessment record for this new case
+      newAssessmentResult = await client.query(
+        `INSERT INTO assessments (
           user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
         ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest')`,
         [
@@ -3998,9 +3955,9 @@ app.post('/api/reactivateReferral', async (req, res) => {
         ]
       );
 
-      console.log('✅ New history record created for reset case:', newHistoryResult.rows[0]);
+      console.log('✅ New assessment record created for reset case:', newAssessmentResult.rows[0]);
     } else {
-      console.log('🔄 Referral already active - no new history record needed');
+      console.log('🔄 Referral already active - no new assessment record needed');
     }
 
     // Reset the referral to allow new submissions
@@ -4019,8 +3976,8 @@ app.post('/api/reactivateReferral', async (req, res) => {
       targetId: referralId,
       metadata: { 
         token, 
-        createdNewHistory: (!referral.can_submit || referral.used_at),
-        historyRecordId: newHistoryResult?.rows?.[0]?.id || null
+        createdNewAssessment: (!referral.can_submit || referral.used_at),
+        assessmentRecordId: newAssessmentResult?.rows?.[0]?.id || null
       }
     });
 
@@ -4075,17 +4032,17 @@ app.post('/api/referralLoginByCode', async (req, res) => {
       metadata: { accessCode: code }
     });
 
-    // Create history record for this referral case (if it doesn't exist)
-    const existingHistoryResult = await client.query(
-      `SELECT id FROM history WHERE referral_id = $1 AND is_active = true`,
+    // Create assessment record for this referral case (if it doesn't exist)
+    const existingAssessmentResult = await client.query(
+      `SELECT id FROM assessments WHERE referral_id = $1 AND is_active = true`,
       [referral.id]
     );
 
-    if (existingHistoryResult.rowCount === 0) {
-      // Create new history record with referral data
-      // Use ON CONFLICT to prevent duplicates if this referral already has a history record
+    if (existingAssessmentResult.rowCount === 0) {
+      // Create new assessment record with referral data
+      // Use ON CONFLICT to prevent duplicates if this referral already has an assessment record
       await client.query(
-        `INSERT INTO history (
+        `INSERT INTO assessments (
           user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
         ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'initial')
         ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
@@ -4622,7 +4579,7 @@ app.delete('/api/xero/contact-mappings/:id', async (req, res) => {
 
 // This endpoint is no longer used - providers are now fetched from /api/companies?category=provider
 
-// Invoice history
+// Invoice generation history
 app.get('/api/xero/invoice-history', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
@@ -4634,8 +4591,8 @@ app.get('/api/xero/invoice-history', async (req, res) => {
     );
     res.json(result.rows);
   } catch (error) {
-    console.error('Error getting invoice history:', error);
-    res.status(500).json({ error: 'Failed to get invoice history' });
+    console.error('Error getting invoice generation history:', error);
+    res.status(500).json({ error: 'Failed to get invoice generation history' });
   }
 });
 
@@ -4655,7 +4612,7 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
         COALESCE(r.last_name, u.last_name) AS last_name,
         h.submitted_date as timestamp,
         COALESCE(u.company, employer.company, c.company_name) as client_company
-      FROM history h
+      FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.employer_id = employer.id
@@ -4748,7 +4705,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
         COALESCE(r.last_name, u.last_name) AS last_name,
         h.submitted_date as timestamp,
         COALESCE(u.company, employer.company, c.company_name) as client_company
-      FROM history h
+      FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.employer_id = employer.id
@@ -4844,19 +4801,19 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     const xeroResult = await xeroResponse.json();
     const xeroInvoiceId = xeroResult.Invoices[0].InvoiceID;
 
-    // Save to invoice_generation_history first
-    const invoiceHistoryResult = await client.query(`
+    // Save to invoice generation history first
+    const invoiceGenerationResult = await client.query(`
       INSERT INTO invoice_generation_history 
       (provider_id, client_company, start_date, end_date, total_amount, xero_invoice_id, status, invoice_type)
       VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7)
       RETURNING id
     `, [decoded.userId, company, startDate, endDate, totalAmount, xeroInvoiceId, invoiceType]);
 
-    const invoiceGenerationId = invoiceHistoryResult.rows[0].id;
+    const invoiceGenerationId = invoiceGenerationResult.rows[0].id;
 
-    // Update individual history records
+    // Update individual assessment records
     await client.query(`
-      UPDATE history 
+      UPDATE assessments 
       SET invoice_id = $1, 
           invoiced_at = NOW(),
           billing_rate = $2,
@@ -4867,7 +4824,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     // Create invoice details records for granular tracking
     for (const row of result.rows) {
       await client.query(`
-        INSERT INTO invoice_details (invoice_generation_id, history_id, billing_rate)
+        INSERT INTO invoice_details (invoice_generation_id, assessment_id, billing_rate)
         VALUES ($1, $2, $3)
       `, [invoiceGenerationId, row.id, rates[row.client_company] || 0]);
     }
@@ -4884,7 +4841,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
   }
 });
 
-// Get invoice history with detailed breakdown
+// Get invoice generation history with detailed breakdown
 app.get('/api/xero/invoice-history-detailed', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
@@ -4901,11 +4858,11 @@ app.get('/api/xero/invoice-history-detailed', async (req, res) => {
         igh.status,
         igh.created_at,
         igh.invoice_type,
-        COUNT(id.history_id) as assessments_included,
+        COUNT(id.assessment_id) as assessments_included,
         STRING_AGG(DISTINCT h.invoice_id, ', ') as invoice_ids
       FROM invoice_generation_history igh
       LEFT JOIN invoice_details id ON igh.id = id.invoice_generation_id
-      LEFT JOIN history h ON id.history_id = h.id
+      LEFT JOIN assessments h ON id.assessment_id = h.id
       WHERE igh.provider_id = $1
       GROUP BY igh.id, igh.client_company, igh.start_date, igh.end_date, 
                igh.total_amount, igh.xero_invoice_id, igh.status, igh.created_at
@@ -4914,8 +4871,8 @@ app.get('/api/xero/invoice-history-detailed', async (req, res) => {
 
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching detailed invoice history:', error);
-    res.status(500).json({ error: 'Failed to fetch invoice history' });
+    console.error('Error fetching detailed invoice generation history:', error);
+    res.status(500).json({ error: 'Failed to fetch invoice generation history' });
   }
 });
 
@@ -4933,7 +4890,7 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
         COUNT(*) as total_assessments,
         COUNT(CASE WHEN h.invoice_id IS NOT NULL THEN 1 END) as invoiced_count,
         COUNT(CASE WHEN h.invoice_id IS NULL THEN 1 END) as not_invoiced_count
-      FROM history h
+      FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.employer_id = employer.id
@@ -4976,7 +4933,7 @@ app.post('/api/xero/export-excel', async (req, res) => {
         COALESCE(r.email, u.email) as email,
         COALESCE(r.role, u.role) as role,
         COALESCE(s.name, us.name) as site
-      FROM history h
+      FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.employer_id = employer.id
@@ -5146,7 +5103,7 @@ const result = await client.query(`
     COALESCE(r.date_of_birth, u.date_of_birth) AS date_of_birth,
     h.submitted_date as timestamp,
     $2::text AS rate
-  FROM history h
+  FROM assessments h
   LEFT JOIN users u ON h.user_id = u.id
   LEFT JOIN referrals r ON h.referral_id = r.id
   LEFT JOIN users employer ON r.employer_id = employer.id
@@ -5195,7 +5152,7 @@ app.get('/api/tables/:table', async (req, res) => {
   const { table } = req.params;
   const SAFE_TABLES = [
     'brands', 'drugs', 'drugs_not_found', 'generics',
-    'history', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_', 'provider_logos', 'branding_settings', 'auth_type'
+    'assessments', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_', 'provider_logos', 'branding_settings', 'auth_type'
   ];
   if (!SAFE_TABLES.includes(table)) {
     return res.status(403).json({ error: 'Table access not allowed' });
@@ -5216,7 +5173,7 @@ app.put('/api/tables/:table', async (req, res) => {
 
   const SAFE_TABLES = [
     'brands', 'drugs', 'drugs_not_found', 'generics',
-    'history', 'interactions', 'referrals', 'users'
+    'assessments', 'interactions', 'referrals', 'users'
   ];
   if (!SAFE_TABLES.includes(table)) {
     return res.status(403).json({ error: 'Table access not allowed' });
@@ -5367,10 +5324,10 @@ app.post('/api/accessCodeLogin', async (req, res) => {
       }
     });
 
-    // Create history record for this referral case immediately
-    // Use ON CONFLICT to prevent duplicates if this referral already has a history record
+    // Create assessment record for this referral case immediately
+    // Use ON CONFLICT to prevent duplicates if this referral already has an assessment record
     await client.query(
-      `INSERT INTO history (
+      `INSERT INTO assessments (
         user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
       ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'initial')
       ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
@@ -5796,7 +5753,7 @@ app.get('/api/providerClients', async (req, res) => {
       LEFT JOIN companies parent ON c.parent_company_id = parent.id AND parent.is_archived = false
       LEFT JOIN users u ON u.company_id = c.id AND u.is_admin = false
       LEFT JOIN referrals ref ON ref.employer_id = u.id
-      LEFT JOIN history r ON r.user_id = -ref.id
+      LEFT JOIN assessments r ON r.user_id = -ref.id
       WHERE c.id = ANY($1) AND c.is_archived = false
       GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, parent.company_name
       ORDER BY c.company_name
@@ -7861,7 +7818,7 @@ app.post('/api/updateReferral', async (req, res) => {
 
     const referral = rows[0];
 
-    // Check permissions based on user category - match the same logic as /api/employees
+    // Check permissions based on user category - match the same logic as /api/referrals
     if (decoded.category === 'referrer') {
       // Referrers can edit referrals from their own company (same as viewing permissions)
       if (referral.company_id !== decoded.company_id) {
@@ -8214,6 +8171,7 @@ app.post('/api/approve', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
 
+
   const { approvalId, approved, action } = req.body;
   if (!approvalId || approved === undefined) {
     return res.status(400).json({ error: 'Missing approvalId or approved status' });
@@ -8225,11 +8183,11 @@ app.post('/api/approve', async (req, res) => {
       return res.status(403).json({ error: 'User is not designated as an approver' });
     }
 
-    // Get approval details to update history record
+    // Get approval details to update assessment record
     const approvalRes = await client.query(
-      `SELECT a.history_id, a.approval_type, a.referral_id, h.extra_json->>'reportType' as report_type
+      `SELECT a.assessment_id, a.approval_type, a.referral_id, h.extra_json->>'reportType' as report_type
        FROM approvals a
-       JOIN history h ON h.id = a.history_id
+       JOIN assessments h ON h.id = a.assessment_id
        WHERE a.id = $1`,
       [approvalId]
     );
@@ -8239,7 +8197,7 @@ app.post('/api/approve', async (req, res) => {
     }
 
     const approval = approvalRes.rows[0];
-    const historyId = approval.history_id;
+    const assessmentId = approval.assessment_id;
     const referralId = approval.referral_id;
     const approvalType = approval.approval_type;
     const reportType = parseInt(approval.report_type || '0');
@@ -8260,11 +8218,11 @@ app.post('/api/approve', async (req, res) => {
       // Request rejected - mark as rejected stage and inactive
       const rejectedStage = approvalType === 'consult' ? 'consult-rejected' : 'retest-rejected';
       await client.query(
-        `UPDATE history SET 
+        `UPDATE assessments SET 
           stage = $1,
           is_active = false
          WHERE id = $2`,
-        [rejectedStage, historyId]
+        [rejectedStage, assessmentId]
       );
     }
 

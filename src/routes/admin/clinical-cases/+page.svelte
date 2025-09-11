@@ -75,7 +75,7 @@
   async function fetchClinicalCases() {
     isLoading = true;
     try {
-      const res = await fetch(`${BASE_URL}/api/history`, { 
+      const res = await fetch(`${BASE_URL}/api/assessments`, { 
         credentials: 'include' 
       });
       
@@ -86,7 +86,7 @@
       }
 
       const data = await res.json();
-      console.log('Raw history data received:', data);
+      console.log('Raw assessment data received:', data);
       console.log('Current user context:', currentUser);
       
       // Filter to show clinical cases - any severity can be a clinical case if status is consult-approved

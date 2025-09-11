@@ -44,13 +44,13 @@
   // Loading state for referral editing
   let isSavingReferral = false;
 
-  interface HistoryRow {
+  interface AssessmentRow {
     id: number;
     selected_drugs: string;
     timestamp: string;
     phase_status?: string;
   }
-  let historyRows: HistoryRow[] = [];
+  let assessmentRows: AssessmentRow[] = [];
   let accessCode = '';
   let copyFeedback = false; // Add this line for copy feedback
 
@@ -87,7 +87,7 @@
   created_at?: string;
   status?: string;
   stage?: string;
-  fitness_status?: string; // The actual fitness status from history
+  fitness_status?: string; // The actual fitness status from assessments
   // Approval-related fields
   case_type?: string;
   approval_required_for_retest?: boolean;
@@ -155,7 +155,7 @@
 onMount(async () => {
   try {
     if (isEmployee) {
-      await fetchHistory();
+      await fetchAssessments();
     } else {
       await fetchReferralsWithAssessments();
       await fetchGeneratedReports();
@@ -710,7 +710,7 @@ async function fetchGeneratedReports() {
 async function fetchReferralsWithAssessments() {
   try {
     // Fetch the referrals list with all data included
-    const res = await fetch(`${BASE_URL}/api/employees`, { credentials: 'include' });
+    const res = await fetch(`${BASE_URL}/api/referrals`, { credentials: 'include' });
     if (!res.ok) {
       const errorData = await res.json();
       showAlert(errorData.error || 'Failed to load referrals');
@@ -735,19 +735,19 @@ async function fetchReferralsWithAssessments() {
   /************************************************
    * Data Fetch for Employee role
    ************************************************/
-  async function fetchHistory() {
+  async function fetchAssessments() {
     try {
-      const res = await fetch(`${BASE_URL}/api/history`, { credentials: 'include' });
+      const res = await fetch(`${BASE_URL}/api/assessments`, { credentials: 'include' });
       if (!res.ok) {
         const errorData = await res.json();
-        showAlert(errorData.error || 'Failed to load history');
+        showAlert(errorData.error || 'Failed to load assessments');
         return;
       }
       const data = await res.json();
-      historyRows = data; // keep ISO, format on display
+      assessmentRows = data; // keep ISO, format on display
     } catch (err) {
-      console.error('Error fetching history:', err);
-      showAlert('Server error fetching interaction history');
+      console.error('Error fetching assessments:', err);
+      showAlert('Server error fetching assessments');
     }
   }
 
@@ -1118,7 +1118,7 @@ async function fetchReferralsWithAssessments() {
   // Get journey steps for a referral
   function getJourneySteps(emp: Employee) {
     // Determine the current status and build appropriate journey steps
-    // Use stage from history (most recent record, regardless of active status)
+    // Use stage from assessments (most recent record, regardless of active status)
     const status = emp.stage || 'awaiting-submission';
     
 
@@ -1448,7 +1448,7 @@ async function fetchReferralsWithAssessments() {
               {/if}
                           <button
               class="button small"
-              on:click={() => (window.location.href = '/history')}
+              on:click={() => (window.location.href = '/assessments')}
             >
               Assessments
             </button>
@@ -1511,7 +1511,7 @@ async function fetchReferralsWithAssessments() {
               {/if}
             </td>
                           <td class="typo-body" title="{emp.first_name} {emp.last_name}">
-                            <a href="/history?referral={emp.first_name} {emp.last_name}" class="referral-link">
+                            <a href="/assessments?referral={emp.first_name} {emp.last_name}" class="referral-link">
                               {emp.first_name} {emp.last_name}
                             </a>
                           </td>
@@ -1538,7 +1538,7 @@ async function fetchReferralsWithAssessments() {
               <td class="typo-body phase-status-cell" 
                   on:mouseenter={(e) => showPhaseStatus(emp, e)}
                   on:mouseleave={hidePhaseStatus}
-                  title="Stage from most recent submitted history record: {emp.stage || '—'}">
+                  title="Stage from most recent submitted assessment record: {emp.stage || '—'}">
                 <span class="phase-status-text">{emp.stage || '—'}</span>
               </td>
               <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
@@ -1874,7 +1874,7 @@ async function fetchReferralsWithAssessments() {
 {#if activeReportsEmployee}
   <div class="modal-backdrop" in:fade out:fade>
     <div class="card modal-window typo-body" style="max-width: 480px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <h3>Report History</h3>
+      <h3>Report Records</h3>
       <p><strong>{activeReportsEmployee.first_name} {activeReportsEmployee.last_name}</strong></p>
 
       {#if activeReportsEmployee.generatedReports?.length}
@@ -2080,7 +2080,7 @@ async function fetchReferralsWithAssessments() {
 {#if showFilterModal}
   <div class="modal-backdrop" in:fade out:fade>
     <div class="card modal-window typo-body" style="max-width: 800px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <h3>Filter Employees</h3>
+      <h3>Filter Referrals</h3>
       <div class="filter-grid">
         <div class="filter-column">
           <div class="form-group">
