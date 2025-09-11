@@ -1128,8 +1128,12 @@ async function fetchReferralsWithAssessments() {
     // Determine the current status and build appropriate journey steps
     // Use stage from assessments (most recent record, regardless of active status)
     const status = emp.stage || 'awaiting-submission';
+    const caseType = emp.case_type || 'initial';
     
-
+    // For retest cases, we need to be more careful about what we consider "completed"
+    // Only consider steps completed if they relate to the current assessment, not previous ones
+    const isRetest = caseType === 'retest';
+    const hasCurrentSubmission = status !== 'awaiting-submission' && emp.last_use_date;
 
     // Build steps based on status
     let steps = [
@@ -1142,17 +1146,21 @@ async function fetchReferralsWithAssessments() {
       },
       { 
         id: 'awaiting', 
-        label: 'Awaiting Submission', 
+        label: isRetest ? 'Awaiting Retest Submission' : 'Awaiting Submission', 
         status: status === 'awaiting-submission' ? 'current' : 'completed', 
         date: emp.created_at,
-        description: 'Referral is waiting for user to submit the medication assessment tool'
+        description: isRetest 
+          ? 'Retest case is waiting for user to submit the medication assessment tool'
+          : 'Referral is waiting for user to submit the medication assessment tool'
       },
       { 
         id: 'submitted', 
-        label: 'Assessment Complete', 
-        status: emp.last_use_date ? 'completed' : 'pending', 
+        label: isRetest ? 'Retest Complete' : 'Assessment Complete', 
+        status: hasCurrentSubmission ? 'completed' : (status === 'awaiting-submission' ? 'pending' : 'completed'), 
         date: emp.last_use_date,
-        description: 'User has completed the medication assessment tool'
+        description: isRetest 
+          ? 'User has completed the retest medication assessment tool'
+          : 'User has completed the medication assessment tool'
       }
     ];
 
@@ -1161,25 +1169,28 @@ async function fetchReferralsWithAssessments() {
       // Standard report case (no approval needed)
       steps.push({
         id: 'report',
-        label: 'Report Sent',
+        label: isRetest ? 'Retest Report Sent' : 'Report Sent',
         status: 'current',
         date: emp.last_use_date,
-        description: 'Standard report has been generated and sent to the user'
+        description: isRetest 
+          ? 'Retest report has been generated and sent to the user'
+          : 'Standard report has been generated and sent to the user'
       });
     } else if (status === 'awaiting-employer-ok') {
       // Case awaiting approval (consult or retest)
-      const isRetest = emp.case_type === 'retest';
       const isConsult = emp.case_type === 'clinical';
       
       steps.push(
         {
           id: 'report',
-          label: 'Report Sent',
+          label: isRetest ? 'Retest Report Sent' : (isConsult ? 'Consultation Report Sent' : 'Report Sent'),
           status: 'completed',
           date: emp.last_use_date,
           description: isRetest 
             ? 'Retest report has been generated and sent' 
-            : 'Consultation report has been generated and sent'
+            : isConsult
+            ? 'Consultation report has been generated and sent'
+            : 'Report has been generated and sent'
         },
         {
           id: 'approval',
@@ -1192,27 +1203,11 @@ async function fetchReferralsWithAssessments() {
         }
       );
     } else if (status === 'consult-approved') {
-      // Case completed, no further action needed
-      steps.push({
-        id: 'report',
-        label: 'Report Sent',
-        status: 'completed',
-        date: emp.last_use_date,
-        description: 'Report has been generated and sent'
-      });
-      steps.push({
-        id: 'complete',
-        label: 'Assessment Complete',
-        status: 'current',
-        date: emp.last_use_date,
-        description: 'Assessment completed, no further action required'
-      });
-    } else if (status === 'consult-approved') {
       // Consult case that was approved (either instantly or manually)
       steps.push(
         {
           id: 'report',
-          label: 'Report Sent',
+          label: 'Consultation Report Sent',
           status: 'completed',
           date: emp.last_use_date,
           description: 'Consultation report has been generated and sent'
@@ -1237,7 +1232,7 @@ async function fetchReferralsWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: 'Report Sent',
+          label: 'Retest Report Sent',
           status: 'completed',
           date: emp.last_use_date,
           description: 'Retest report has been generated and sent'
@@ -1273,7 +1268,7 @@ async function fetchReferralsWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: 'Report Sent',
+          label: 'Consultation Report Sent',
           status: 'completed',
           date: emp.last_use_date,
           description: 'Consultation report has been generated and sent'
@@ -1298,7 +1293,7 @@ async function fetchReferralsWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: 'Report Sent',
+          label: 'Retest Report Sent',
           status: 'completed',
           date: emp.last_use_date,
           description: 'Retest report has been generated and sent'
@@ -1318,14 +1313,16 @@ async function fetchReferralsWithAssessments() {
           description: 'Retest case has been rejected'
         }
       );
-    } else if (emp.last_use_date) {
+    } else if (hasCurrentSubmission) {
       // Generic case - add basic "Report Sent" step
       steps.push({
         id: 'report',
-        label: 'Report Sent',
+        label: isRetest ? 'Retest Report Sent' : 'Report Sent',
         status: 'completed',
         date: emp.last_use_date,
-        description: 'Report has been generated and sent'
+        description: isRetest 
+          ? 'Retest report has been generated and sent'
+          : 'Report has been generated and sent'
       });
     }
     
