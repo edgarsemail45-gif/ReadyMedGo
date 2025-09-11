@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
 
+  export let data: { userCategory: string; isAdmin: boolean };
+
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
   interface Enquiry {
@@ -188,7 +190,7 @@
 <div class="top-bar">
   <div class="top-bar-left">
     <button class="button" on:click={() => (window.location.href = getAdminLink())}>
-      ← Admin
+      ← {data.userCategory === 'provider' ? 'Dashboard' : 'Admin'}
     </button>
   </div>
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
@@ -199,7 +201,9 @@
 
 <div class="content-container">
   <div class="employer-panel">
-    <h2 class="typo-subtitle pb-5">Submitted Enquiries</h2>
+    <h2 class="typo-subtitle pb-5">
+      {data.userCategory === 'provider' ? 'Client Enquiries' : 'Submitted Enquiries'}
+    </h2>
     
     {#if !loading && enquiries.length > 0}
       <div class="selection-controls">

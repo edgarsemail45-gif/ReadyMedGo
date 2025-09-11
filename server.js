@@ -1028,18 +1028,42 @@ app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=r
  * SUBMIT ENQUIRY
  **************************************************************************************************************************************************************************/
 app.post('/api/submitEnquiry', async (req, res) => {
-  const { firstName, lastName, email, role, company, reason, message } = req.body;
+  const { firstName, lastName, email, role, company, reason, message, isSecureSubmission } = req.body;
 
   if (!email) {
     return res.status(400).json({ error: 'Email is required.' });
   }
 
   try {
+    let providerId = null;
+    
+    // If this is a secure submission from a logged-in user, get their provider info
+    if (isSecureSubmission) {
+      const token = req.cookies.session || req.cookies.token;
+      if (token) {
+        try {
+          const decoded = jwt.verify(token, JWT_SECRET);
+          if (decoded.category === 'provider' && decoded.is_admin) {
+            // Get the provider's company ID
+            const providerResult = await client.query(
+              'SELECT id FROM companies WHERE id = $1 AND category = $2',
+              [decoded.company_id, 'provider']
+            );
+            if (providerResult.rows.length > 0) {
+              providerId = decoded.company_id;
+            }
+          }
+        } catch (jwtErr) {
+          console.log('JWT verification failed for secure enquiry submission:', jwtErr.message);
+        }
+      }
+    }
+
     await client.query(
       `INSERT INTO enquiries 
-        (first_name, last_name, email, role, company, reason, message)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [firstName, lastName, email, role, company, reason, message]
+        (first_name, last_name, email, role, company, reason, message, provider_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [firstName, lastName, email, role, company, reason, message, providerId]
     );
 
     res.status(200).json({ message: 'Enquiry submitted successfully.' });
@@ -1059,15 +1083,47 @@ app.post('/api/submitEnquiry', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * GET ALL ENQUIRIES
+ * GET ALL ENQUIRIES (with security filtering)
  **************************************************************************************************************************************************************************/
 app.get('/api/enquiries/all', async (req, res) => {
+  const token = req.cookies.session || req.cookies.token;
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
   try {
-    const result = await client.query(
-      `SELECT id, first_name, last_name, email, role, company, reason, message, submitted_at
-       FROM enquiries
-       ORDER BY submitted_at DESC`
-    );
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const userId = decoded.userId;
+    const userCategory = decoded.category;
+    const isAdmin = decoded.is_admin;
+
+    let query;
+    let params = [];
+
+    if (userCategory === 'admin' && isAdmin) {
+      // Platform admins can see all enquiries
+      query = `
+        SELECT id, first_name, last_name, email, role, company, reason, message, submitted_at, completed
+        FROM enquiries
+        ORDER BY submitted_at DESC
+      `;
+    } else if (userCategory === 'provider' && isAdmin) {
+      // Provider admins can only see enquiries from their client companies
+      query = `
+        SELECT e.id, e.first_name, e.last_name, e.email, e.role, e.company, e.reason, e.message, e.submitted_at, e.completed
+        FROM enquiries e
+        JOIN companies c ON e.company = c.company_name
+        JOIN provider_clients pc ON c.id = pc.company_id
+        WHERE pc.provider_id = $1
+        ORDER BY e.submitted_at DESC
+      `;
+      params = [decoded.company_id];
+    } else {
+      // Other users cannot access enquiries
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const result = await client.query(query, params);
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching enquiries:', err);
@@ -1219,7 +1275,7 @@ app.get('/api/assessments', async (req, res) => {
           h.status
         FROM assessments h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
-        LEFT JOIN users u ON u.id = r.employer_id
+        LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.created_date DESC
@@ -1253,7 +1309,7 @@ app.get('/api/assessments', async (req, res) => {
           h.status
         FROM assessments h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
-        LEFT JOIN users u ON u.id = r.employer_id
+        LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE r.company_id = $1 AND (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.created_date DESC
@@ -1287,7 +1343,7 @@ app.get('/api/assessments', async (req, res) => {
           h.status
         FROM assessments h
         LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
-        LEFT JOIN users u ON u.id = r.employer_id
+        LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE (r.company_id IN (
           SELECT company_id FROM provider_clients WHERE provider_id = $1
@@ -1436,7 +1492,7 @@ app.get('/api/referralAssessments', async (req, res) => {
 
   try {
     const referralRes = await pool.query(
-      'SELECT employer_id FROM referrals WHERE id = $1',
+      'SELECT referrer_id FROM referrals WHERE id = $1',
       [empId]
     );
 
@@ -1444,7 +1500,7 @@ app.get('/api/referralAssessments', async (req, res) => {
       return res.status(404).json({ error: 'Referral not found' });
     }
 
-    const employerId = referralRes.rows[0].employer_id;
+    const referrerId = referralRes.rows[0].referrer_id;
 
     // Allow admins to bypass all checks
     if (user.category === 'admin' && user.is_admin) {
@@ -1624,7 +1680,7 @@ app.post('/api/createReferral', async (req, res) => {
 
     const existing = await client.query(
       `SELECT id, token FROM referrals
-       WHERE employer_id = $1 AND email ILIKE $2
+       WHERE referrer_id = $1 AND email ILIKE $2
          AND first_name ILIKE $3 AND last_name ILIKE $4
          AND role ILIKE $5 AND site_id = $6
          AND date_of_birth = $7 AND can_submit = true
@@ -1668,7 +1724,7 @@ app.post('/api/createReferral', async (req, res) => {
 
       const result = await client.query(
         `INSERT INTO referrals
-         (employer_id, token, access_code, first_name, last_name,
+         (referrer_id, token, access_code, first_name, last_name,
           email, role, site_id, date_of_birth, company_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          RETURNING id`,
@@ -1806,7 +1862,7 @@ app.post('/api/resendReferralLink', async (req, res) => {
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
-        JOIN users u ON r.employer_id = u.id
+        JOIN users u ON r.referrer_id = u.id
         WHERE r.id = $1
       `, [referralId]);
 
@@ -1818,7 +1874,7 @@ app.post('/api/resendReferralLink', async (req, res) => {
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
-        JOIN users u ON r.employer_id = u.id
+        JOIN users u ON r.referrer_id = u.id
         JOIN provider_clients pc ON pc.company_id = r.company_id
         WHERE r.id = $1 AND pc.provider_id = (
           SELECT company_id FROM users WHERE id = $2
@@ -1833,9 +1889,9 @@ app.post('/api/resendReferralLink', async (req, res) => {
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
-        JOIN users u ON r.employer_id = u.id
+        JOIN users u ON r.referrer_id = u.id
         WHERE r.id = $1 AND (
-          r.employer_id = $2 OR 
+          r.referrer_id = $2 OR 
           u.company_id = (SELECT company_id FROM users WHERE id = $2)
         )
       `, [referralId, decoded.userId]);
@@ -2112,7 +2168,7 @@ app.get('/api/companies', async (req, res) => {
       FROM companies c
       LEFT JOIN companies parent ON c.parent_company_id = parent.id
       LEFT JOIN users u ON u.company_id = c.id AND u.is_admin = false
-      LEFT JOIN referrals r ON r.employer_id = u.id
+      LEFT JOIN referrals r ON r.referrer_id = u.id
       LEFT JOIN assessments h ON h.user_id = -r.id
       WHERE c.is_archived IS NOT TRUE
       GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, c.access_code, c.category, parent.company_name, c.approval_required_for_retest, c.approval_required_for_consult, c.send_report_to_referral
@@ -2460,7 +2516,7 @@ function registerSendReportRoute(app) {
 
       if (referralToken) {
         const r = await client.query(
-          `SELECT r.id, r.first_name, r.last_name, r.date_of_birth, r.role, r.site_id, r.employer_id, r.email as referral_email, s.name as site_name
+          `SELECT r.id, r.first_name, r.last_name, r.date_of_birth, r.role, r.site_id, r.referrer_id, r.email as referral_email, s.name as site_name
            FROM referrals r 
            LEFT JOIN sites s ON r.site_id = s.id 
            WHERE r.token = $1`, [referralToken]
@@ -2487,7 +2543,7 @@ function registerSendReportRoute(app) {
         
         const emp = await client.query(
           `SELECT email, company, company_id, first_name, last_name
-           FROM users WHERE id = $1`, [r.rows[0].employer_id]
+           FROM users WHERE id = $1`, [r.rows[0].referrer_id]
         );
         if (emp.rows.length) {
           // Only use employer email if referral doesn't have one
@@ -2891,7 +2947,7 @@ function registerSendReportRoute(app) {
         const companySettingsRes = await client.query(
           `SELECT c.approval_required_for_retest, c.approval_required_for_consult, c.send_report_to_referral 
            FROM referrals r 
-           JOIN users u ON r.employer_id = u.id 
+           JOIN users u ON r.referrer_id = u.id 
            JOIN companies c ON u.company_id = c.id AND c.is_archived = false
            WHERE r.id = $1`,
           [referralId]
@@ -2954,7 +3010,7 @@ function registerSendReportRoute(app) {
         const companySettingsRes = await client.query(
           `SELECT c.approval_required_for_retest, c.approval_required_for_consult, c.company_name
            FROM referrals r 
-           JOIN users u ON r.employer_id = u.id 
+           JOIN users u ON r.referrer_id = u.id 
            JOIN companies c ON u.company_id = c.id AND c.is_archived = false
            WHERE r.id = $1`,
           [referralId]
@@ -3664,7 +3720,7 @@ app.get('/api/clinicianCases', async (req, res) => {
              u.company
         FROM assessments h
         LEFT JOIN referrals r ON r.id = -h.user_id
-        LEFT JOIN users u ON r.employer_id = u.id
+        LEFT JOIN users u ON r.referrer_id = u.id
         ORDER BY h.submitted_date DESC
     `);
 
@@ -3834,7 +3890,7 @@ app.get('/api/referrals', async (req, res) => {
         s.name as site,
         CONCAT(u.first_name, ' ', u.last_name) as referrer
       FROM referrals r
-      LEFT JOIN users u ON u.id = r.employer_id
+      LEFT JOIN users u ON u.id = r.referrer_id
       LEFT JOIN companies c ON c.id = r.company_id AND c.is_archived = false
       LEFT JOIN sites s ON s.id = r.site_id
       ${filterQuery}
@@ -4082,7 +4138,7 @@ app.get('/api/referralAuth', async (req, res) => {
 
   try {
     const refResult = await client.query(
-      `SELECT id, employer_id, first_name, last_name, email, role, site_id, date_of_birth, used_at, can_submit, submission_count
+      `SELECT id, referrer_id, first_name, last_name, email, role, site_id, date_of_birth, used_at, can_submit, submission_count
        FROM referrals
        WHERE token = $1`,
       [token]
@@ -4130,7 +4186,7 @@ app.get('/api/referralCompany', async (req, res) => {
       result = await client.query(
         `SELECT 
           r.id as referral_id,
-          r.employer_id,
+          r.referrer_id,
           r.company_id,
           c.company_name,
           c.category as company_category
@@ -4144,7 +4200,7 @@ app.get('/api/referralCompany', async (req, res) => {
       result = await client.query(
         `SELECT 
           r.id as referral_id,
-          r.employer_id,
+          r.referrer_id,
           r.company_id,
           c.company_name,
           c.category as company_category
@@ -4181,7 +4237,7 @@ app.get('/api/referralCompany', async (req, res) => {
 
     res.json({
       referralId: row.referral_id,
-      employerId: row.employer_id,
+      referrerId: row.referrer_id,
       clientId: row.company_id,
       companyName: row.company_name,
       companyCategory: row.company_category,
@@ -4615,7 +4671,7 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
       FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       WHERE COALESCE(u.company, employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
@@ -4708,7 +4764,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       WHERE COALESCE(u.company, employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
@@ -4893,7 +4949,7 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
       FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       WHERE COALESCE(u.company, employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
@@ -4936,7 +4992,7 @@ app.post('/api/xero/export-excel', async (req, res) => {
       FROM assessments h
       LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.employer_id = employer.id
+      LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       LEFT JOIN sites s ON r.site_id = s.id
       LEFT JOIN sites us ON u.site_id = us.id
@@ -5106,7 +5162,7 @@ const result = await client.query(`
   FROM assessments h
   LEFT JOIN users u ON h.user_id = u.id
   LEFT JOIN referrals r ON h.referral_id = r.id
-  LEFT JOIN users employer ON r.employer_id = employer.id
+  LEFT JOIN users employer ON r.referrer_id = employer.id
   WHERE COALESCE(u.company, employer.company) = $1
   ORDER BY h.submitted_date DESC
 `, [company, process.env.INVOICE_RATE]);
@@ -5245,7 +5301,7 @@ app.post('/api/accessCodeLogin', async (req, res) => {
       return res.status(404).json({ error: 'No referrer available for this company.' });
     }
 
-    const employer_id = employerRes.rows[0].id;
+    const referrer_id = employerRes.rows[0].id;
 
     // Look up site_id if site name is provided
     let siteId = null;
@@ -5279,12 +5335,12 @@ app.post('/api/accessCodeLogin', async (req, res) => {
         // Access code is unique, create the referral
         const { rows: refRows } = await client.query(
           `INSERT INTO referrals (
-             employer_id, first_name, last_name, email, role, site_id, date_of_birth, token, can_submit, company_id, access_code
+             referrer_id, first_name, last_name, email, role, site_id, date_of_birth, token, can_submit, company_id, access_code
            )
            VALUES ($1, $2, $3, $4, $5, $6, $7, gen_random_uuid()::text, true, $8, $9)
            RETURNING id, token`,
           [
-            employer_id,
+            referrer_id,
             first_name.trim(),
             last_name.trim(),
             email.trim().toLowerCase(),
@@ -5752,7 +5808,7 @@ app.get('/api/providerClients', async (req, res) => {
       FROM companies c
       LEFT JOIN companies parent ON c.parent_company_id = parent.id AND parent.is_archived = false
       LEFT JOIN users u ON u.company_id = c.id AND u.is_admin = false
-      LEFT JOIN referrals ref ON ref.employer_id = u.id
+      LEFT JOIN referrals ref ON ref.referrer_id = u.id
       LEFT JOIN assessments r ON r.user_id = -ref.id
       WHERE c.id = ANY($1) AND c.is_archived = false
       GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, parent.company_name
@@ -7866,7 +7922,7 @@ app.post('/api/updateReferral', async (req, res) => {
     }
 
     // Handle referrer selection for non-client users
-    let newEmployerId = referral.employer_id; // Default to current employer
+    let newReferrerId = referral.referrer_id; // Default to current referrer
     if (referrerId && (decoded.category === 'admin' || decoded.category === 'provider')) {
       // Validate that the referrer is accessible to this user
       let referrerQuery;
@@ -7911,7 +7967,7 @@ app.post('/api/updateReferral', async (req, res) => {
       }
     }
 
-    // Update the referral - now including company_id and employer_id
+    // Update the referral - now including company_id and referrer_id
     await client.query(
       `UPDATE referrals
        SET first_name = $1,
@@ -7921,9 +7977,9 @@ app.post('/api/updateReferral', async (req, res) => {
            email = $5,
            date_of_birth = $6,
            company_id = $7,
-           employer_id = $8
+           referrer_id = $8
        WHERE id = $9`,
-      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, newEmployerId, referralId]
+      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, newReferrerId, referralId]
     );
 
     // Log the audit trail
@@ -8090,7 +8146,7 @@ app.get('/api/approvals', async (req, res) => {
           c.company_name as company
         FROM approvals a
         JOIN referrals r ON r.id = a.referral_id
-        JOIN users r_user ON r_user.id = r.employer_id
+        JOIN users r_user ON r_user.id = r.referrer_id
         JOIN companies c ON c.id = r_user.company_id AND c.is_archived = false
         LEFT JOIN users u ON u.id = a.approver_id
         ORDER BY a.created_date DESC
@@ -8112,10 +8168,10 @@ app.get('/api/approvals', async (req, res) => {
           c.company_name as company
         FROM approvals a
         JOIN referrals r ON r.id = a.referral_id
-        JOIN users r_user ON r_user.id = r.employer_id
+        JOIN users r_user ON r_user.id = r.referrer_id
         JOIN companies c ON c.id = r_user.company_id AND c.is_archived = false
         LEFT JOIN users u ON u.id = a.approver_id
-        WHERE r.employer_id = $1
+        WHERE r.referrer_id = $1
         ORDER BY a.created_date DESC
       `;
       params = [user.userId, user.id];
@@ -8135,7 +8191,7 @@ app.get('/api/approvals', async (req, res) => {
           c.company_name as company
         FROM approvals a
         JOIN referrals r ON r.id = a.referral_id
-        JOIN users r_user ON r_user.id = r.employer_id
+        JOIN users r_user ON r_user.id = r.referrer_id
         JOIN companies c ON c.id = r_user.company_id AND c.is_archived = false
         LEFT JOIN users u ON u.id = a.approver_id
         WHERE r_user.company_id IN (
@@ -8259,7 +8315,7 @@ async function notify_approval_users(referral_id, approval_id) {
               u.company, c.company_name
        FROM approvals a
        JOIN referrals r ON r.id = a.referral_id
-       JOIN users u ON u.id = r.employer_id
+       JOIN users u ON u.id = r.referrer_id
        JOIN companies c ON c.id = u.company_id AND c.is_archived = false
        WHERE a.id = $1`,
       [approval_id]

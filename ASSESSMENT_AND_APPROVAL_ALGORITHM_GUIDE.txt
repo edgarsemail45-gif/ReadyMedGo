@@ -19,8 +19,8 @@ DATABASE SCHEMA REFERENCE
 KEY TABLES:
 -----------
 - **referrals**: Individual assessment subjects (employees/patients)
-  - id, referral_name, employer_id, can_submit, submission_count
-  - employer_id → users.id (the referrer who created this referral)
+  - id, referral_name, referrer_id, can_submit, submission_count
+  - referrer_id → users.id (the referrer who created this referral)
 
 - **users**: System users (referrers, admins, providers)
   - id, company_id, is_admin, is_approver
@@ -99,7 +99,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
    ```sql
    SELECT c.approval_required_for_retest, c.approval_required_for_consult, c.company_name
    FROM referrals r 
-   JOIN users u ON r.employer_id = u.id 
+   JOIN users u ON r.referrer_id = u.id 
    JOIN companies c ON u.company_id = c.id AND c.is_archived = false
    WHERE r.id = $1
    ```
@@ -336,7 +336,7 @@ When troubleshooting assessment/approval issues:
    ```sql
    SELECT c.company_name, c.approval_required_for_retest, c.approval_required_for_consult
    FROM referrals r 
-   JOIN users u ON r.employer_id = u.id 
+   JOIN users u ON r.referrer_id = u.id 
    JOIN companies c ON u.company_id = c.id 
    WHERE r.id = [referral_id]
    ```

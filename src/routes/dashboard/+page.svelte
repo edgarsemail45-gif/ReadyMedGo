@@ -75,7 +75,7 @@
   date_of_birth: string;
   company?: string;
   referrer?: string;
-  employer_id?: number;
+  referrer_id?: number;
   last_use_date?: string;
   showInteractions?: boolean;
   interactions?: Interaction[];
@@ -479,7 +479,7 @@ async function loadAccessCode() {
       email: emp.email,
       date_of_birth: formattedDate,
       company: emp.company,
-      referrerId: emp.employer_id || ''
+      referrerId: emp.referrer_id || ''
     };
     companyModalSearch = emp.company || ''; // Initialize search with current company
     editingReferralForCompany = emp;
@@ -1407,6 +1407,7 @@ async function fetchReferralsWithAssessments() {
         Admin Tools
       </button>
     {/if}
+    <button class="button" on:click={() => window.location.href = '/contact-us-secure'}>Contact Us</button>
     <button class="button" on:click={handleLogout}>Log Out</button>
   </div>
 </div>
