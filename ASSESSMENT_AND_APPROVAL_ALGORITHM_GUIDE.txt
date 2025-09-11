@@ -165,7 +165,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
    - retest_date = NOW() + 14 days
    - Reset can_submit = true for the referral
 
-   **Note**: Consult cases do NOT create new history records - they use the existing record with updated status.
+   **Note**: Consult cases do NOT create new assessment records - they use the existing record with updated status.
 
 6. **Create Approval Record (if approval required)**:
    Only if newStatus = 'awaiting-employer-ok':
@@ -188,8 +188,8 @@ When an approval is processed (/api/processApproval):
 
 , I 
    ```
-   - NO new history record created for consults
-   - The existing history record becomes a "clinical case" (filtered by history.stage = 'consult-approved')
+   - NO new assessment record created for consults
+   - The existing assessment record becomes a "clinical case" (filtered by assessments.stage = 'consult-approved')
 
    **For Retest Approvals**:
    ```sql
@@ -317,7 +317,7 @@ SCENARIO 4: Red Case with Approval Required
 5. Expected: NO consult record created yet
 6. Approve the approval
 7. Expected: Original record stage = 'consult-approved', is_active = false
-8. Expected: NO new history record created (consults don't create new records)
+8. Expected: NO new assessment record created (consults don't create new records)
 
 SCENARIO 5: Red Case without Approval Required
 ----------------------------------------------
@@ -325,7 +325,7 @@ SCENARIO 5: Red Case without Approval Required
 2. Company has approval_required_for_consult = false
 3. Expected: stage = 'consult-approved', is_active = false
 4. Expected: No approval record created
-5. Expected: No new history record created
+5. Expected: No new assessment record created
 
 DEBUGGING CHECKLIST
 ===================
