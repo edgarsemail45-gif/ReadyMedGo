@@ -102,6 +102,7 @@ app.use(cors({
 
 app.use(express.json());  // Body parser
 app.use('/uploads', express.static('uploads'));
+app.use('/reports/generated', express.static('reports/generated'));
 
 
 
@@ -3471,6 +3472,80 @@ app.post('/api/generateTestReport', async (req, res) => {
  * /api/referralReports
  * Returns list of generated report files for a given referral
  **************************************************************************************************************************************************************************/
+app.get('/api/referralReports', async (req, res) => {
+  const token = req.cookies.session || req.cookies.token;
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  try {
+    const { referralId } = req.query;
+    if (!referralId) {
+      return res.status(400).json({ error: 'Missing referralId parameter' });
+    }
+
+    // Verify user has access to this referral
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const userId = decoded.userId;
+
+    // Check if user has access to this referral
+    const accessCheck = await client.query(`
+      SELECT r.id, r.first_name, r.last_name, u.company_id, u.is_admin
+      FROM referrals r
+      LEFT JOIN users u ON r.referrer_id = u.id
+      WHERE r.id = $1
+    `, [referralId]);
+
+    if (accessCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Referral not found' });
+    }
+
+    const referral = accessCheck.rows[0];
+    
+    // Check access permissions
+    if (!referral.is_admin && referral.company_id !== decoded.company_id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    // Get list of generated report files for this referral
+    const reportsDir = path.join(__dirname, 'reports', 'generated');
+    const files = fs.readdirSync(reportsDir).filter(file => 
+      file.startsWith(`report_${referralId}_`) && file.endsWith('.docx')
+    );
+
+    const reportFiles = files.map(file => {
+      const stats = fs.statSync(path.join(reportsDir, file));
+      const parts = file.replace('.docx', '').split('_');
+      const reportType = parts[parts.length - 2]; // Second to last part
+      const timestamp = parts[parts.length - 1]; // Last part
+      
+      return {
+        id: file,
+        file_name: file,
+        severity: getSeverityFromReportType(parseInt(reportType)),
+        created_at: new Date(timestamp.replace(/-/g, ':')).toISOString(),
+        download_url: `/reports/generated/${file}`
+      };
+    });
+
+    // Sort by creation date (newest first)
+    reportFiles.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    res.json(reportFiles);
+  } catch (err) {
+    console.error('Error fetching referral reports:', err);
+    res.status(500).json({ error: 'Server error fetching reports' });
+  }
+});
+
+// Helper function to map report type to severity
+function getSeverityFromReportType(reportType) {
+  if (reportType >= 0 && reportType <= 3) return 'Minor';
+  if (reportType >= 4 && reportType <= 7) return 'Moderate';
+  if (reportType >= 8 && reportType <= 11) return 'Major';
+  return 'Unknown';
+}
+
 app.post('/api/generateTestReport', async (req, res) => {
   const token = req.cookies.session || req.cookies.token;
   if (!token) {

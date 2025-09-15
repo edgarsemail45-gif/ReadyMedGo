@@ -8,7 +8,7 @@
     'drugs',
     'drugs_not_found',
     'generics',
-    'history',
+    'assessments',
     'interactions',
     'referrals',
     'users'

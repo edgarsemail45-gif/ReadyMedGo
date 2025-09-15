@@ -107,7 +107,6 @@
 
   let employees: Employee[] = [];
   let filteredEmployees: Employee[] = [];
-  let generatedReports: string[] = [];
   let sortColumn: string | null = null;
   let sortAscending = true;
   let searchTerm = '';
@@ -232,8 +231,6 @@ async function resetUses(token: string) {
 
     showAlert('Submission access has been reset.');
     await fetchReferralsWithAssessments(); // or whatever your refresh method is
-
-    await fetchGeneratedReports();
   });
 }
 
@@ -662,25 +659,6 @@ async function loadAccessCode() {
   }
 
 
-async function fetchGeneratedReports() {
-    try {
-      await Promise.all(
-        employees.map(async (emp) => {
-          const res = await fetch(
-            `${BASE_URL}/api/referralReports?referralId=${emp.id}`,
-            { credentials: 'include' }
-          );
-          if (res.ok) {
-            const files: Report[] = await res.json();
-            emp.generatedReports = files;
-          }
-        })
-      );
-      employees = [...employees];
-    } catch (err) {
-      console.error('Error fetching referral reports:', err);
-    }
-  }
 
     function formatDate(dt: string) {
     return new Date(dt).toLocaleDateString('en-GB', {
@@ -711,6 +689,25 @@ async function fetchGeneratedReports() {
   }
 }
 
+async function fetchGeneratedReports() {
+  try {
+    await Promise.all(
+      employees.map(async (emp) => {
+        const res = await fetch(
+          `${BASE_URL}/api/referralReports?referralId=${emp.id}`,
+          { credentials: 'include' }
+        );
+        if (res.ok) {
+          const files: Report[] = await res.json();
+          emp.generatedReports = files;
+        }
+      })
+    );
+    employees = [...employees];
+  } catch (err) {
+    console.error('Error fetching referral reports:', err);
+  }
+}
 
 /**
  * Fetch referrals with their most recent assessment data
@@ -1686,6 +1683,31 @@ async function fetchReferralsWithAssessments() {
   </div>
 {/if}
 
+{#if activeReportsEmployee}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" style="max-width: 480px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Report Records</h3>
+      <p><strong>{activeReportsEmployee.first_name} {activeReportsEmployee.last_name}</strong></p>
+
+      {#if activeReportsEmployee.generatedReports?.length}
+        {#each activeReportsEmployee.generatedReports as rep}
+          <div class="report-pill">
+            <span class="severity-pill {rep.severity}">
+              {rep.severity === 'Minor' ? '✓' : rep.severity === 'Moderate' ? '—' : rep.severity === 'Major' ? '✕' : '?'}
+            </span>
+            <span class="typo-body">{formatDate(rep.created_at)}</span>
+            <a class="button small" href={`${BASE_URL}${rep.download_url}`} target="_blank" rel="noopener">Download</a>
+          </div>
+        {/each}
+      {:else}
+        <p class="typo-body" style="color: #777; margin-top: 16px;">No Reports Available</p>
+      {/if}
+
+      <button class="button small" style="margin-top:16px;" on:click={() => activeReportsEmployee = null}>Close</button>
+    </div>
+  </div>
+{/if}
+
 {#if showReferralEditModal}
   <div class="modal-backdrop" in:fade out:fade>
     <div class="card modal-window typo-body" style="max-width: 900px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
@@ -1855,30 +1877,6 @@ async function fetchReferralsWithAssessments() {
   </div>
 {/if}
 
-{#if activeReportsEmployee}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" style="max-width: 480px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <h3>Report Records</h3>
-      <p><strong>{activeReportsEmployee.first_name} {activeReportsEmployee.last_name}</strong></p>
-
-      {#if activeReportsEmployee.generatedReports?.length}
-        {#each activeReportsEmployee.generatedReports as rep}
-          <div class="report-pill">
-            <span class="severity-pill {rep.severity}">
-              {rep.severity === 'Minor' ? '✓' : rep.severity === 'Moderate' ? '—' : rep.severity === 'Major' ? '✕' : '?'}
-            </span>
-            <span class="typo-body">{formatDate(rep.created_at)}</span>
-            <a class="button small" href={`${BASE_URL}/reports/generated/${rep.file_name}`} target="_blank" rel="noopener">Download</a>
-          </div>
-        {/each}
-      {:else}
-        <p class="typo-body" style="color: #777; margin-top: 16px;">No Reports Available</p>
-      {/if}
-
-      <button class="button small" style="margin-top:16px;" on:click={() => activeReportsEmployee = null}>Close</button>
-    </div>
-  </div>
-{/if}
 
 
 
@@ -2997,6 +2995,49 @@ async function fetchReferralsWithAssessments() {
     text-decoration: underline;
   }
 
+  /* Report pill styling */
+  .report-pill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 6px;
+  }
 
+  .report-pill:last-child {
+    margin-bottom: 0;
+  }
+
+  .severity-pill {
+    padding: 4px 8px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    min-width: 20px;
+    text-align: center;
+  }
+
+  .severity-pill.Minor {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  .severity-pill.Moderate {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  .severity-pill.Major {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  .severity-pill.Unknown {
+    background: #e2e3e5;
+    color: #6c757d;
+  }
 
 </style>

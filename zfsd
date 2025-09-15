@@ -1,0 +1,65 @@
+[1mdiff --git a/src/routes/admin/email-settings/+page.svelte b/src/routes/admin/email-settings/+page.svelte[m
+[1mindex 1aed922..0059cf1 100644[m
+[1m--- a/src/routes/admin/email-settings/+page.svelte[m
+[1m+++ b/src/routes/admin/email-settings/+page.svelte[m
+[36m@@ -584,8 +584,25 @@[m
+     }[m
+   }[m
+ [m
+[31m-  function getAdminLink(): string {[m
+[31m-    return '/admin';[m
+[32m+[m[32m  function handleAdminClick() {[m
+[32m+[m[32m    window.location.href = '/admin';[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m  async function handleLogoutClick() {[m
+[32m+[m[32m    try {[m
+[32m+[m[32m      const res = await fetch(`${BASE_URL}/api/logout`, {[m
+[32m+[m[32m        method: 'POST',[m
+[32m+[m[32m        credentials: 'include'[m
+[32m+[m[32m      });[m
+[32m+[m[41m      [m
+[32m+[m[32m      if (res.ok) {[m
+[32m+[m[32m        window.location.href = '/';[m
+[32m+[m[32m      }[m
+[32m+[m[32m    } catch (err) {[m
+[32m+[m[32m      console.error('Error during logout:', err);[m
+[32m+[m[32m      // Fallback: redirect anyway[m
+[32m+[m[32m      window.location.href = '/';[m
+[32m+[m[32m    }[m
+   }[m
+ [m
+      // Force component update when company name changes[m
+[36m@@ -634,13 +651,13 @@[m
+ <!-- TOP BAR -->[m
+ <div class="top-bar">[m
+   <div class="top-bar-left">[m
+[31m-    <button class="button" on:click={() => (window.location.href = getAdminLink())}>[m
+[32m+[m[32m    <button class="button" on:click={handleAdminClick}>[m
+       ← Admin[m
+     </button>[m
+   </div>[m
+   <div class="logo"><span>Ready</span>Med<span>Go</span></div>[m
+   <div class="top-bar-right">[m
+[31m-    <button class="button" on:click={() => (window.location.href = '/login')}>Log Out</button>[m
+[32m+[m[32m    <button class="button" on:click={handleLogoutClick}>Log Out</button>[m
+   </div>[m
+ </div>[m
+ [m
+[36m@@ -1117,15 +1134,7 @@[m
+     cursor: not-allowed;[m
+   }[m
+ [m
+[31m-  /* Button styling */[m
+[31m-  .button {[m
+[31m-    padding: 0.75rem 1.5rem;[m
+[31m-    border: none;[m
+[31m-    border-radius: 4px;[m
+[31m-    cursor: pointer;[m
+[31m-    font-size: 1rem;[m
+[31m-    transition: all 0.2s;[m
+[31m-  }[m
+[32m+[m[32m  /* Button styling - inherits from global CSS */[m
+ [m
+   .button.small {[m
+     padding: 0.5rem 1rem;[m

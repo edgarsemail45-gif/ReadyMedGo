@@ -1,9 +1,9 @@
 <script>
     // Just two functions that route to /login for now
-    function loginAsEmployer() {
+    function loginAsReferrer() {
       window.location.href = '/login';
     }
-    function loginAsEmployee() {
+    function loginAsReferral() {
       window.location.href = '/login';
     }
   </script>
@@ -11,11 +11,11 @@
   <div class="container">
 
   
-    <button on:click={loginAsEmployer} class="pill-button">
-      Login as Employer
+    <button on:click={loginAsReferrer} class="pill-button">
+      Login as Referrer
     </button>
   
-    <button on:click={loginAsEmployee} class="pill-button" style="margin-top: 20px;">
-      Login as Employee
+    <button on:click={loginAsReferral} class="pill-button" style="margin-top: 20px;">
+      Login as Referral
     </button>
   </div>
