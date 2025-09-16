@@ -2810,4 +2810,9 @@ async function fetchCompanies() {
      width: 100px;
      text-align: center;
    }
+
+   /* Force override global CSS font size for table headers - maximum specificity */
+   .employer-table th.typo-body {
+     font-size: 0.8rem !important;
+   }
 </style>

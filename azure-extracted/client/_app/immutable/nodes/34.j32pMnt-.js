@@ -1,0 +1,1 @@
+import{a,t as e}from"../chunks/DMX4G7WS.js";import"../chunks/DNW7UKPL.js";var t=e('<div class="form-screen"><div class="card form-card"><h2 class="typo-subtitle">Access Denied</h2> <p class="typo-body">You do not have permission to view this page.</p></div></div>');function r(o){var s=t();a(o,s)}export{r as component};

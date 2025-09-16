@@ -362,7 +362,7 @@ Enable providers to configure their own SMTP email settings for sending ReadyMed
 3.	On success, click Add (for new rows) or Save Changes (for edits).
 
 1.4.3.3.	OAuth Configuration Notes
--	OAuth rows require only client_id, smtp_host, smtp_port, and auth_type in the table.
+-	OAuth rows require only company_id, smtp_host, smtp_port, and auth_type in the table.
 -	Click App Settings to open the modal and configure OAuth app credentials.
 -	The modal shows the current Client ID and Redirect URI if stored.
 -	The secret is decrypted and displayed for editing.

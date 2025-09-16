@@ -22,8 +22,8 @@
     referral_name: string;
     company: string;
     timestamp: string;
-    severity: string;
-    stage: string;
+    status: string; // From status column in assessments table
+    stage: string;  // From stage column in assessments table
     referral_id: number;
     selected_drugs: any[];
     is_complete: boolean;
@@ -38,13 +38,17 @@
   let filterCriteria = {
     referral_name: '',
     company: '',
-    severity: '',
+    status: '',
     stage: ''
   };
 
   // Drugs modal state
   let showDrugsModal = false;
   let selectedDrugsData: any[] = [];
+
+  // Alert modal state
+  let showAlertModal = false;
+  let alertMessage = '';
 
   // Sorting
   let sortColumn: string | null = null;
@@ -89,15 +93,9 @@
       console.log('Raw assessment data received:', data);
       console.log('Current user context:', currentUser);
       
-      // Filter to show clinical cases - any severity can be a clinical case if status is consult-approved
+      // Filter to show clinical cases - records with stage 'consult-approved' OR 'assessment-complete'
       const filteredData = data.filter((record: any) => {
-        // Any severity can be a clinical case
-        const hasSeverity = record.severity !== null && record.severity !== undefined;
-        
-        // Case status must be consult-approved to be a clinical case
-        const isClinicalCase = record.stage === 'consult-approved';
-        
-        return hasSeverity && isClinicalCase;
+        return record.stage === 'consult-approved' || record.stage === 'assessment-complete';
       });
       
       console.log('Filtered clinical cases:', filteredData);
@@ -120,21 +118,16 @@
           }
         }
         
-        // Map severity values to readable labels
-        let severityLabel = 'Unknown';
-        if (record.severity === 0) severityLabel = 'Minor';
-        else if (record.severity === 1) severityLabel = 'Major';
-        else if (record.severity === 2) severityLabel = 'Moderate';
-        else if (record.severity === 3) severityLabel = 'Critical';
-        else severityLabel = `Level ${record.severity}`;
+        // Use status directly (Fit for Duty, Unfit for Duty, etc.)
+        const statusLabel = record.status || 'Unknown';
         
         return {
           id: record.id,
           referral_name: record.referral_name || `${record.first_name || 'Unknown'} ${record.last_name || ''}`.trim() || 'Unknown',
           company: record.company || 'Unknown',
           timestamp: record.timestamp,
-          severity: severityLabel,
-          stage: record.stage,
+          status: statusLabel, // Using status column from assessments table
+          stage: record.stage, // Using stage column from assessments table
           referral_id: record.referral_id,
           selected_drugs: selectedDrugs,
           is_complete: record.stage === 'assessment-complete'
@@ -156,7 +149,7 @@
       return (
         (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
-        (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
+        (!filterCriteria.status || record.status?.toLowerCase().includes(filterCriteria.status.toLowerCase())) &&
         (!filterCriteria.stage || record.stage?.toLowerCase().includes(filterCriteria.stage.toLowerCase()))
       );
     });
@@ -166,7 +159,7 @@
     filterCriteria = {
       referral_name: '',
       company: '',
-      severity: '',
+      status: '',
       stage: ''
     };
     filteredCases = [...clinicalCases];
@@ -231,12 +224,12 @@
     });
   }
 
-  function getSeverityClass(severity: string | undefined) {
-    if (!severity) return '';
-    switch (severity.toLowerCase()) {
-      case 'minor': return 'severity-minor';
-      case 'moderate': return 'severity-moderate';
-      case 'major': return 'severity-major';
+  function getStatusClass(status: string | undefined) {
+    if (!status) return '';
+    switch (status.toLowerCase()) {
+      case 'fit for duty': return 'status-fit';
+      case 'unfit for duty': return 'status-unfit';
+      case 'requires further assessment': return 'status-pending';
       default: return '';
     }
   }
@@ -256,7 +249,8 @@
   }
 
   function showAlert(message: string) {
-    alert(message);
+    alertMessage = message;
+    showAlertModal = true;
   }
 
   function goToDashboard() {
@@ -268,23 +262,59 @@
     showDrugsModal = true;
   }
 
-  function markCaseComplete(caseId: number) {
-    const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
-    if (caseIndex !== -1) {
-      clinicalCases[caseIndex].is_complete = true;
-      clinicalCases[caseIndex].stage = 'assessment-complete';
-      filteredCases = [...clinicalCases];
+  async function markCaseComplete(caseId: number) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/assessments/${caseId}/stage`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ stage: 'consult-complete' })
+      });
 
+      if (!res.ok) {
+        const errorData = await res.json();
+        showAlert(errorData.error || 'Failed to update assessment stage');
+        return;
+      }
+
+      // Update local state only after successful API call
+      const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
+      if (caseIndex !== -1) {
+        clinicalCases[caseIndex].is_complete = true;
+        clinicalCases[caseIndex].stage = 'consult-complete';
+        filteredCases = [...clinicalCases];
+      }
+    } catch (err) {
+      console.error('Error updating assessment stage:', err);
+      showAlert('Failed to update assessment stage');
     }
   }
 
-  function markCaseIncomplete(caseId: number) {
-    const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
-    if (caseIndex !== -1) {
-      clinicalCases[caseIndex].is_complete = false;
-      clinicalCases[caseIndex].stage = 'consult-approved';
-      filteredCases = [...clinicalCases];
+  async function markCaseIncomplete(caseId: number) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/assessments/${caseId}/stage`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ stage: 'consult-approved' })
+      });
 
+      if (!res.ok) {
+        const errorData = await res.json();
+        showAlert(errorData.error || 'Failed to update assessment stage');
+        return;
+      }
+
+      // Update local state only after successful API call
+      const caseIndex = clinicalCases.findIndex(c => c.id === caseId);
+      if (caseIndex !== -1) {
+        clinicalCases[caseIndex].is_complete = false;
+        clinicalCases[caseIndex].stage = 'consult-approved';
+        filteredCases = [...clinicalCases];
+      }
+    } catch (err) {
+      console.error('Error updating assessment stage:', err);
+      showAlert('Failed to update assessment stage');
     }
   }
 
@@ -373,14 +403,13 @@
                 <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Company
                 </th>
-                <th on:click={() => sortBy('severity')} class="sortable typo-body" data-sort={sortColumn === 'severity' ? (sortAscending ? 'asc' : 'desc') : ''}>
-                  Severity
-                </th>
-                <th on:click={() => sortBy('stage')} class="sortable typo-body" data-sort={sortColumn === 'stage' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                <th on:click={() => sortBy('status')} class="sortable typo-body" data-sort={sortColumn === 'status' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Status
                 </th>
-                <th>Drugs</th>
-                <th>Actions</th>
+                <th on:click={() => sortBy('stage')} class="sortable typo-body" data-sort={sortColumn === 'stage' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Stage
+                </th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -396,9 +425,9 @@
                     {record.company || '—'}
                   </td>
                   <td class="typo-body">
-                    {#if record.severity}
-                      <span class="severity-pill {getSeverityClass(record.severity)}">
-                        {record.severity}
+                    {#if record.status}
+                      <span class="status-pill {getStatusClass(record.status)}">
+                        {record.status}
                       </span>
                     {:else}
                       —
@@ -414,20 +443,20 @@
                     {/if}
                   </td>
                   <td class="typo-body">
-                    <button class="button small" on:click={() => viewDrugs(record.selected_drugs)}>
-                      View Drugs ({record.selected_drugs?.length || 0})
-                    </button>
-                  </td>
-                  <td class="typo-body">
-                    {#if record.is_complete}
-                      <button class="button small secondary" on:click={() => markCaseIncomplete(record.id)}>
-                        Mark Incomplete
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                      <button class="button small" on:click={() => viewDrugs(record.selected_drugs)}>
+                        View Drugs ({record.selected_drugs?.length || 0})
                       </button>
-                    {:else}
-                      <button class="button small" on:click={() => markCaseComplete(record.id)}>
-                        Mark Complete
-                      </button>
-                    {/if}
+                      {#if record.is_complete}
+                        <button class="button small secondary" on:click={() => markCaseIncomplete(record.id)}>
+                          Mark Incomplete
+                        </button>
+                      {:else}
+                        <button class="button small" on:click={() => markCaseComplete(record.id)}>
+                          Mark Complete
+                        </button>
+                      {/if}
+                    </div>
                   </td>
                 </tr>
               {/each}
@@ -473,13 +502,13 @@
         </div>
 
         <div class="form-group">
-          <label for="filter-severity">Severity</label>
+          <label for="filter-status">Status</label>
           <input
-            id="filter-severity"
+            id="filter-status"
             type="text"
             class="input-base"
-            bind:value={filterCriteria.severity}
-            placeholder="Filter by severity..."
+            bind:value={filterCriteria.status}
+            placeholder="Filter by status..."
           />
         </div>
 
@@ -537,6 +566,24 @@
         
         <div class="form-actions">
           <button class="button secondary" on:click={() => showDrugsModal = false}>Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Alert Modal -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header">
+        <h3>Notification</h3>
+        <button class="close-button" on:click={() => showAlertModal = false}>×</button>
+      </div>
+      <div class="modal-content">
+        <p>{alertMessage}</p>
+        <div class="modal-buttons">
+          <button class="button small" on:click={() => showAlertModal = false}>OK</button>
         </div>
       </div>
     </div>
@@ -664,14 +711,9 @@
     width: 120px !important; /* Status - narrow as requested */
   }
 
-  .employer-table th:nth-child(6),
-  .employer-table td:nth-child(6) {
-    width: 120px !important; /* Drugs - narrow as requested */
-  }
-
   .employer-table th:last-child,
   .employer-table td:last-child {
-    width: 140px !important; /* Actions - narrow as requested */
+    width: 200px !important; /* Combined buttons column - wider to accommodate both buttons */
   }
 
   .employer-table th,
@@ -712,28 +754,27 @@
     gap: 1rem;
   }
 
-  /* Severity Pills */
-  .severity-pill {
+  /* Status Pills */
+  .status-pill {
     padding: 0.25rem 0.5rem;
     border-radius: 12px;
     font-size: 0.8rem;
     font-weight: 500;
-    text-transform: capitalize;
   }
 
-  .severity-minor {
+  .status-fit {
     background: #d4edda;
     color: #155724;
   }
 
-  .severity-moderate {
-    background: #fff3cd;
-    color: #856404;
-  }
-
-  .severity-major {
+  .status-unfit {
     background: #f8d7da;
     color: #721c24;
+  }
+
+  .status-pending {
+    background: #fff3cd;
+    color: #856404;
   }
 
   /* Case Status Pills */
@@ -742,7 +783,6 @@
     border-radius: 12px;
     font-size: 0.8rem;
     font-weight: 500;
-    text-transform: capitalize;
   }
 
   .case-status-awaiting {
@@ -830,6 +870,13 @@
 
   .modal-content {
     padding: 1.5rem;
+  }
+
+  .modal-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
   }
 
   .form-group {
@@ -864,28 +911,27 @@
     box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
   }
 
-  /* Severity Pills */
-  .severity-pill {
+  /* Status Pills */
+  .status-pill {
     padding: 0.25rem 0.5rem;
     border-radius: 12px;
     font-size: 0.8rem;
     font-weight: 500;
-    text-transform: capitalize;
   }
 
-  .severity-minor {
+  .status-fit {
     background: #d4edda;
     color: #155724;
   }
 
-  .severity-moderate {
-    background: #fff3cd;
-    color: #856404;
-  }
-
-  .severity-major {
+  .status-unfit {
     background: #f8d7da;
     color: #721c24;
+  }
+
+  .status-pending {
+    background: #fff3cd;
+    color: #856404;
   }
 
   /* Case Status Pills */
@@ -894,7 +940,6 @@
     border-radius: 12px;
     font-size: 0.8rem;
     font-weight: 500;
-    text-transform: capitalize;
   }
 
   .case-status-awaiting {
@@ -982,6 +1027,13 @@
 
   .modal-content {
     padding: 1.5rem;
+  }
+
+  .modal-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
   }
 
   .form-group {

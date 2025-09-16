@@ -102,7 +102,6 @@ app.use(cors({
 
 app.use(express.json());  // Body parser
 app.use('/uploads', express.static('uploads'));
-app.use('/reports/generated', express.static('reports/generated'));
 
 
 
@@ -1591,6 +1590,7 @@ app.post('/api/createReferral', async (req, res) => {
   try {
     let employerId = decoded.userId;
     let clientId;
+    let referrerCompanyName = null; // Store referrer's company name for email signature
 
     // Handle referrer selection for non-client users
     if (referrerId && (decoded.category === 'admin' || decoded.category === 'provider')) {
@@ -1630,6 +1630,7 @@ app.post('/api/createReferral', async (req, res) => {
         }
         employerId = referrerId;
         clientId = referrerResult.rows[0].company_id;
+        referrerCompanyName = referrerResult.rows[0].company_name; // Capture referrer's company name
         console.log(`🔍 [createReferral] Using selected referrer: ${referrerResult.rows[0].company_name} (ID: ${referrerId})`);
         console.log(`🔍 [createReferral] Set clientId to: ${clientId} for company: ${referrerResult.rows[0].company_name}`);
       }
@@ -1822,7 +1823,7 @@ app.post('/api/createReferral', async (req, res) => {
         ${accessCode ? `<p>Alternatively, visit the homepage and enter this code:</p>
         <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>` : ''}
         <p>Thanks,</p>
-        <p>The ${providerName} Team</p>
+        <p>The ${referrerCompanyName || providerName} Team</p>
       `
     });
 
@@ -2477,6 +2478,12 @@ function registerSendReportRoute(app) {
       referralToken,
       referralId: rawReferralId
     } = req.body;
+    
+    console.log('🔍 sendReport authentication debug:', {
+      hasToken: !!token,
+      hasReferralToken: !!referralToken,
+      hasRawReferralId: !!rawReferralId
+    });
 
     const levelValues = pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n)) : [];
     const hadSymptoms = responses && Object.values(responses).includes('Yes');
@@ -2498,7 +2505,7 @@ function registerSendReportRoute(app) {
 
     let email, first_name, last_name, date_of_birth, role, site, company = '', referrer = '';
     let referralId = null, userId = null, clientId = null, providerId = 1, providerName = 'ReadyMedGo';
-    let employerEmail = null;
+    let referrerEmail = null;
 
     try {
       if (token) {
@@ -2535,28 +2542,30 @@ function registerSendReportRoute(app) {
         date_of_birth = r.rows[0].date_of_birth;
         role = r.rows[0].role;
         site = r.rows[0].site_name || r.rows[0].site_id; // Use site name if available, otherwise fallback to site_id
-        const referral_email = r.rows[0].email; // Get email directly
+        const referral_email = r.rows[0].referral_email; // Get email directly
         
         console.log('🔍 Extracted referral_email:', referral_email);
 
-        // Use referral's email if available, otherwise try to get from employer
-        email = referral_email;
+        // Store referral's email separately - this is who should receive the report
+        const referralEmail = referral_email;
+        console.log('🔍 Stored referralEmail for report sending:', referralEmail);
         
         const emp = await client.query(
           `SELECT email, company, company_id, first_name, last_name
            FROM users WHERE id = $1`, [r.rows[0].referrer_id]
         );
         if (emp.rows.length) {
-          // Only use employer email if referral doesn't have one
-          if (!email) {
-            ({ email } = emp.rows[0]);
-          }
           ({ company, company_id: clientId } = emp.rows[0]);
           referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
           
-          // Store employer email for later use in sending referrer copy
-          employerEmail = emp.rows[0].email;
+          // Store referrer's email for later use in sending referrer copy
+          referrerEmail = emp.rows[0].email;
+          console.log('🔍 Stored referrerEmail for referrer copy:', referrerEmail);
         }
+        
+        // Set email to referral's email for the main email send
+        email = referralEmail;
+        console.log('🔍 Final email variable set to:', email);
       }
 
       if (!referralId && rawReferralId) referralId = rawReferralId;
@@ -2956,6 +2965,10 @@ function registerSendReportRoute(app) {
         
         const companySettings = companySettingsRes.rows[0] || {};
         sendReportToReferral = companySettings.send_report_to_referral === true; // Default to false if not set
+        console.log('🔍 Company settings for sendReportToReferral:', {
+          companySettings: companySettings,
+          sendReportToReferral: sendReportToReferral
+        });
       }
 
       const transporter = await getSmtpTransporter(providerId, client);
@@ -2980,24 +2993,32 @@ function registerSendReportRoute(app) {
 
       // Send report to the referral (person who took the test) - only if company setting allows it
       if (sendReportToReferral) {
+        console.log('📧 Sending report to referral at email:', email);
         await transporter.sendMail({
           from: fromAddress,
           to: email,
           subject: `Medication Assessment – Report ${reportType}`,
-          text: `Hi,\n\nPlease find attached your medication assessment report.\n\nRegards,\n${providerName}`,
+          text: `Hi,\n\nPlease find attached your medication assessment report.\n\nThanks,\n\nThe ${providerName} Team`,
           attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
         });
+        console.log('✅ Report sent to referral successfully');
+      } else {
+        console.log('⚠️ sendReportToReferral is false, skipping referral email');
       }
 
       // Also send a copy to the referrer (person who created the referral)
-      if (referralId && referrer && employerEmail) {
+      if (referralId && referrer && referrerEmail) {
+        console.log('📧 Sending report copy to referrer at email:', referrerEmail);
         await transporter.sendMail({
           from: fromAddress,
-          to: employerEmail,
+          to: referrerEmail,
           subject: `Medication Assessment Report Copy – ${first_name} ${last_name}`,
-          text: `Hi,\n\nPlease find attached a copy of ${first_name} ${last_name}'s medication assessment report.\n\nRegards,\n${providerName}`,
+          text: `Hi,\n\nPlease find attached a copy of ${first_name} ${last_name}'s medication assessment report.\n\nThanks,\n\nThe ${providerName} Team`,
           attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
         });
+        console.log('✅ Report copy sent to referrer successfully');
+      } else {
+        console.log('⚠️ Skipping referrer email - referralId:', referralId, 'referrer:', referrer, 'referrerEmail:', referrerEmail);
       }
 
       if (referralId) {
@@ -3098,7 +3119,7 @@ function registerSendReportRoute(app) {
             submitted_date = NOW()
            WHERE id = (
              SELECT id FROM assessments 
-             WHERE referral_id = $7 AND stage = 'awaiting-submission' AND is_active = true
+             WHERE referral_id = $7 AND is_active = true
              ORDER BY created_date DESC LIMIT 1
            )`,
           [
@@ -3472,80 +3493,6 @@ app.post('/api/generateTestReport', async (req, res) => {
  * /api/referralReports
  * Returns list of generated report files for a given referral
  **************************************************************************************************************************************************************************/
-app.get('/api/referralReports', async (req, res) => {
-  const token = req.cookies.session || req.cookies.token;
-  if (!token) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-
-  try {
-    const { referralId } = req.query;
-    if (!referralId) {
-      return res.status(400).json({ error: 'Missing referralId parameter' });
-    }
-
-    // Verify user has access to this referral
-    const decoded = jwt.verify(token, JWT_SECRET);
-    const userId = decoded.userId;
-
-    // Check if user has access to this referral
-    const accessCheck = await client.query(`
-      SELECT r.id, r.first_name, r.last_name, u.company_id, u.is_admin
-      FROM referrals r
-      LEFT JOIN users u ON r.referrer_id = u.id
-      WHERE r.id = $1
-    `, [referralId]);
-
-    if (accessCheck.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
-    }
-
-    const referral = accessCheck.rows[0];
-    
-    // Check access permissions
-    if (!referral.is_admin && referral.company_id !== decoded.company_id) {
-      return res.status(403).json({ error: 'Access denied' });
-    }
-
-    // Get list of generated report files for this referral
-    const reportsDir = path.join(__dirname, 'reports', 'generated');
-    const files = fs.readdirSync(reportsDir).filter(file => 
-      file.startsWith(`report_${referralId}_`) && file.endsWith('.docx')
-    );
-
-    const reportFiles = files.map(file => {
-      const stats = fs.statSync(path.join(reportsDir, file));
-      const parts = file.replace('.docx', '').split('_');
-      const reportType = parts[parts.length - 2]; // Second to last part
-      const timestamp = parts[parts.length - 1]; // Last part
-      
-      return {
-        id: file,
-        file_name: file,
-        severity: getSeverityFromReportType(parseInt(reportType)),
-        created_at: new Date(timestamp.replace(/-/g, ':')).toISOString(),
-        download_url: `/reports/generated/${file}`
-      };
-    });
-
-    // Sort by creation date (newest first)
-    reportFiles.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-    res.json(reportFiles);
-  } catch (err) {
-    console.error('Error fetching referral reports:', err);
-    res.status(500).json({ error: 'Server error fetching reports' });
-  }
-});
-
-// Helper function to map report type to severity
-function getSeverityFromReportType(reportType) {
-  if (reportType >= 0 && reportType <= 3) return 'Minor';
-  if (reportType >= 4 && reportType <= 7) return 'Moderate';
-  if (reportType >= 8 && reportType <= 11) return 'Major';
-  return 'Unknown';
-}
-
 app.post('/api/generateTestReport', async (req, res) => {
   const token = req.cookies.session || req.cookies.token;
   if (!token) {
@@ -8340,10 +8287,9 @@ app.post('/api/approve', async (req, res) => {
     );
 
     if (approved) {
-      // The database function process_approval already handles both consult and retest approvals:
-      // - For consult approvals: Updates referral status to 'assessment-complete' and sets can_submit = false
-      // - For retest approvals: Calls approve_retest() which handles the complete retest workflow
-      // So we don't need to do anything additional here
+      // The database function process_approval handles both consult and retest approvals:
+      // - For consult approvals: Updates assessment stage to 'consult-approved' and sets can_submit = true
+      // - For retest approvals: Calls approve_retest() which creates new assessment record and sets can_submit = true
       console.log(`✅ ${approvalType} approval processed by database function for referral ${referralId}`);
     } else {
       // Request rejected - mark as rejected stage and inactive
@@ -8355,6 +8301,8 @@ app.post('/api/approve', async (req, res) => {
          WHERE id = $2`,
         [rejectedStage, assessmentId]
       );
+      
+      console.log(`❌ ${approvalType} approval rejected for referral ${referralId}`);
     }
 
     res.json({ 
@@ -8364,6 +8312,39 @@ app.post('/api/approve', async (req, res) => {
   } catch (err) {
     console.error('/api/approve error:', err);
     res.status(500).json({ error: 'Server error processing approval' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * Update Assessment Stage
+ **************************************************************************************************************************************************************************/
+app.put('/api/assessments/:id/stage', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { id } = req.params;
+  const { stage } = req.body;
+
+  if (!stage) {
+    return res.status(400).json({ error: 'Stage is required' });
+  }
+
+  try {
+    const result = await client.query(
+      `UPDATE assessments 
+       SET stage = $1 
+       WHERE id = $2`,
+      [stage, id]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Assessment not found' });
+    }
+
+    res.json({ success: true, message: 'Assessment stage updated successfully' });
+  } catch (err) {
+    console.error('/api/assessments/:id/stage error:', err);
+    res.status(500).json({ error: 'Server error updating assessment stage' });
   }
 });
 

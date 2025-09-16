@@ -1,0 +1,1617 @@
+/*src/static/style.css */
+
+/* ==========================================================
+   0.  BASE & RESET
+   ========================================================== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;font-size:93.75%;/*15 px root*/}
+body{font-family:var(--font-body);line-height:1.35;background:#fafafa;color:#222}
+
+
+
+/* ==========================================================
+   1.  TYPOGRAPHY TOKENS  ——  override these per brand
+   ========================================================== */
+:root{
+  --font-title:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;
+  --font-body:Arial,Helvetica,sans-serif;
+
+  --size-title:2rem;        /* ≈32 px @15 px root */
+  --size-subtitle:1.6rem;   /* ≈24 px */
+  --size-body: 1rem;         /* 15 px */
+  --size-button:1rem;
+
+  --weight-title:700;
+  --weight-subtitle:600;
+  --weight-body:400;
+  --weight-button:700;
+}
+
+.typo-title   {font:var(--weight-title)   var(--size-title)/1   var(--font-title);text-align:center}
+.typo-subtitle{font:var(--weight-subtitle)var(--size-subtitle)/1 var(--font-title);text-align:center}
+.typo-body    {font:var(--weight-body)    var(--size-body)/1    var(--font-body);color:var(--color-black)}
+.typo-button  {font:var(--weight-button)  var(--size-button)/1   var(--font-title);text-transform:uppercase}
+
+
+
+/* ==========================================================
+   2.  CONTAINER & LAYOUT
+   ========================================================== */
+.content-container{width:100%;max-width:1200px;margin:0 auto;padding:8rem 1rem 1.25rem}
+.table-section{width:100%}
+.table-header-bar{display:flex;justify-content:space-between;align-items:center;width:100%;margin:0 auto .55rem}
+
+
+
+/* ==========================================================
+   3.  TABLES
+   ========================================================== */
+
+.employer-panel {
+  padding: 2rem 1rem 1rem 1rem;
+}
+
+.employer-table {
+  width: 100%;
+  /*margin: 0 auto 1.25rem; */
+  border-collapse: collapse;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(var(--color-white-rgb, 255, 255, 255), 0.85);
+}
+
+.employer-table th,
+.employer-table td {
+  padding: .55rem .8rem;
+  font-weight: normal;
+  text-align: left; /* ✅ forces all header and body cells left-aligned */
+  transition: background-color .2s;
+  border-bottom: 1px solid var(--color-border-divider, #ddd);
+  color: var(--color-company-text, #333);
+}
+
+.employer-table th {
+  background: var(--color-border-medium, #e6e6e6);
+  font-weight: 700;
+  letter-spacing: .05em;
+  font-size: 1rem;
+}
+
+.employer-table td.button-cell,
+.employer-table th.button-cell {
+  text-align: right; /* ✅ only these stay right-aligned */
+}
+
+.employer-table tbody tr {
+  border-bottom: 1px solid var(--color-border-divider);
+}
+
+.employer-table tbody tr:hover {
+  background-color: #e0e0e0;
+}
+
+.pb-5 {
+  padding-bottom: 1.25rem; /* or whatever value you want */
+}
+
+.pt-5 {
+  padding-top: 1.25rem; /* or whatever value you want */
+}
+
+
+
+
+.input-narrow {
+  max-width: 350px;
+}
+
+.align-left {
+  text-align: left;
+}
+
+
+/* ==========================================================
+   4.  BUTTONS & INPUTS
+   ========================================================== */
+.button.small{padding:.5rem .6rem;font-size:.85rem}
+.button.danger{background:#cc3232;box-shadow:0 4px 0 #962323}
+
+.input-base{width:100%;padding:.55rem .65rem;border:1px solid var(--color-border-light,#ccc);border-radius:4px;font:var(--weight-body) var(--size-body)/1 var(--font-body);transition:border-color .3s,box-shadow .3s;background:var(--color-white,#fff);color:#333;box-sizing:border-box}
+.input-base:focus{outline:none;border-color:var(--color-primary);box-shadow:0 0 0 2px rgba(var(--color-primary-rgb),.2)}
+.search-input{max-width:220px}
+
+
+/* ==========================================================
+   5.  UTILITIES
+   ========================================================== */
+.button-group{display:flex;align-items:center;gap:.5rem}
+.button-cell{text-align:right}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:1000}
+
+/* ==========================================================
+   Colours (expanded with all theme variables)
+   ========================================================== */
+:root {
+  /* Brand colors - these will be set by database branding */
+  /* --color-primary:           #ff6f00; */
+  /* --color-primary-hover:     #ffa040; */
+  /* --color-primary-dark:      #cc5600; */
+  /* --color-primary-neutral:   #d88c4d; */
+  /* --color-primary-light:     #e1e1e1; */    
+
+  /* --color-primary-rgb:       255, 111, 0; */
+
+  /* Brand backgrounds - these will be set by database branding */
+  /* --color-brand-bg:          #ffffff; */
+  /* --color-secondary-bg:      #f8f8f8; */
+
+  /* White & overlays */
+  --color-white:             #ffffff;
+  --color-white-rgb:         255, 255, 255;
+  --color-backdrop:          rgba(0, 0, 0, 0.4);
+
+  /* Text & muted */
+  --color-text-dark:         #333333;
+  --color-muted:             #777777;
+  --color-company-text:      #333333;
+  --color-black:             #000000;
+
+  /* Feedback / status */
+  --color-success-bg:        #e8f5e9;
+  --color-success-text:      #2e7d32;
+  --color-warning-bg:        #fff3cd;
+  --color-warning-text:      #856404;
+  --color-error-bg:          #f8d7da;
+  --color-error-text:        #721c24;
+
+  /* Dropdowns & inputs */
+  --color-dropdown-hover-bg: #fff3e0;
+  --color-input-success-bg:  #fff9f0;
+
+  /* Borders & dividers */
+  --color-border-light:      #cccccc;
+  --color-border-medium:     #eeeeee;
+  --color-border-divider:    #dddddd;
+
+  /* Radii */
+  --radius-sm:               5px;
+  --radius-md:               10px;
+  --radius-pill:             9999px;
+
+  /* Shadows */
+  --shadow-default:          0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+
+/* ==========================================================
+   U. INPUT-BASE UTILITY — shared text-control styling
+   ========================================================== */
+
+.input-base option {
+  color: #000;
+  background-color: #fff;
+}
+
+
+/* ==========================================================
+   U. CARD UTILITY — shared modal/form/login styling
+   ========================================================== */
+.card {
+  background-color: var(--color-white);
+  border-radius: 10px;
+  box-shadow: var(--shadow-default);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ==========================================================
+   U. TABLE LAYOUT UTILS — shared table and cell styling
+   ========================================================== */
+
+.table-header {
+  padding-left: 0;
+  margin-bottom: 10px;
+}
+
+.table-block {
+  max-width: 1500px;
+  margin-left: 100px;
+}
+
+
+
+/* ==========================================================
+   2.  GLOBAL RESET & LANDING “NEON” PAGE
+   ========================================================== */
+:global(html, body) {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background: var(--color-success-text);
+  color: var(--color-white);
+}
+
+.logo {
+  font-family: 'Impact', sans-serif;
+  font-size: 3.5rem; /* Base size */
+  letter-spacing: 2.5px;
+  color: var(--logo-primary-color, var(--color-muted));
+  text-transform: uppercase;
+  font-weight: 800;
+  text-shadow: 2px 2px 0px var(--logo-shadow-color, #000);
+  transition: transform 0.3s ease;
+}
+
+.logo:hover {
+  transform: scale(1.05);
+}
+
+.logo span {
+  color: var(--logo-secondary-color, var(--color-muted));
+  text-shadow: 2px 2px 0px var(--logo-shadow-color, #000);
+}
+
+.centered {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+
+
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+
+/* ==========================================================
+   3.  SEARCH-PAGE / RESULTS UTILITIES
+   ========================================================== */
+.search-container {
+  width: 100%;
+  max-width: 500px;
+  margin: 0 auto 20px;
+  border-radius: 25px;
+  position: relative;
+  transition: box-shadow 0.3s;
+}
+
+.search-container:hover,
+.search-container:focus-within {
+  box-shadow: 0 0 0 3px rgba(var(--color-white-rgb), 0.5);
+}
+
+.search-container input {
+  width: 100%;
+  border-radius: 25px;
+  transition: border-radius 0.8s ease;
+}
+
+.search-container.has-dropdown input {
+  border-radius: 25px 25px 0 0;
+  transition-delay: -0.75s;
+}
+
+.dropdown {
+  width: 100%;
+  background: var(--color-white);
+  max-height: 250px;
+  overflow-y: auto;
+  border-radius: 0 0 25px 25px;
+  margin: 0;
+  list-style: none;
+  padding: 0;
+  text-align: left;
+}
+
+.dropdown li {
+  padding: 12px 20px;
+  cursor: pointer;
+  color: #333;
+  font: var(--weight-body) var(--size-body)/1 var(--font-body); /* add this line */
+}
+
+
+.dropdown li:hover {
+  background: var(--color-dropdown-hover-bg);
+  color: var(--color-primary-neutral);
+}
+
+/* ==========================================================
+   4.  UNIVERSAL FORM LAYOUT   (cards, inputs, questionnaire)
+   ========================================================== */
+
+/* —— full-screen form wrapper —— */
+.form-screen {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6rem 1rem 6rem;
+  min-height: 100vh;
+  background: var(--color-white);
+  box-sizing: border-box;
+}
+
+/* —— main card —— */
+.form-card {
+  color: var(--color-black);
+  padding: 32px;
+  border-radius: 20px;
+  box-shadow: var(--shadow-default);
+  max-width: 600px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.form-card h2     { margin-bottom: 16px; }
+
+.fallback-fields h2 {
+  margin-bottom: 20px;
+}
+.subtitle         { margin-bottom: 20px; }
+
+/* —— shared inputs inside form cards —— */
+.form-card input,
+.form-card select,
+.form-card textarea {
+  width: 100%;
+  background: var(--color-input-success-bg);
+  border: 1px solid var(--color-border-light);
+}
+
+.form-card label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.form-card .form-group {
+  margin-top: 4px;
+  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.input-label {
+  display: block;
+  margin-top: 0.1px;
+  margin-bottom: 0.1px;
+  font-weight: 600;
+  color: #333;
+  text-align: left;
+}
+
+.input-label::after {
+  content: " *";
+  color: #cc3232;
+  font-weight: bold;
+}
+
+.input-label:has(+ input:not([required]))::after,
+.input-label:has(+ select:not([required]))::after,
+.input-label:has(+ textarea:not([required]))::after {
+  content: " (optional)";
+  color: #666;
+  font-weight: normal;
+}
+
+/* Manual override for site field labels that should show (optional) */
+.site-optional::after {
+  content: " (optional)" !important;
+  color: #666 !important;
+  font-weight: normal !important;
+}
+
+
+
+
+/* ==========================================================
+   Questionnaire rows
+   ========================================================== */
+
+/* ① grid: question | Yes | No  (stretch row full width) */
+.form-card .question-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 70px 70px;
+  align-items: center;
+  column-gap: 10px;
+  margin: 18px 0;
+}
+
+/* ② question text on left */
+.form-card .question-row > span {
+  padding-right: 12px;
+  text-align: left;
+  word-break: break-word;
+}
+
+/* ③ generic label defaults */
+.form-card .question-row label {
+  font-weight: normal;
+  cursor: pointer;
+}
+
+/* ④ right-align the Yes / No labels when .radio-align is used */
+.form-card .question-row label.radio-align {
+  justify-content: flex-end;   /* pushes text + radio to right edge */
+}
+
+/* ==========================================================
+   5.  UNIVERSAL RAISED BUTTON (REPLACES .pill-button)
+   ========================================================== */
+button {
+  background: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: 9999px;
+  padding: 10px 20px;
+  width: auto;
+  font: var(--weight-button) var(--size-button)/1 var(--font-title);
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--color-primary-dark);
+  transition: background 0.3s, transform 0.1s, box-shadow 0.1s;
+}
+
+button:hover {
+  background-color: var(--color-primary-hover);
+}
+
+button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--color-primary-dark);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Optional Utility Class to centre button */
+.center-button {
+  display: block;
+  margin: 20px auto 0 auto;
+}
+
+/* Class for "a tag" buttons (buttons that take the user to another link) */
+a.button {
+  display: inline-block;
+  text-align: center;
+  background: var(--color-primary);
+  color: var(--color-white);
+  text-decoration: none;
+  border: none;
+  border-radius: 9999px;
+  padding: 10px 20px;
+  width: auto;
+  font: var(--weight-button) var(--size-button)/1 var(--font-title);
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--color-primary-dark);
+  transition: background 0.3s, transform 0.1s, box-shadow 0.1s;
+}
+
+a.button:hover {
+  background-color: var(--color-primary-hover);
+}
+
+a.button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--color-primary-dark);
+}
+
+/* ==========================================================
+   6.  HOME PAGE STYLES
+   ========================================================== */
+
+.top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 25px;
+  min-height: 100px;
+  background-color: var(--color-primary-light);
+  width: 100vw;
+  box-sizing: border-box;
+}
+
+/* When status bar is present, adjust top bar position */
+body.has-status-bar .top-bar {
+  top: 21px;
+}
+
+/* When status bar is present, adjust content container padding */
+body.has-status-bar .content-container {
+  padding-top: 8rem;
+}
+
+/* When no status bar, use consistent padding */
+body:not(.has-status-bar) .content-container {
+  padding-top: 8rem;
+}
+
+/* Left section: access code pill */
+.top-bar-left {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* Right section: logout button */
+.top-bar-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* More menu dropdown styles */
+.more-menu-container {
+  position: relative;
+  display: inline-block;
+  z-index: 1002;
+}
+
+.more-button {
+  background: var(--color-primary);
+  color: var(--color-white, #fff);
+  border: none;
+  border-radius: 9999px;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--color-primary-dark);
+  transition: background 0.3s, transform 0.1s, box-shadow 0.1s;
+  text-transform: uppercase;
+}
+
+.more-button:hover {
+  background: var(--color-primary-dark);
+  transform: translateY(1px);
+  box-shadow: 0 3px 0 var(--color-primary-dark);
+}
+
+.more-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 5px;
+  background: var(--color-white, #fff);
+  border: 1px solid var(--color-primary);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  min-width: 200px;
+  z-index: 1003;
+  overflow: hidden;
+  display: block;
+  transition: all 0.2s ease;
+  pointer-events: auto;
+}
+
+.dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  background: transparent !important;
+  border: none !important;
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--color-text-dark, #333);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-bottom: 1px solid var(--color-border-light, #eee);
+  box-shadow: none !important;
+  text-transform: none !important;
+  border-radius: 0 !important;
+  font-family: var(--font-body);
+  font-weight: 400;
+  line-height: 1.4;
+  pointer-events: auto;
+  position: relative;
+  z-index: 1004;
+}
+
+.dropdown-item:last-child {
+  border-bottom: none;
+}
+
+.dropdown-item:hover {
+  background-color: var(--color-primary);
+  color: var(--color-white, #fff);
+  transform: translateX(2px);
+}
+
+.dropdown-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 999;
+  background: transparent;
+}
+
+/* Pill that wraps access code and copy button */
+.access-code-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--color-white);
+  border-radius: 25px;
+  box-shadow: var(--shadow-default);
+  max-width: fit-content;
+}
+
+  .report-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    margin: 8px 0;
+    background: var(--color-white);
+    border-radius: 25px;
+    box-shadow: var(--shadow-default);
+  }
+  .report-pill img {
+    flex: 0 0 auto;
+  }
+
+/* Optional sub top bar for page titles */
+.sub-top-bar {
+  width: 90%;
+  margin: 100px auto 20px auto; /* clears fixed top bar */
+  background-color: var(--color-white);
+  color: var(--color-text-dark);
+  border-bottom: 1px solid var(--color-border-light);
+  padding: 12px 20px;
+  font: var(--weight-subtitle) var(--size-subtitle)/1 var(--font-title);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+}
+
+
+.card-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 80vh;
+}
+
+.login-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 2rem;
+}
+
+
+.divider {
+  width: 100%;
+  border: none;
+  border-top: 1px solid black;
+  margin: 10px 0;
+}
+
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 10px 25px;
+  min-height: 50px;
+  background-color: var(--color-primary-light);
+  color: var(--color-white);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  font-family: var(--font-body);
+}
+
+.bottom-bar a {
+  color: var(--color-white);
+  text-decoration: none;
+}
+
+.bottom-bar a:hover {
+  text-decoration: underline;
+}
+
+.bottom-link {
+  color: var(--color-white);
+  text-decoration: underline;
+  font-size: 14px;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.bottom-link:hover {
+  opacity: 0.8;
+}
+
+
+
+.access-input {
+  width: 250px;
+  border-radius: 10px;      /* override default 5px */
+  font-size: 1em;           /* unique */
+}
+
+
+/* stack inputs & button inside the login-card’s form */
+.card.login-card > form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;      /* same spacing as your other card */
+  width: 100%;    /* so the access-input width still works */
+}
+
+/* ==========================================================
+   7. LOGIN STATUS INDICATORS (spinner / check / cross)
+   ========================================================== */
+.spinner {
+  border: 4px solid rgba(0, 0, 0, 0.1);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border-left-color: var(--color-primary);
+  animation: spin 1s linear infinite;
+  margin: auto;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.status-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.status-wrapper {
+  margin: 20px 0;
+}
+
+.checkmark,
+.crossmark {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.checkmark {
+  stroke: var(--color-primary);
+  stroke-width: 4;
+}
+
+.crossmark {
+  stroke: #ff4b4b;
+  stroke-width: 6;
+}
+
+.shake {
+  animation: shake 0.6s ease;
+}
+
+@keyframes shake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}
+
+/* ==========================================================
+   8. DASHBOARD PAGE STYLES
+   ========================================================== */
+
+.interaction-details {
+  border: 1px solid var(--color-border-light);
+  padding: 10px;
+  background-color: rgba(var(--color-white-rgb), 0.9);
+}
+
+.last-dropdown td.interaction-details {
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+.slide-container {
+  overflow: hidden;
+  display: block;
+}
+
+
+.interaction-table {
+  margin: 0;
+  background-color: var(--color-white);
+  color: var(--color-black);
+  width: auto;
+}
+
+.interaction-table th,
+.interaction-table td {
+  padding: 8px 12px;
+  border: none;
+}
+
+.interaction-table th:not(:last-child),
+.interaction-table td:not(:last-child) {
+  border-right: 1px solid var(--color-border-light);
+}
+
+.severity-pill {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 1.2rem;
+  font-weight: bold;
+  min-width: 30px;
+  text-align: center;
+  background-color: #777;
+  color: var(--color-white);
+}
+.severity-pill.Minor {
+  background-color: #b1fab1;
+  color: #105c0d;
+}
+.severity-pill.Moderate {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+.severity-pill.Major {
+  background-color: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+.severity-pill.Unknown {
+  background-color: var(--color-border-light);
+  color: var(--color-white);
+}
+
+.stacked-arrows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.arrow-top {
+  font-size: 1.2rem;
+  line-height: 0.5;
+  margin-bottom: 1px;
+}
+.arrow-bottom {
+  font-size: 1.2rem;
+  line-height: 0;
+  padding: 0px 0px 5px 0px;
+}
+
+.drug-pair {
+  display: flex;
+  align-items: center;
+}
+
+.drug-name {
+  color: var(--color-company-text);
+  font-size: 1rem;
+  margin: 0 4px;
+}
+
+
+
+/* Allow text to wrap in a cell */
+.wrap {
+  white-space: normal !important;
+  word-break: break-word;
+}
+
+/* Prevent text wrapping and truncate if needed */
+.nowrap {
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+/* ==========================================================
+   9.  TOOL-PAGE  –  Search bar + Selected-drug pills
+   ========================================================== */
+
+/* Shared container so search bar & pills share the same width */
+.drug-tool-container         { max-width:500px; width:100%; margin:0 auto; }
+
+/* -------- Search-container (unchanged) is elsewhere -------- */
+
+/* -------- Selected-drugs list -------- */
+.selected-drugs              { width:100%; margin:32px 0; }
+.selected-drugs h3           { margin-bottom: 1.25rem; }
+.selected-drugs ul           { list-style:none; padding:0; margin:0;
+                                display:flex; flex-direction:column; gap:32px; width:100%; }
+.selected-drugs ul li        { 
+                                width: 100%; 
+                                margin: 0; 
+                                padding: 0;
+                                /* Ensure each list item has its own stacking context */
+                                position: relative;
+                                z-index: auto;
+                                /* Prevent any interference between list items */
+                                isolation: isolate;
+                                /* Ensure proper spacing and no overlap */
+                                margin-bottom: 32px;
+                              }   /* each <li> spans full width */
+
+/* Remove the gap from ul since we're handling it in li */
+.selected-drugs ul           { list-style:none; padding:0; margin:0;
+                                display:flex; flex-direction:column; gap:0; width:100%; }
+
+/* -------- Individual pill -------- */
+.drug-pill                   { 
+                                background: var(--color-white); 
+                                border-radius: 25px;
+                                padding: 20px; 
+                                width: 100%; 
+                                box-sizing: border-box; 
+                                position: relative;
+                                overflow: visible;
+                              }
+
+
+
+
+
+
+
+/* Inner two-column layout */
+.pill-content                { display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; }
+.pill-content .row + .row {
+  margin-top: 50px;
+}
+
+
+/* Left column: drug name + sub-text  (wraps as needed) */
+.name-col                    { flex:1 1 0%;          /* can shrink */ 
+                                min-width:0;          /* allows wrapping */
+                                word-break:break-word; }
+
+.pill-subtext                { display:block; margin-top:8px; font-size:0.9rem; }
+
+/* Right column: fixed width (Remove + radios) */
+.actions-col                 { flex:0 0 140px;       /* never wider or smaller */
+                                display:flex; flex-direction:column; align-items:flex-end; gap:12px; }
+
+/* Radio buttons in a row */
+.radio-group                 { display:flex; gap:10px; justify-content:flex-end; }
+
+/* Ensure radio buttons render consistently */
+.radio-group input[type="radio"] {
+  margin: 0;
+  cursor: pointer;
+}
+
+.radio-group label {
+  cursor: pointer;
+  user-select: none;
+}
+
+/* -------- Utilities already present -------- */
+.absolute-top-left           { position:absolute; top:20px; left:20px; z-index:999; }
+
+.success-message             { background:var(--color-success-bg); color:var(--color-success-text);
+                                text-align:center; padding:6px 12px; border-radius:8px;
+                                max-width:150px; margin:0 auto 10px; font-weight:bold; }
+
+.modal-window                { padding:15px; min-width:240px; }
+.modal-window h3             { margin:0 0 10px; text-align:center; }
+.modal-window input          { width:90%; text-align:center; margin-bottom:10px; }
+.modal-buttons               { display:flex; gap:10px; margin-top:10px; }
+
+/* Enhanced modal styling for error dialogs */
+.modal-window.error-modal {
+  background: white;
+  border-radius: 8px;
+  padding: 2rem;
+  max-width: 500px;
+  width: 90%;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+}
+
+.modal-content {
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.modal-buttons.error-buttons {
+  justify-content: center;
+  gap: 1rem;
+}
+
+/* ==========================================================
+   TOOL PAGE  –  Referral mode styling
+   ========================================================== */
+/* Add space below referral mode active message */
+.referral-mode-message {
+  margin-bottom: 1.5rem;
+}
+
+/* ==========================================================
+   HOME PAGE  –  Fallback fields for client-specific access codes
+   ========================================================== */
+.fallback-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 1rem;
+  position: relative;
+}
+
+.close-button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 var(--color-primary-dark);
+  transition: background 0.3s, transform 0.1s, box-shadow 0.1s;
+  z-index: 10;
+}
+
+.close-button:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.cancel-button {
+  margin-top: 25px;
+  background: #666;
+  box-shadow: 0 2px 0 #444;
+}
+
+.fallback-fields .button:not(.cancel-button) {
+  margin-top: 15px;
+}
+
+.cancel-button:hover {
+  background-color: #777;
+}
+
+.cancel-button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #444;
+}
+
+.pill-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 16px 16px; /* Increased from 8px to 16px for more space between rows */
+  align-items: center;
+}
+
+
+
+
+
+
+.cell.remove {
+  justify-self: end;
+}
+
+/* Ensure remove button renders consistently */
+.cell.remove button {
+  background: var(--color-danger, #dc3545);
+  color: var(--color-white, #fff);
+  border: none;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.cell.remove button:hover {
+  background: var(--color-danger-hover, #c82333);
+}
+
+.cell.subtext {
+  font-size: 0.9rem;
+  color: var(--color-muted);
+}
+
+.cell.radios {
+  justify-self: end;
+}
+
+.cell.name {
+  font-weight: bold;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 0.9rem; /* Match the size of the subtext */
+  justify-self: start; /* Align to the left like the subtext */
+  justify-content: flex-start; /* Override flex alignment */
+}
+
+/* Ensure all cells render consistently */
+.cell {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+}
+
+/* Table sorting arrows - prevents layout shifts and provides stylish appearance */
+.sortable {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.sortable:hover {
+  background-color: #f5f5f5;
+}
+
+/* Always reserve space for arrows to prevent layout shifts */
+.sortable::after {
+  content: '↕';
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #ccc;
+  font-size: 12px;
+  font-weight: bold;
+  opacity: 0.6;
+  transition: all 0.2s ease;
+  pointer-events: none;
+}
+
+/* Active sorting states */
+.sortable[data-sort="asc"]::after {
+  content: '▲';
+  color: #007bff;
+  opacity: 1;
+  font-size: 14px;
+}
+
+.sortable[data-sort="desc"]::after {
+  content: '▼';
+  color: #007bff;
+  opacity: 1;
+  font-size: 14px;
+}
+
+/* Hover effect for arrows */
+.sortable:hover::after {
+  opacity: 0.8;
+  color: #666;
+}
+
+.sortable[data-sort="asc"]:hover::after,
+.sortable[data-sort="desc"]:hover::after {
+  color: #0056b3;
+}
+
+/* Ensure table headers have enough padding for arrows */
+.sortable {
+  padding-right: 30px !important;
+}
+
+/* ==========================================================
+   MOBILE RESPONSIVENESS
+   ========================================================== */
+
+/* Mobile-first responsive design */
+@media (max-width: 768px) {
+  /* Top bar adjustments */
+  .top-bar {
+    padding: 0.5rem 1rem;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: auto;
+    min-height: 80px;
+  }
+
+  .top-bar-left,
+  .top-bar-right {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .top-bar .button {
+    font-size: 0.9rem;
+    padding: 0.5rem 1rem;
+    min-width: auto;
+  }
+
+  .logo {
+    font-size: 1.5rem;
+    order: -1;
+  }
+
+  /* Container adjustments */
+  .container {
+    padding: 1rem;
+    min-height: calc(100vh - 120px);
+  }
+
+  .card-wrapper {
+    height: auto;
+    min-height: 60vh;
+    padding: 1rem 0;
+  }
+
+  .login-card {
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  /* Form adjustments */
+  .form-screen {
+    padding: 5rem 1rem 2rem;
+    min-height: calc(100vh - 80px);
+  }
+
+  .form-card {
+    padding: 1.5rem;
+    margin: 0 1rem;
+    width: calc(100% - 2rem);
+    max-width: none;
+  }
+
+  /* Input adjustments */
+  .access-input {
+    width: 100%;
+    max-width: 300px;
+    font-size: 16px; /* Prevents zoom on iOS */
+  }
+
+  .input-base {
+    width: 100%;
+    max-width: 300px;
+    font-size: 16px;
+  }
+
+  /* Button adjustments */
+  .button {
+    width: 100%;
+    max-width: 300px;
+    padding: 0.75rem 1rem;
+    font-size: 1rem;
+  }
+
+  /* Fallback fields adjustments */
+  .fallback-fields {
+    width: 100%;
+  }
+
+  .fallback-fields input,
+  .fallback-fields select {
+    width: 100%;
+    max-width: 300px;
+    margin-bottom: 1rem;
+  }
+
+  .fallback-fields label {
+    display: block;
+    text-align: left;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+  }
+
+  /* Modal adjustments */
+  .modal-window {
+    margin: 1rem;
+    width: calc(100% - 2rem);
+    max-width: none;
+    padding: 1.5rem;
+  }
+
+  .modal-buttons {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .modal-buttons .button {
+    width: 100%;
+    max-width: none;
+  }
+
+  /* Tool page specific */
+  .search-container {
+    max-width: 100%;
+    margin: 0 1rem 20px;
+  }
+
+  .search-container input {
+    font-size: 16px;
+  }
+
+  .dropdown {
+    margin: 0 1rem;
+    max-height: 200px;
+  }
+
+  /* Questionnaire specific */
+  .question-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .question-row > span {
+    text-align: left;
+    width: 100%;
+  }
+
+  .question-row label {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Drug selection adjustments */
+  .selected-drugs {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .drug-item {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .drug-item .drug-info {
+    width: 100%;
+  }
+
+  .drug-item .drug-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Tool page specific components */
+  .drug-pill {
+    width: 100%;
+    margin-bottom: 1rem;
+  }
+
+  .pill-grid {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .pill-grid .cell {
+    text-align: left;
+    padding: 0.5rem;
+  }
+
+  .pill-grid .cell.name {
+    font-weight: bold;
+    border-bottom: 1px solid #ddd;
+  }
+
+  .pill-grid .cell.radios {
+    display: flex;
+    gap: 1rem;
+  }
+
+  .radio-group {
+    display: flex;
+    gap: 1rem;
+  }
+
+  .radio-group label {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  /* Interaction results */
+  .interaction-results {
+    margin: 1rem;
+  }
+
+  .interaction-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .interaction-row .severity-pill {
+    align-self: flex-start;
+  }
+
+  .interaction-row .drug-name {
+    font-weight: bold;
+  }
+
+  .interaction-row .arrow {
+    align-self: center;
+    font-size: 1.2rem;
+  }
+
+  /* Buttons container */
+  .buttons {
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0 1rem;
+  }
+
+  .buttons .button {
+    width: 100%;
+    max-width: none;
+  }
+
+  /* Search and dropdown improvements */
+  .search-container {
+    margin: 0 1rem 1rem;
+  }
+
+  .search-container input {
+    padding: 0.75rem 1rem;
+    font-size: 16px;
+  }
+
+  .dropdown {
+    margin: 0 1rem;
+    max-height: 200px;
+    border-radius: 0 0 15px 15px;
+  }
+
+  .dropdown li {
+    padding: 0.75rem 1rem;
+    min-height: 44px;
+  }
+}
+
+/* Extra small devices */
+@media (max-width: 480px) {
+  .top-bar {
+    padding: 0.25rem 0.5rem;
+  }
+
+  .logo {
+    font-size: 1.3rem;
+  }
+
+  .container {
+    padding: 0.5rem;
+  }
+
+  .login-card {
+    padding: 1rem;
+  }
+
+  .form-card {
+    padding: 1rem;
+    margin: 0 0.5rem;
+    width: calc(100% - 1rem);
+  }
+
+  .access-input,
+  .input-base,
+  .button {
+    max-width: 100%;
+  }
+
+  .fallback-fields input,
+  .fallback-fields select {
+    max-width: 100%;
+  }
+
+  .modal-window {
+    margin: 0.5rem;
+    width: calc(100% - 1rem);
+    padding: 1rem;
+  }
+}
+
+/* Landscape orientation adjustments */
+@media (max-width: 768px) and (orientation: landscape) {
+  .top-bar {
+    flex-direction: row;
+    height: 60px;
+    min-height: 60px;
+  }
+
+  .container {
+    min-height: calc(100vh - 80px);
+  }
+
+  .form-screen {
+    padding: 4rem 1rem 1rem;
+    min-height: calc(100vh - 60px);
+  }
+}
+
+/* Ensure touch-friendly interactions on mobile */
+@media (max-width: 768px) {
+  .button,
+  input[type="checkbox"],
+  input[type="radio"],
+  select {
+    min-height: 44px; /* iOS minimum touch target */
+  }
+
+  .dropdown li {
+    min-height: 44px;
+    padding: 12px 16px;
+  }
+
+  /* Prevent horizontal scrolling on mobile */
+  body {
+    overflow-x: hidden;
+  }
+
+  /* Ensure proper spacing for mobile keyboards */
+  .container,
+  .form-screen {
+    padding-bottom: 2rem;
+  }
+}
+
+/* Modal form styling */
+.modal-window .form-group {
+  margin-bottom: 1rem;
+}
+
+.modal-window .form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  color: var(--color-black);
+}
+
+.modal-window .form-group input,
+.modal-window .form-group select {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.modal-window .form-group input:focus,
+.modal-window .form-group select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.2);
+}
+
+

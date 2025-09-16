@@ -408,101 +408,102 @@
 
     <form on:submit|preventDefault={createReferral}>
       <div class="form-grid">
-        <div class="form-column">
-          <div class="form-group">
-            <label class="typo-body input-label" for="firstName">First Name</label>
-            <input id="firstName" class="input-base typo-body" bind:value={firstName} required />
-          </div>
-
-          <div class="form-group">
-            <label class="typo-body input-label" for="role">Role</label>
-            <input id="role" class="input-base typo-body" bind:value={role} />
-          </div>
-
-          <div class="form-group">
-            <label class="typo-body input-label" for="email">Email</label>
-            <input id="email" class="input-base typo-body" type="email" bind:value={email} required />
-          </div>
-
-          <div class="form-group">
-            <label class="typo-body input-label" for="dateOfBirth">Date of Birth</label>
-            <input id="dateOfBirth" class="input-base typo-body" type="date" bind:value={dateOfBirth} required />
-          </div>
+        <!-- Row 1: First Name, Last Name -->
+        <div class="form-group">
+          <label class="typo-body input-label" for="firstName">First Name</label>
+          <input id="firstName" class="input-base typo-body" bind:value={firstName} required />
+        </div>
+        <div class="form-group">
+          <label class="typo-body input-label" for="lastName">Last Name</label>
+          <input id="lastName" class="input-base typo-body" bind:value={lastName} required />
         </div>
 
-        <div class="form-column">
-          <div class="form-group">
-            <label class="typo-body input-label" for="lastName">Last Name</label>
-            <input id="lastName" class="input-base typo-body" bind:value={lastName} required />
-          </div>
+        <!-- Row 2: Role, Company -->
+        <div class="form-group">
+          <label class="typo-body input-label" for="role">Role</label>
+          <input id="role" class="input-base typo-body" bind:value={role} />
+        </div>
+        <div class="form-group">
+          <label class="typo-body input-label" for="company">Company</label>
 
-          <div class="form-group">
-            <label class="typo-body input-label" for="company">Company</label>
-
-            {#if isAdmin && !companyAccessCodeMode}
-              <div class="company-input-wrapper">
-                <input
-                  id="company"
-                  class="input-base typo-body"
-                  placeholder="Type to search or enter new"
-                  bind:value={clientSearch}
-                  on:input={fetchClientSuggestions}
-                  required
-                  disabled={!!clientName}
-                />
-                {#if clientName}
-                            <button 
-                  type="button"
-                  class="remove-company-btn" 
-                  on:click={() => { clientName = ''; clientSearch = ''; }}
-                  title="Remove selected company"
-                  aria-label="Remove selected company"
-                >
-                  ×
-                </button>
-                {/if}
-              </div>
-              
-              {#if clientSuggestions.length > 0}
-                <div class="suggestions" use:clickOutside={() => clientSuggestions = []}>
-                  {#each clientSuggestions as suggestion}
-                    <div 
-                      class="suggestion-item typo-body" 
-                      on:click={() => selectClient(suggestion)}
-                      on:keydown={(e) => e.key === 'Enter' && selectClient(suggestion)}
-                      tabindex="0"
-                      role="button"
-                    >
-                      {suggestion}
-                    </div>
-                  {/each}
-                </div>
+          {#if isAdmin && !companyAccessCodeMode}
+            <div class="company-input-wrapper">
+              <input
+                id="company"
+                class="input-base typo-body"
+                placeholder="Type to search or enter new"
+                bind:value={clientSearch}
+                on:input={fetchClientSuggestions}
+                required
+                disabled={!!clientName}
+              />
+              {#if clientName}
+                          <button 
+                type="button"
+                class="remove-company-btn" 
+                on:click={() => { clientName = ''; clientSearch = ''; }}
+                title="Remove selected company"
+                aria-label="Remove selected company"
+              >
+                ×
+              </button>
               {/if}
-            {:else}
-              <input id="company" class="input-base typo-body" value={userCompany} readonly required />
-            {/if}
-          </div>
-
-          {#if showReferrerField}
-            <div class="form-group">
-              <label class="typo-body input-label optional" for="referrer">Referrer</label>
-              <select id="referrer" class="input-base typo-body" bind:value={selectedReferrerId}>
-                <option value="">Select a referrer</option>
-                {#each referrerOptions as referrer}
-                  <option value={referrer.id}>
-                    {referrer.first_name} {referrer.last_name} - {referrer.company_name}
-                  </option>
+            </div>
+            
+            {#if clientSuggestions.length > 0}
+              <div class="suggestions" use:clickOutside={() => clientSuggestions = []}>
+                {#each clientSuggestions as suggestion}
+                  <div 
+                    class="suggestion-item typo-body" 
+                    on:click={() => selectClient(suggestion)}
+                    on:keydown={(e) => e.key === 'Enter' && selectClient(suggestion)}
+                    tabindex="0"
+                    role="button"
+                  >
+                    {suggestion}
+                  </div>
                 {/each}
-              </select>
+              </div>
+            {/if}
+          {:else}
+            <div class="company-input-wrapper">
+              <input id="company" class="input-base typo-body" value={userCompany} readonly required />
             </div>
           {/if}
+        </div>
 
+        <!-- Row 3: Email, Referrer (if shown) -->
+        <div class="form-group">
+          <label class="typo-body input-label" for="email">Email</label>
+          <input id="email" class="input-base typo-body" type="email" bind:value={email} required />
+        </div>
+        {#if showReferrerField}
           <div class="form-group">
-            <label class="typo-body input-label optional" for="site">Site</label>
+            <label class="typo-body input-label optional" for="referrer">Referrer</label>
+            <select id="referrer" class="input-base typo-body" bind:value={selectedReferrerId}>
+              <option value="">Select a referrer</option>
+              {#each referrerOptions as referrer}
+                <option value={referrer.id}>
+                  {referrer.first_name} {referrer.last_name} - {referrer.company_name}
+                </option>
+              {/each}
+            </select>
+          </div>
+        {:else}
+          <!-- Empty div to maintain grid layout when referrer field is not shown -->
+          <div class="form-group"></div>
+        {/if}
+
+        <!-- Row 4: Date of Birth, Site -->
+        <div class="form-group">
+          <label class="typo-body input-label" for="dateOfBirth">Date of Birth</label>
+          <input id="dateOfBirth" class="input-base typo-body" type="date" bind:value={dateOfBirth} required />
+        </div>
+        <div class="form-group">
+          <label class="typo-body input-label optional" for="site">Site</label>
+          <div class="site-field-container">
             {#if !clientName}
-              <small class="typo-caption" style="color: #666; margin-top: 0.25rem; display: block;">
-                Select a company first to choose a site
-              </small>
+              <small class="typo-caption site-hint">Select a company first to choose a site</small>
             {/if}
             
             {#if companyAccessCodeMode && siteSuggestions.length > 0}
@@ -522,10 +523,9 @@
               <!-- Normal mode: Show select dropdown -->
               <select 
                 id="site"
-                class="input-base typo-body"
+                class="input-base typo-body site-select"
                 bind:value={site}
                 disabled={!clientName}
-                style={!clientName ? "background-color: #f5f5f5; color: #666;" : ""}
               >
                 <option value="">Select a site</option>
                 {#each siteSuggestions as suggestion}
@@ -583,12 +583,32 @@
 <style>
   .company-input-wrapper {
     position: relative;
+    min-height: 40px; /* Ensure consistent height */
+  }
+
+  .site-field-container {
+    position: relative;
+    min-height: 40px; /* Reserve space for consistent layout */
+  }
+
+  .site-hint {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    color: #666;
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    z-index: 1;
+  }
+
+  .site-select:disabled {
+    background-color: #f5f5f5 !important;
+    color: #666 !important;
   }
 
 
 
-  .remove-company-btn,
-  .remove-site-btn {
+  .remove-company-btn {
     position: absolute;
     right: 8px;
     top: 50%;
@@ -608,8 +628,7 @@
     justify-content: center;
   }
 
-  .remove-company-btn:hover,
-  .remove-site-btn:hover {
+  .remove-company-btn:hover {
     color: #333;
   }
 
@@ -621,6 +640,8 @@
     overflow-y: auto;
     padding: 0;
     list-style: none;
+    z-index: 10;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
 
   .suggestion-item {
@@ -654,6 +675,14 @@
   .form-card input {
     padding: 0.4rem 0.55rem;
     font-size: 0.8rem;
+    height: 40px; /* Consistent height for inputs */
+    box-sizing: border-box;
+  }
+
+  .form-card select {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.8rem;
+    box-sizing: border-box;
   }
 
   .typo-body {
@@ -662,6 +691,7 @@
 
   .form-group {
     margin-bottom: 5px;
+    min-height: 45px; /* Ensure consistent form group height */
   }
 
   /* Two-column layout for referral form */
@@ -672,16 +702,11 @@
     margin-bottom: 1.5rem;
   }
 
-  .form-column {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .form-column .form-group {
+  .form-group {
     margin-bottom: 1rem;
   }
 
-  .form-column .form-group:last-child {
+  .form-group:last-child {
     margin-bottom: 0;
   }
 

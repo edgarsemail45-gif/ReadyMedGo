@@ -33,7 +33,7 @@ KEY TABLES:
 
 - **assessments**: Assessment records (the core assessment data)
   - id, referral_id, stage, status, case_type, is_active, retest_date, submitted_date
-  - stage: 'awaiting-submission', 'awaiting-employer-ok', 'retest-approved', 'consult-approved', 'report-sent'
+  - stage: 'awaiting-submission', 'awaiting-employer-ok', 'retest-approved', 'consult-approved', 'consult-complete', 'report-sent', 'rejected'
   - case_type: 'initial', 'retest', 'consult'
   - status: 'Fit for Duty', 'Fit with Precautions', 'Unfit for Duty'
 
@@ -219,6 +219,25 @@ When an approval is processed (/api/processApproval):
    WHERE id = $1
    ```
 
+CLINICAL CASE COMPLETION WORKFLOW
+=================================
+
+After a consult case has been approved (stage = 'consult-approved'), it can be marked as complete through the clinical cases admin page:
+
+**Manual Completion Process**:
+1. Admin navigates to clinical cases page
+2. Finds cases with stage = 'consult-approved'
+3. Clicks "Mark Complete" button
+4. System updates assessment record:
+   ```sql
+   UPDATE assessments SET stage = 'consult-complete' WHERE id = $1
+   ```
+
+**Completion Process**:
+- The clinical cases admin page allows marking consult cases as complete
+- This transitions the case from 'consult-approved' to 'consult-complete'
+- 'consult-complete' is the final state for completed consult cases
+
 CRITICAL ALGORITHM RULES
 ========================
 
@@ -247,6 +266,7 @@ CRITICAL ALGORITHM RULES
    - 'awaiting-employer-ok': Waiting for approval
    - 'retest-approved': Original assessment approved for retest
    - 'consult-approved': Original assessment approved for consult
+   - 'consult-complete': Final state for completed consult cases
    - 'report-sent': Final state for green cases
    - 'rejected': Approval was rejected
 

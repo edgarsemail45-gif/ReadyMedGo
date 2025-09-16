@@ -800,18 +800,17 @@
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
-    font-size: 0.4rem; /* Much smaller body text */
   }
 
-  /* Column headers - much smaller than body text */
+  /* Column headers - match dashboard page */
   .employer-table th {
-    font-size: 0.5rem; /* Restore readable header size */
-    font-weight: 600;
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
   }
 
-  /* Table body cells - override typo-body class */
+  /* Table body cells - vertical alignment only */
   .employer-table td {
-    font-size: 0.4rem !important; /* Force smaller body text */
     vertical-align: middle; /* Center content vertically */
   }
 
@@ -841,12 +840,20 @@
     max-width: 80px;
   }
 
-  /* Status column - narrow, just wide enough for "Status" + arrow */
+  /* Status column - wider for better visibility */
   .employer-table th:nth-child(7),
   .employer-table td:nth-child(7) {
-    width: 70px;
-    min-width: 70px;
-    max-width: 70px;
+    width: 80px;
+    min-width: 80px;
+    max-width: 80px;
+  }
+
+  /* Stage column - narrower than default */
+  .employer-table th:nth-child(8),
+  .employer-table td:nth-child(8) {
+    width: 130px;
+    min-width: 130px;
+    max-width: 130px;
   }
 
   /* Retest Date column - wider to show full header */
@@ -857,9 +864,14 @@
   }
 
   /* Override typo-body class for table cells - more specific selector */
-  .employer-table td.typo-body,
+  .employer-table td.typo-body {
+    font-size: 0.75rem !important;
+    vertical-align: middle;
+  }
+  
+  /* Keep table headers at 0.7rem to match dashboard */
   .employer-table th.typo-body {
-    font-size: 0.85rem !important;
+    font-size: 0.7rem !important;
     vertical-align: middle;
   }
 
@@ -873,9 +885,9 @@
 
   /* Active column - narrow for "Active"/"Inactive" */
   .active-column {
-    width: 60px;
-    min-width: 60px;
-    max-width: 60px;
+    width: 80px;
+    min-width: 80px;
+    max-width: 80px;
   }
 
   /* Loading and No Records */
@@ -1087,7 +1099,7 @@
   .active-status {
     padding: 0.25rem 0.5rem;
     border-radius: 12px;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     font-weight: 500;
     text-transform: capitalize;
   }
@@ -1144,14 +1156,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 16px;
+    height: 16px;
   }
 
   .status-icon-pill {
     position: absolute;
-    width: 32px;
-    height: 32px;
+    width: 16px;
+    height: 16px;
     border-radius: 16px;
     z-index: 1;
   }
@@ -1169,7 +1181,7 @@
   }
 
   .status-icon {
-    font-size: 1.2rem;
+    font-size: 0.8rem;
     font-weight: bold;
     z-index: 2;
     position: relative;

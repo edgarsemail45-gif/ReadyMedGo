@@ -14,7 +14,6 @@
   let showCodeEntry = false;
   let referralToken = '';
   let referralContext: any = null;
-  let showThanks = false;
   let isSubmitting = false;
   let showLoadingOverlay = false;
   let idToLevel: Record<number, number> = {};
@@ -193,6 +192,12 @@
         responses: {} // no symptoms for level 0
       };
 
+      console.log('🔍 Tool submission debug:', {
+        referralToken: referralToken,
+        hasReferralToken: !!referralToken,
+        pickedDrugsLength: pickedDrugs.length
+      });
+
       // Show loading overlay for level 0 reports
       showLoadingOverlay = true;
       isSubmitting = true;
@@ -211,8 +216,8 @@
           return;
         }
 
-        showThanks = true;
-        goto('/thankyou');
+        // Redirect to thankyou page for level 0 reports
+        window.location.href = '/thankyou';
         return;
       } finally {
         showLoadingOverlay = false;
@@ -325,8 +330,8 @@
       // Handle access code from consent page
       accessCode = accessCodeParam;
       sessionStorage.setItem('accessCode', accessCode);
-      // The user can now proceed with the tool using this access code
-      // No need to fetch drugs or set referral context for access code users
+      // Automatically try to authenticate with the access code
+      await tryAccessByCode();
     } else {
       // Check if there's a stored referral token from a previous session
       const storedToken = sessionStorage.getItem('referralToken');
@@ -360,9 +365,6 @@
 </script>
 
 
-{#if showThanks}
-  {@html `<script>window.location.href = '/thankyou';</script>`}
-{:else}
   <!-- Apply referral branding if available -->
   <ReferralBranding accessCode={accessCode} baseUrl={BASE_URL} />
   
@@ -499,7 +501,6 @@
       </div>
     {/if}
   </div>
-{/if}
 
 {#if showDrugNotFoundModal}
   <div class="modal-backdrop" in:fade out:fade>

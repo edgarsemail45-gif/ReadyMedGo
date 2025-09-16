@@ -1221,7 +1221,39 @@ async function fetchReferralsWithAssessments() {
           label: 'Consult Approved',
           status: 'current',
           date: emp.last_use_date,
-          description: 'Consultation case has been approved and completed'
+          description: 'Consultation case has been approved and is ready for completion'
+        }
+      );
+    } else if (status === 'consult-complete') {
+      // Consult case that has been marked as complete
+      steps.push(
+        {
+          id: 'report',
+          label: 'Consultation Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Consultation report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Approval has been completed'
+        },
+        {
+          id: 'consult-approved',
+          label: 'Consult Approved',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Consultation case has been approved'
+        },
+        {
+          id: 'consult-complete',
+          label: 'Consult Complete',
+          status: 'current',
+          date: emp.last_use_date,
+          description: 'Consultation case has been completed'
         }
       );
     } else if (status === 'retest-approved') {
@@ -1308,6 +1340,31 @@ async function fetchReferralsWithAssessments() {
           status: 'current',
           date: emp.last_use_date,
           description: 'Retest case has been rejected'
+        }
+      );
+    } else if (status === 'rejected') {
+      // General rejection case
+      steps.push(
+        {
+          id: 'report',
+          label: 'Report Sent',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Report has been generated and sent'
+        },
+        {
+          id: 'approval',
+          label: 'Awaiting Approval',
+          status: 'completed',
+          date: emp.last_use_date,
+          description: 'Approval process has been completed'
+        },
+        {
+          id: 'rejected',
+          label: 'Case Rejected',
+          status: 'current',
+          date: emp.last_use_date,
+          description: 'Case has been rejected'
         }
       );
     } else if (hasCurrentSubmission) {
@@ -2336,6 +2393,15 @@ async function fetchReferralsWithAssessments() {
       font-size: 0.7rem !important;
     }
     
+    /* Override table header font size in responsive mode */
+    .employer-table th {
+      font-size: 0.7rem !important;
+    }
+    
+    .employer-table th.typo-body {
+      font-size: 0.7rem !important;
+    }
+    
     .table-header-bar {
       max-width: 95vw !important;
     }
@@ -2410,6 +2476,11 @@ async function fetchReferralsWithAssessments() {
     font-size: 0.75rem !important; /* Even smaller font for compact layout */
   }
 
+  /* Override typo-body class for table body cells */
+  .employer-table td.typo-body {
+    font-size: 0.75rem !important;
+  }
+
   /* Set specific column widths to accommodate sorting graphics */
   .employer-table th:first-child,
   .employer-table td:first-child {
@@ -2471,10 +2542,30 @@ async function fetchReferralsWithAssessments() {
     width: 80px !important; /* Actions - compact */
   }
 
-  /* Optimize column widths for better table layout */
-  .employer-table th,
+  /* Table header styling - consolidated */
+  .employer-table th {
+    padding: 6px 4px !important;
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
+    text-align: left;
+    white-space: normal !important;
+    word-wrap: break-word !important;
+    hyphens: auto !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    border: none !important;
+    border-collapse: collapse !important;
+  }
+
+  /* Override typo-body class for table headers - higher specificity */
+  .employer-table th.typo-body {
+    font-size: 0.7rem !important;
+  }
+
   .employer-table td {
-    padding: 6px 4px !important; /* Even more compact padding */
+    padding: 6px 6px !important; /* Proper row padding for buttons */
     white-space: nowrap !important; /* Prevent text wrapping */
     text-align: left;
     overflow: hidden !important;
@@ -2485,22 +2576,18 @@ async function fetchReferralsWithAssessments() {
     border-collapse: collapse !important;
   }
 
-
-
-
+  /* Row height constraints for consistent spacing */
+  .employer-table tbody tr {
+    min-height: 50px !important;
+    max-height: 50px !important;
+    height: 50px !important;
+  }
 
   /* Handle long content with tooltips */
   .employer-table td {
     position: relative;
   }
 
-  /* Ensure column headers are fully visible */
-  .employer-table th {
-    overflow: visible !important;
-    white-space: normal !important;
-    word-wrap: break-word !important;
-    hyphens: auto !important;
-  }
 
 
 
@@ -2532,12 +2619,6 @@ async function fetchReferralsWithAssessments() {
     background-color: #f5f5f5;
   }
 
-  /* Make table headers more compact */
-  .employer-table th {
-    font-size: 0.7rem !important;
-    font-weight: 600 !important;
-    line-height: 1.1 !important;
-  }
 
   /* Access code pill styling */
   .access-code-pill {
@@ -2894,9 +2975,9 @@ async function fetchReferralsWithAssessments() {
 
   .status-icon-pill {
     position: absolute;
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
     z-index: 1;
   }
 
@@ -2913,7 +2994,7 @@ async function fetchReferralsWithAssessments() {
   }
 
   .status-icon {
-    font-size: 1.2rem;
+    font-size: 0.75 rem;
     font-weight: bold;
     z-index: 2;
     position: relative;

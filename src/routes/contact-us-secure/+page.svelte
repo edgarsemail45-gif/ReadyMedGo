@@ -132,11 +132,8 @@
             class="input-base typo-body" 
             bind:value={company} 
             disabled
-            style="background-color: #f5f5f5; color: #666;"
+            style="background-color: #f5f5f5; color: #666; border-color: #ddd;"
           />
-          <small class="typo-caption" style="color: #666; margin-top: 0.25rem; display: block;">
-            Company is pre-filled based on your account
-          </small>
         </div>
 
         <div class="form-group">
@@ -204,5 +201,12 @@
   .center-button {
     margin-top: 1rem;
     width: 100%;
+  }
+
+  /* Force grey styling for company field - override any branding */
+  input[disabled] {
+    background-color: #f5f5f5 !important;
+    color: #666 !important;
+    border-color: #ddd !important;
   }
 </style>
