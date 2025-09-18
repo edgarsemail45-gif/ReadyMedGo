@@ -36,6 +36,8 @@
   let notifyOfApprovals = false;
 
   let isProviderAdmin = false;
+  let isProvider = false;
+  let isPlatformAdmin = false;
   let providerId = 0;
 
   // Alert modal state
@@ -47,8 +49,10 @@
       const res = await fetch(`${BASE_URL}/api/me`, { credentials: 'include' });
       if (!res.ok) throw new Error('Not logged in');
       const user = await res.json();
-      isProviderAdmin = user.category === 'provider' && user.is_admin;
-              providerId = user.company_id;
+      isProviderAdmin = user.category === 'admin' && user.is_admin && user.company_category === 'provider';
+      isProvider = user.category === 'provider';
+      isPlatformAdmin = user.category === 'admin' && user.is_admin && user.company_category === 'platform';
+      providerId = user.company_id;
 
       // Category options will be set based on company selection
       categoryOptions = [];
@@ -82,9 +86,7 @@
     try {
       const query = encodeURIComponent(raw);
       // Use the appropriate endpoint based on user permissions
-      const url = isProviderAdmin
-        ? `${BASE_URL}/api/clients?query=${query}&category=client`
-        : `${BASE_URL}/api/clients?query=${query}`;
+      const url = `${BASE_URL}/api/clients?query=${query}`;
 
       const res = await fetch(url, { credentials: 'include' });
       const data = await res.json();
@@ -95,7 +97,7 @@
         : [];
 
       // Filter out platform companies for provider admins and providers
-      if (isProviderAdmin || user.category === 'provider') {
+      if (isProviderAdmin) {
         matches = data
           .filter((c: { category: string }) => c.category !== 'platform')
           .map((c: { company_name: string }) => c.company_name);

@@ -626,29 +626,27 @@ app.post('/api/register', async (req, res) => {
 
     let company_id = null;
 
-    // Only non-provider users need a company_id
-    if (category !== 'provider') {
-      const clientRes = await client.query(
-        'SELECT id FROM companies WHERE company_name = $1 AND is_archived = false',
-        [company.trim()]
-      );
+    // All users need a company_id, but only client companies get access codes
+    const clientRes = await client.query(
+      'SELECT id FROM companies WHERE company_name = $1 AND is_archived = false',
+      [company.trim()]
+    );
 
-      if (clientRes.rows.length > 0) {
-        company_id = clientRes.rows[0].id;
-      } else {
-        // Only generate access codes for client companies, not for provider or platform companies
-        const isClientCompany = category === 'referrer' || category === 'employee';
-        let access_code = null;
-        if (isClientCompany) {
-          access_code = `${company.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
-        }
-        
-        const insertClient = await client.query(
-          'INSERT INTO companies (company_name, access_code) VALUES ($1, $2) RETURNING id',
-          [company.trim(), access_code]
-        );
-        company_id = insertClient.rows[0].id;
+    if (clientRes.rows.length > 0) {
+      company_id = clientRes.rows[0].id;
+    } else {
+      // Only generate access codes for client companies, not for provider or platform companies
+      const isClientCompany = category === 'referrer' || category === 'employee';
+      let access_code = null;
+      if (isClientCompany) {
+        access_code = `${company.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
       }
+      
+      const insertClient = await client.query(
+        'INSERT INTO companies (company_name, access_code) VALUES ($1, $2) RETURNING id',
+        [company.trim(), access_code]
+      );
+      company_id = insertClient.rows[0].id;
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -3545,8 +3543,8 @@ app.post('/api/generateTestReport', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/referralReports
- * Returns list of generated report files for a given referral
+ * /api/generateTestReport
+ * Generates a test report for a given client
  **************************************************************************************************************************************************************************/
 app.post('/api/generateTestReport', async (req, res) => {
   const token = req.cookies.session || req.cookies.token;
@@ -3764,6 +3762,57 @@ app.post('/api/generateTestReport', async (req, res) => {
 
   } catch (err) {
     res.status(500).json({ error: 'Server error while generating test report' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/referralReports
+ * Returns list of generated report files for a given referral
+ **************************************************************************************************************************************************************************/
+app.get('/api/referralReports', async (req, res) => {
+  const { referralId } = req.query;
+  
+  if (!referralId) {
+    return res.status(400).json({ error: 'Missing referralId parameter' });
+  }
+
+  try {
+    // Get the referral details
+    const referralRes = await client.query(
+      'SELECT id, first_name, last_name, company_id FROM referrals WHERE id = $1',
+      [referralId]
+    );
+
+    if (referralRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Referral not found' });
+    }
+
+    const referral = referralRes.rows[0];
+    
+    // Get generated reports directory
+    const reportsDir = path.join(__dirname, 'reports', 'generated');
+    
+    if (!fs.existsSync(reportsDir)) {
+      return res.json([]);
+    }
+
+    // Look for report files related to this referral
+    const files = fs.readdirSync(reportsDir);
+    const referralReports = files
+      .filter(file => file.includes(`referral_${referralId}`) || file.includes(`${referral.first_name}_${referral.last_name}`))
+      .map(file => ({
+        filename: file,
+        path: path.join(reportsDir, file),
+        created: fs.statSync(path.join(reportsDir, file)).mtime,
+        size: fs.statSync(path.join(reportsDir, file)).size
+      }))
+      .sort((a, b) => b.created - a.created);
+
+    res.json(referralReports);
+
+  } catch (err) {
+    console.error('Error fetching referral reports:', err);
+    res.status(500).json({ error: 'Server error fetching referral reports' });
   }
 });
 

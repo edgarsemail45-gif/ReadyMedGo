@@ -38,3 +38,11 @@
 - **Referrer** sees all records for their own company only
 - The `provider_clients` table determines which client companies a provider can access
 - Data access is based on company relationships, not individual user permissions
+
+## Technical Implementation Notes
+
+### JWT Token Fields
+- **`company_category`**: Computed field from `companies.category` table, not stored in `users` table
+- **Purpose**: Used for permission checks to distinguish Platform Admin vs Provider Admin
+- **Fallback**: If not in JWT token, system queries database to determine company category
+- **Backward Compatibility**: Old user sessions without `company_category` in JWT token will work via database fallback
