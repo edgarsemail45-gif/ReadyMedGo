@@ -3933,6 +3933,23 @@ app.get('/api/referrals', async (req, res) => {
   if (!user) return;
 
   console.log('📥 /api/referrals was called');
+  
+  // Fallback: If company_category is missing from JWT, get it from database
+  let company_category = user.company_category;
+  if (!company_category && user.company_id) {
+    try {
+      const companyRes = await client.query(
+        'SELECT category FROM companies WHERE id = $1',
+        [user.company_id]
+      );
+      if (companyRes.rows.length > 0) {
+        company_category = companyRes.rows[0].category;
+      }
+    } catch (err) {
+      console.error('Error fetching company category:', err);
+    }
+  }
+  
   let filterQuery = 'WHERE r.is_archived = false';
   let filterParams = [];
 
@@ -3954,9 +3971,9 @@ app.get('/api/referrals', async (req, res) => {
     
     filterQuery += ' AND r.company_id = ANY($1)';
     filterParams = [allCompanyIds];
-  } else if (user.category === 'admin' && user.is_admin && user.company_category === 'platform') {
+  } else if (user.category === 'admin' && user.is_admin && company_category === 'platform') {
     // Platform admin can see all referrals - no additional filtering needed
-  } else if (user.category === 'admin' && user.is_admin && user.company_category === 'provider') {
+  } else if (user.category === 'admin' && user.is_admin && company_category === 'provider') {
     // Provider admin can see referrals for their client companies
     const clientIdsResult = await client.query(
       'SELECT company_id FROM provider_clients WHERE provider_id = $1',
