@@ -1287,8 +1287,21 @@ app.get('/api/assessments', async (req, res) => {
         ORDER BY h.created_date DESC
       `;
       params = [decoded.userId];
-    } else if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'provider') {
+    } else if (decoded.category === 'admin' && decoded.is_admin && (decoded.company_category === 'provider' || !decoded.company_category)) {
       // Provider admin can see assessments for referrals belonging to their client companies
+      // If company_category is not in JWT token, we'll determine it from the database
+      
+      // If company_category is not in JWT token, check it from database
+      if (!decoded.company_category) {
+        const companyResult = await client.query(
+          'SELECT category FROM companies WHERE id = $1',
+          [decoded.company_id]
+        );
+        if (companyResult.rows.length === 0 || companyResult.rows[0].category !== 'provider') {
+          return res.status(403).json({ error: 'Access Denied' });
+        }
+      }
+      
       query = `
         SELECT 
           h.id, 
