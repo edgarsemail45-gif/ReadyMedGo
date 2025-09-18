@@ -183,16 +183,12 @@
 
   async function updateCategoryOptions(companyName: string) {
     try {
-      // For now, let's use a simple mapping based on known companies
-      // This is a temporary workaround until the server is restarted with the updated /api/clients endpoint
-      // TODO: Once server is restarted, replace this with the proper API call to get company category
-      const companyCategoryMap: { [key: string]: string } = {
-        'Thiess': 'client',
-        'ReadyMedGo': 'platform',
-        'Resile': 'provider'
-      };
+      // Get company category from API
+      const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(companyName)}`, { credentials: 'include' });
+      const companyData = await companyRes.json();
+      const company = companyData.find((c: any) => c.company_name === companyName);
+      const companyCategory = company?.category;
       
-      const companyCategory = companyCategoryMap[companyName];
       console.log('Company category for', companyName, ':', companyCategory);
       
       if (companyCategory) {
