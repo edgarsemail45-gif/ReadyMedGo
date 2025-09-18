@@ -199,7 +199,7 @@ let editingUserForCompany: any = null;
     
     // Filter companies based on user role
     if (user.category === 'admin' && user.company_category === 'platform') {
-      // Platform Admin: can see all companies
+      // Platform Admin: can see all companies (including platform companies)
       // No filtering needed
     } else if (user.category === 'admin' && user.company_category === 'provider') {
       // Provider Admin: can see their own provider company + client companies
@@ -218,7 +218,7 @@ let editingUserForCompany: any = null;
 
     // Filter users based on user role
     if (user.category === 'admin' && user.company_category === 'platform') {
-      // Platform Admin: can see all users
+      // Platform Admin: can see all users (including platform users)
       // No filtering needed
     } else if (user.category === 'admin' && user.company_category === 'provider') {
       // Provider Admin: can see their own provider company users + client company users
@@ -235,7 +235,7 @@ let editingUserForCompany: any = null;
 
     // Filter sites based on user role
     if (user.category === 'admin' && user.company_category === 'platform') {
-      // Platform Admin: can see all sites
+      // Platform Admin: can see all sites (including platform sites)
       // No filtering needed
     } else if (user.category === 'admin' && user.company_category === 'provider') {
       // Provider Admin: can see their own provider company sites + client company sites
@@ -1394,12 +1394,12 @@ async function fetchCompanies() {
 
       <div class="form-group">
         <label class="input-label" for="user-company">Company</label>
-        <span class="typo-body">{editBuffer.company}</span>
+          <span class="typo-body">{editBuffer.company}</span>
       </div>
 
       <div class="form-group">
         <label class="input-label" for="user-category">Category</label>
-        <span class="typo-body">{editBuffer.category}</span>
+          <span class="typo-body">{editBuffer.category}</span>
       </div>
 
       <div class="form-group">

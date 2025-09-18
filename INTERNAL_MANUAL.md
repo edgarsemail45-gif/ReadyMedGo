@@ -31,6 +31,34 @@
 2. **Provider Users** → See **ALL RECORDS** for clients linked to their provider in `provider_clients` table
 3. **Referrer** → See **ALL RECORDS** for their own client company
 
+## Access Hierarchy
+
+### Platform Users (ReadyMedGo)
+- **Can see**: ALL companies, users, sites, referrals, assessments, approvals
+- **Cannot see**: Nothing is hidden from platform users
+- **Purpose**: System administrators with full access
+
+### Provider Users (Resile)
+- **Can see**: 
+  - Their own provider company (Resile)
+  - All client companies linked via `provider_clients` table
+  - All users, sites, referrals, assessments, approvals for these companies
+- **Cannot see**: 
+  - Platform companies (ReadyMedGo)
+  - Platform users (ReadyMedGo users)
+  - Platform sites
+- **Purpose**: Provider administrators managing their clients
+
+### Referrer Users (Client Companies)
+- **Can see**: 
+  - Only their own client company
+  - Only users, sites, referrals, assessments, approvals for their own company
+- **Cannot see**: 
+  - Other client companies
+  - Provider companies (Resile)
+  - Platform companies (ReadyMedGo)
+- **Purpose**: Client company users managing their own data
+
 ## Key Points
 
 - **Platform Users** can only be admins and see everything
