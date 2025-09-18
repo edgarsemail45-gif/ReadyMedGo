@@ -2,44 +2,39 @@
 
 ## User Type Definitions
 
-### Platform Admin
+### Platform Users (Platform Admins)
 - **category**: `admin`
 - **is_admin**: `true`
 - **belongs to**: platform company (ReadyMedGo)
-- **can see**: all companies, all users, all sites
+- **can see**: **ALL RECORDS** (companies, users, sites, referrals, assessments, approvals)
 - **can create users for**: any company
+- **note**: Platform users can only be admins
 
-### Provider Admin
-- **category**: `admin`
-- **is_admin**: `true`
+### Provider Users (Provider Admins & Providers)
+- **category**: `admin` OR `provider`
+- **is_admin**: `true` (Provider Admin) OR `false` (Provider)
 - **belongs to**: provider company (Resile)
-- **can see**: their own provider company + all client companies
+- **can see**: **ALL RECORDS related to clients linked to their provider** in `provider_clients` table
 - **can create users for**: their own provider company + client companies
-
-### Provider
-- **category**: `provider`
-- **is_admin**: `false`
-- **belongs to**: provider company (Resile)
-- **can see**: their own provider company + all client companies
-- **can create users for**: their own provider company + client companies
+- **note**: Both Provider Admin and Provider have same data access permissions
 
 ### Referrer
 - **category**: `referrer`
 - **is_admin**: `false`
 - **belongs to**: client company (Thiess)
-- **can see**: only their own company
+- **can see**: **ALL RECORDS related to their client company**
 - **can create users for**: only their own company
 
-## Access Hierarchy
+## Data Access Permissions
 
-1. **Platform Admin** (ReadyMedGo) → Sees everything
-2. **Provider Admin** (Resile) → Sees provider + client companies
-3. **Provider** (Resile) → Sees provider + client companies
-4. **Referrer** (Thiess) → Sees only their own company
+1. **Platform Users** → See **ALL RECORDS** across the entire system
+2. **Provider Users** → See **ALL RECORDS** for clients linked to their provider in `provider_clients` table
+3. **Referrer** → See **ALL RECORDS** for their own client company
 
 ## Key Points
 
-- **Platform Admin** and **Provider Admin** both have `category: admin` and `is_admin: true`
-- The difference is which company they belong to (platform vs provider)
-- **Provider Admin** and **Provider** both belong to provider companies but have different admin privileges
-- **Referrer** belongs to client companies and has the most restricted access
+- **Platform Users** can only be admins and see everything
+- **Provider Users** (both admin and non-admin) have identical data access - they see all records for their linked clients
+- **Referrer** sees all records for their own company only
+- The `provider_clients` table determines which client companies a provider can access
+- Data access is based on company relationships, not individual user permissions

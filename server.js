@@ -1287,6 +1287,42 @@ app.get('/api/assessments', async (req, res) => {
         ORDER BY h.created_date DESC
       `;
       params = [decoded.userId];
+    } else if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'provider') {
+      // Provider admin can see assessments for referrals belonging to their client companies
+      query = `
+        SELECT 
+          h.id, 
+          h.selected_drugs, 
+          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
+          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
+          h.user_id,
+          h.stage,
+          h.is_active,
+          h.previous_assessment_id,
+          COALESCE(h.referral_id, 
+            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
+          ) as referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          u.company as company,
+          r.role as role,
+          s.name as site,
+          r.email as email,
+          r.date_of_birth as date_of_birth,
+          h.stage AS phase_status,
+          h.case_type,
+          h.retest_date,
+          h.extra_json,
+          h.status
+        FROM assessments h
+        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
+        LEFT JOIN users u ON u.id = r.referrer_id
+        LEFT JOIN sites s ON s.id = r.site_id
+        WHERE (r.company_id IN (
+          SELECT company_id FROM provider_clients WHERE provider_id = $1
+        ) OR r.company_id = $1) AND (r.id IS NULL OR r.is_archived = false)
+        ORDER BY h.created_date DESC
+      `;
+      params = [decoded.company_id, decoded.userId];
     } else if (decoded.category === 'referrer') {
       // Referrer can see assessments for referrals belonging to their company
       query = `
@@ -3856,7 +3892,24 @@ app.get('/api/referrals', async (req, res) => {
     
     filterQuery += ' AND r.company_id = ANY($1)';
     filterParams = [allCompanyIds];
-  } else if (!(user.category === 'admin' && user.is_admin)) {
+  } else if (user.category === 'admin' && user.is_admin && user.company_category === 'platform') {
+    // Platform admin can see all referrals - no additional filtering needed
+  } else if (user.category === 'admin' && user.is_admin && user.company_category === 'provider') {
+    // Provider admin can see referrals for their client companies
+    const clientIdsResult = await client.query(
+      'SELECT company_id FROM provider_clients WHERE provider_id = $1',
+      [user.company_id]
+    );
+    const clientIds = clientIdsResult.rows.map(r => r.company_id);
+    
+    if (clientIds.length === 0) return res.json([]);
+
+    // Also include referrals belonging to the provider's own company
+    const allCompanyIds = [...clientIds, user.company_id];
+    
+    filterQuery += ' AND r.company_id = ANY($1)';
+    filterParams = [allCompanyIds];
+  } else {
     return res.status(403).json({ error: 'Access Denied' });
   }
   
@@ -8159,8 +8212,8 @@ app.get('/api/approvals', async (req, res) => {
     let query;
     let params;
 
-    if (user.category === 'admin') {
-      // Admin can see all approvals
+    if (user.category === 'admin' && user.is_admin && user.company_category === 'platform') {
+      // Platform admin can see all approvals
       query = `
         SELECT 
           a.id,
@@ -8181,6 +8234,31 @@ app.get('/api/approvals', async (req, res) => {
         ORDER BY a.created_date DESC
       `;
       params = [user.id];
+    } else if (user.category === 'admin' && user.is_admin && user.company_category === 'provider') {
+      // Provider admin can see approvals for their client companies
+      query = `
+        SELECT 
+          a.id,
+          a.referral_id,
+          r.first_name || ' ' || r.last_name as referral_name,
+          a.approval_type,
+          convert_to_user_timezone(a.created_date, get_user_timezone($2)) AS created_date,
+          a.approved,
+          convert_to_user_timezone(a.approval_date, get_user_timezone($2)) AS approval_date,
+          u.first_name || ' ' || u.last_name as approver_name,
+          a.status,
+          c.company_name as company
+        FROM approvals a
+        JOIN referrals r ON r.id = a.referral_id
+        JOIN users r_user ON r_user.id = r.referrer_id
+        JOIN companies c ON c.id = r_user.company_id AND c.is_archived = false
+        LEFT JOIN users u ON u.id = a.approver_id
+        WHERE r_user.company_id IN (
+          SELECT company_id FROM provider_clients WHERE provider_id = $1
+        ) OR r_user.company_id = $1
+        ORDER BY a.created_date DESC
+      `;
+      params = [user.company_id, user.id];
     } else if (user.category === 'referrer') {
       // Referrer can see approvals for their referrals
       query = `
