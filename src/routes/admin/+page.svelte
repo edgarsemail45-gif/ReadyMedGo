@@ -198,13 +198,57 @@ let editingUserForCompany: any = null;
     await fetchSites();
     
     // Filter companies based on user role
-    if (user.category === 'provider') {
-      // Provider admins should only see their own company and their client companies
-      // Filter out platform companies like ReadyMedGo
+    if (user.category === 'admin' && user.company_category === 'platform') {
+      // Platform Admin: can see all companies
+      // No filtering needed
+    } else if (user.category === 'admin' && user.company_category === 'provider') {
+      // Provider Admin: can see their own provider company + client companies
+      // Filter out platform companies
       companies = companies.filter(c => c.category !== 'platform');
       providerClients = companies.map(c => c.company);
+    } else if (user.category === 'provider') {
+      // Provider: can see their own provider company + client companies
+      // Filter out platform companies
+      companies = companies.filter(c => c.category !== 'platform');
+      providerClients = companies.map(c => c.company);
+    } else if (user.category === 'referrer') {
+      // Referrer: can only see their own company
+      companies = companies.filter(c => c.company_id === user.company_id);
     }
-    // Platform admins (user.category === 'admin') can see all companies
+
+    // Filter users based on user role
+    if (user.category === 'admin' && user.company_category === 'platform') {
+      // Platform Admin: can see all users
+      // No filtering needed
+    } else if (user.category === 'admin' && user.company_category === 'provider') {
+      // Provider Admin: can see their own provider company users + client company users
+      // Filter out platform users but keep provider and client users
+      allUsers = allUsers.filter(u => u.company_category !== 'platform');
+    } else if (user.category === 'provider') {
+      // Provider: can see their own provider company users + client company users
+      // Filter out platform users but keep provider and client users
+      allUsers = allUsers.filter(u => u.company_category !== 'platform');
+    } else if (user.category === 'referrer') {
+      // Referrer: can only see users from their own company
+      allUsers = allUsers.filter(u => u.company_id === user.company_id);
+    }
+
+    // Filter sites based on user role
+    if (user.category === 'admin' && user.company_category === 'platform') {
+      // Platform Admin: can see all sites
+      // No filtering needed
+    } else if (user.category === 'admin' && user.company_category === 'provider') {
+      // Provider Admin: can see their own provider company sites + client company sites
+      // Filter out platform sites but keep provider and client sites
+      sites = sites.filter(s => s.company_category !== 'platform');
+    } else if (user.category === 'provider') {
+      // Provider: can see their own provider company sites + client company sites
+      // Filter out platform sites but keep provider and client sites
+      sites = sites.filter(s => s.company_category !== 'platform');
+    } else if (user.category === 'referrer') {
+      // Referrer: can only see sites from their own company
+      sites = sites.filter(s => s.company_id === user.company_id);
+    }
 
     // Initialize filtered data
     filteredCompanies = [...companies];
@@ -1354,65 +1398,12 @@ async function fetchCompanies() {
 
       <div class="form-group">
         <label class="input-label" for="user-company">Company</label>
-        {#if editable(editingUser)}
-          <div class="company-edit-container">
-            <input 
-              id="user-company"
-              class="input-base typo-body" 
-              placeholder="Type to search or create company"
-              bind:value={companyModalSearch}
-              on:input={fetchCompanyModalSuggestions}
-              on:focus={fetchCompanyModalSuggestions}
-              on:blur={() => {
-                // Ensure editBuffer.company is synchronized with companyModalSearch
-                if (companyModalSearch.trim() !== editBuffer.company) {
-                  editBuffer.company = companyModalSearch.trim();
-                }
-              }}
-              required
-            />
-            {#if companyModalSuggestions.length > 0}
-              <div class="suggestions">
-                {#each companyModalSuggestions as suggestion}
-                  <div 
-                    class="suggestion-item typo-body" 
-                    on:click={() => selectCompanyModal(suggestion)}
-                    on:keydown={(e) => e.key === 'Enter' && selectCompanyModal(suggestion)}
-                    tabindex="0"
-                    role="button"
-                  >
-                    {suggestion}
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </div>
-
-        {:else}
-          <span class="typo-body">{editBuffer.company}</span>
-        {/if}
+        <span class="typo-body">{editBuffer.company}</span>
       </div>
 
       <div class="form-group">
         <label class="input-label" for="user-category">Category</label>
-        {#if editable(editingUser)}
-          <select id="user-category" class="input-base typo-body" bind:value={editBuffer.category} required disabled={!editBuffer.company}>
-            <option value="" disabled selected>
-              {#if !editBuffer.company}
-                Select a company first
-              {:else if categoryOptions.length === 0}
-                No categories available
-              {:else}
-                Select a category
-              {/if}
-            </option>
-            {#each categoryOptions as option}
-              <option value={option}>{option}</option>
-            {/each}
-          </select>
-        {:else}
-          <span class="typo-body">{editBuffer.category}</span>
-        {/if}
+        <span class="typo-body">{editBuffer.category}</span>
       </div>
 
       <div class="form-group">

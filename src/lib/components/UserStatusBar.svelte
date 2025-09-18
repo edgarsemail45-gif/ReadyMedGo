@@ -10,6 +10,7 @@
     isAdmin: boolean;
     clientId: number;
     companyName: string | null;
+    companyCategory: string | null;
     isImpersonation: boolean;
     originalAdminId: number | null;
   } | null;
@@ -31,7 +32,9 @@
     
     if (userInfo.isAdmin) {
       if (userInfo.category === 'admin') {
-        return 'Platform Admin';
+        // Platform Admin: category=admin AND company_category=platform
+        // Provider Admin: category=admin AND company_category=provider
+        return userInfo.companyCategory === 'platform' ? 'Platform Admin' : 'Provider Admin';
       } else if (userInfo.category === 'provider') {
         return 'Provider Admin';
       } else {

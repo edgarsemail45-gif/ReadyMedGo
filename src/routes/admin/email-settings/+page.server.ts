@@ -5,7 +5,7 @@ import { client } from '$lib/db';
 export const load: PageServerLoad = async ({ locals }) => {
   const user = locals.user;
 
-  const isPlatformAdmin = user?.category === 'admin';
+  const isPlatformAdmin = user?.category === 'admin' && user?.company_category === 'platform';
   const isProviderAdmin = user?.category === 'provider' && user.is_admin;
 
   if (!isPlatformAdmin && !isProviderAdmin) {

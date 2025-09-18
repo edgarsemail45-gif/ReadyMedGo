@@ -38,7 +38,7 @@
       const user = await res.json();
       
       isProviderAdmin = user.category === 'provider' && user.is_admin;
-      isPlatformAdmin = user.category === 'admin' && user.is_admin;
+      isPlatformAdmin = user.category === 'admin' && user.is_admin && user.company_category === 'platform';
       
       // Set default category based on user type
       if (isProviderAdmin) {

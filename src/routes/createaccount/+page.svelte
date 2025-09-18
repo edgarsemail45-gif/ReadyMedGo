@@ -90,9 +90,16 @@
       const data = await res.json();
       console.log('Company API response:', data);
 
-      const matches = Array.isArray(data)
-        ? data.map((c: { company_name: string }) => c.company_name)
+      let matches = Array.isArray(data)
+        ? data.map((c: { company_name: string; category: string }) => c.company_name)
         : [];
+
+      // Filter out platform companies for provider admins and providers
+      if (isProviderAdmin || user.category === 'provider') {
+        matches = data
+          .filter((c: { category: string }) => c.category !== 'platform')
+          .map((c: { company_name: string }) => c.company_name);
+      }
 
       const createOption = `+ Create Company`;
       companySuggestions = [...matches, createOption];

@@ -695,9 +695,10 @@ app.post('/api/register', async (req, res) => {
          two_factor_enabled,
          login_notifications,
          is_approver,
-         notify_of_approvals
+         notify_of_approvals,
+         is_admin
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING id`,
       [
         username,
@@ -716,7 +717,8 @@ app.post('/api/register', async (req, res) => {
         twoFactorEnabled || false,
         loginNotifications || false,
         is_approver || false,
-        notify_of_approvals || false
+        notify_of_approvals || false,
+        category === 'admin' || false
       ]
     );
     
@@ -917,8 +919,10 @@ app.post('/api/login', async (req, res) => {
 
   try {
     const userResult = await client.query(
-      `SELECT id, username, category, password_hash, company_id, is_admin, two_factor_enabled, is_approver
-       FROM users WHERE username = $1`,
+      `SELECT u.id, u.username, u.category, u.password_hash, u.company_id, u.is_admin, u.two_factor_enabled, u.is_approver, c.category AS company_category
+       FROM users u
+       LEFT JOIN companies c ON u.company_id = c.id
+       WHERE u.username = $1`,
       [username]
     );
 
@@ -934,7 +938,8 @@ app.post('/api/login', async (req, res) => {
       is_admin,
       company_id,
       two_factor_enabled,
-      is_approver
+      is_approver,
+      company_category
     } = userResult.rows[0];
 
     const match = await bcrypt.compare(password, password_hash);
@@ -967,7 +972,8 @@ app.post('/api/login', async (req, res) => {
         category,
         is_admin,
         company_id,
-        is_approver
+        is_approver,
+        company_category
       },
       JWT_SECRET,
       { expiresIn: '1h' }
@@ -1019,7 +1025,7 @@ app.post('/api/login', async (req, res) => {
 
 /* 2FA ROUTES */
 app.post('/api/resend2fa', async (req,res)=>{ const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); const {userId}=jwt.verify(tmp,JWT_SECRET); await send2faCode(client,userId); res.json({sent:true}); });
-app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.company_id,u.is_approver FROM users u JOIN two_factor_codes c ON c.user_id=u.id WHERE u.id=$1 AND c.code=$2 AND c.expires_at>NOW()',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,company_id,is_approver}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,company_id,is_approver},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
+app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.company_id,u.is_approver,c.category AS company_category FROM users u LEFT JOIN companies c ON u.company_id = c.id JOIN two_factor_codes tc ON tc.user_id=u.id WHERE u.id=$1 AND tc.code=$2 AND tc.expires_at>NOW()',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,company_id,is_approver,company_category}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,company_id,is_approver,company_category},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
 
 
 
@@ -1247,8 +1253,8 @@ app.get('/api/assessments', async (req, res) => {
     let query;
     let params;
     
-    if (decoded.category === 'admin' && decoded.is_admin) {
-      // Admin can see all assessment records
+    if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform') {
+      // Platform admin can see all assessment records
       query = `
                 SELECT 
           h.id, 
@@ -1859,8 +1865,8 @@ app.post('/api/resendReferralLink', async (req, res) => {
   try {
     let referral;
 
-    if (decoded.category === 'admin' && decoded.is_admin) {
-      // Admins can resend any referral
+    if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform') {
+      // Platform admins can resend any referral
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
@@ -2090,7 +2096,7 @@ app.get('/api/referrers', async (req, res) => {
     let query;
     let params;
 
-    if (decoded.category === 'admin' && decoded.is_admin) {
+    if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform') {
       // Platform admins can see all client referrers
       query = `
         SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
@@ -4377,7 +4383,7 @@ app.get('/api/xero/auth', async (req, res) => {
 
   // For platform admins, allow connecting other providers
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -4478,7 +4484,7 @@ app.get('/api/xero/config', async (req, res) => {
 
   // For platform admins, allow viewing other providers' configs
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -4517,7 +4523,7 @@ app.post('/api/xero/config', async (req, res) => {
 
   // For platform admins, allow saving configs for other providers
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -4548,7 +4554,7 @@ app.post('/api/xero/disconnect', async (req, res) => {
 
   // For platform admins, allow disconnecting other providers
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -4590,7 +4596,7 @@ app.get('/api/xero/contact-mappings', async (req, res) => {
 
   // For platform admins, allow viewing other providers' mappings
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -4614,7 +4620,7 @@ app.post('/api/xero/contact-mappings', async (req, res) => {
 
   // For platform admins, allow adding mappings for other providers
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -4639,7 +4645,7 @@ app.delete('/api/xero/contact-mappings/:id', async (req, res) => {
 
   // For platform admins, allow deleting mappings for other providers
   let targetClientId = decoded.company_id;
-  if (decoded.category === 'admin' && decoded.is_admin && req.query.providerId) {
+  if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform' && req.query.providerId) {
     targetClientId = parseInt(req.query.providerId);
   }
 
@@ -5510,7 +5516,8 @@ app.get('/api/me', async (req, res) => {
         u.timezone,
         u.is_approver,
         c.access_code AS client_access_code,
-        c.timezone AS company_timezone
+        c.timezone AS company_timezone,
+        c.category AS company_category
       FROM users u
       LEFT JOIN companies c ON u.company_id = c.id AND c.is_archived = false
       WHERE u.id = $1`,
@@ -7209,7 +7216,7 @@ app.get('/api/branding-settings', async (req, res) => {
       
       // Handle default branding case
       if (overrideStr === 'default' || overrideStr === 'null') {
-        if (me.category === 'admin' && me.is_admin) {
+        if (me.category === 'admin' && me.is_admin && me.company_category === 'platform') {
           target = 1; // Use 1 (ReadyMedGo) for default branding
         } else {
           return res.status(403).json({ error: 'Unauthorised' });
@@ -7298,7 +7305,7 @@ app.post('/api/saveBranding', async (req, res) => {
       
       // Handle default branding case
       if (targetStr === 'default' || targetStr === 'null') {
-        if (me.category === 'admin' && me.is_admin) {
+        if (me.category === 'admin' && me.is_admin && me.company_category === 'platform') {
           target = 1; // Use 1 (ReadyMedGo) for default branding
         } else {
           return res.status(403).json({ error: 'Unauthorised' });

@@ -36,7 +36,7 @@
   // Provider selection for platform admins
   let providers: any[] = [];
   let selectedProviderId = '';
-  let isPlatformAdmin = user.category === 'admin' && user.is_admin;
+  let isPlatformAdmin = user.category === 'admin' && user.is_admin && user.company_category === 'platform';
   
   let newMapping = {
     clientCompany: '',
