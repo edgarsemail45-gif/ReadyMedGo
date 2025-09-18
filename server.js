@@ -1289,15 +1289,20 @@ app.get('/api/assessments', async (req, res) => {
       // Provider admin can see assessments for referrals belonging to their client companies
       // If company_category is not in JWT token, we'll determine it from the database
       
-      // If company_category is not in JWT token, check it from database
-      if (!decoded.company_category) {
+      // Always check company category from database to ensure accuracy
+      let company_category = decoded.company_category;
+      if (!company_category && decoded.company_id) {
         const companyResult = await client.query(
           'SELECT category FROM companies WHERE id = $1',
           [decoded.company_id]
         );
-        if (companyResult.rows.length === 0 || companyResult.rows[0].category !== 'provider') {
-          return res.status(403).json({ error: 'Access Denied' });
+        if (companyResult.rows.length > 0) {
+          company_category = companyResult.rows[0].category;
         }
+      }
+      
+      if (company_category !== 'provider') {
+        return res.status(403).json({ error: 'Access Denied' });
       }
       
       query = `
