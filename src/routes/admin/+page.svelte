@@ -2802,8 +2802,62 @@ async function fetchCompanies() {
      text-align: center;
    }
 
-   /* Force override global CSS font size for table headers - maximum specificity */
-   .employer-table th.typo-body {
-     font-size: 0.8rem !important;
-   }
+  /* Force override global CSS font size for table headers - maximum specificity */
+  .employer-table th.typo-body {
+    font-size: 0.8rem !important;
+  }
+
+  /* More menu dropdown styles */
+  .more-menu-container {
+    position: relative;
+    display: inline-block;
+  }
+
+  .more-dropdown {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    min-width: 200px;
+    margin-top: 4px;
+  }
+
+  .dropdown-item {
+    display: block;
+    width: 100%;
+    padding: 12px 16px;
+    border: none;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: #333;
+    transition: background-color 0.2s;
+  }
+
+  .dropdown-item:hover {
+    background-color: #f5f5f5;
+  }
+
+  .dropdown-item:first-child {
+    border-radius: 8px 8px 0 0;
+  }
+
+  .dropdown-item:last-child {
+    border-radius: 0 0 8px 8px;
+  }
+
+  .dropdown-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 999;
+    background: transparent;
+  }
 </style>
