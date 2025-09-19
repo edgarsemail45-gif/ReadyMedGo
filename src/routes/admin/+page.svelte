@@ -1326,35 +1326,39 @@ async function fetchCompanies() {
         </button>
         {#if showMoreMenu}
           <div class="more-dropdown" transition:fly={{ y: -10, duration: 200 }}>
-            {#if user.category === 'admin'}
+            {#if user.category === 'admin' && user.company_category === 'platform'}
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/drugs-not-found'; closeMoreMenu(); }}>
                 Drugs Not Found
               </button>
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/providers'; closeMoreMenu(); }}>
                 Providers
               </button>
-              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/enquiries'; closeMoreMenu(); }}>
-                Enquiries
-              </button>
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/tables'; closeMoreMenu(); }}>
                 Tables
               </button>
             {/if}
-            <button class="dropdown-item" on:click={(e) => { e.stopPropagation(); console.log('Branding clicked'); window.location.href = '/admin/branding-settings'; closeMoreMenu(); }}>
-              Branding Settings
-            </button>
-            <button class="dropdown-item" on:click={(e) => { e.stopPropagation(); console.log('Email clicked'); window.location.href = '/admin/email-settings'; closeMoreMenu(); }}>
-              Email Settings
-            </button>
-            <button class="dropdown-item" on:click={() => { window.location.href = '/admin/xero-settings'; closeMoreMenu(); }}>
-              Xero Settings
-            </button>
-            <button class="dropdown-item" on:click={() => { window.location.href = '/admin/invoice-generation'; closeMoreMenu(); }}>
-              Invoice Generation
-            </button>
-            <button class="dropdown-item" on:click={() => { window.location.href = '/admin/audit'; closeMoreMenu(); }}>
-              View Audit Trail
-            </button>
+            {#if (user.category === 'admin' && user.company_category === 'platform') || (user.category === 'admin' && user.company_category === 'provider')}
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/enquiries'; closeMoreMenu(); }}>
+                Enquiries
+              </button>
+            {/if}
+            {#if (user.category === 'admin' && user.company_category === 'platform') || (user.category === 'admin' && user.company_category === 'provider')}
+              <button class="dropdown-item" on:click={(e) => { e.stopPropagation(); console.log('Branding clicked'); window.location.href = '/admin/branding-settings'; closeMoreMenu(); }}>
+                Branding Settings
+              </button>
+              <button class="dropdown-item" on:click={(e) => { e.stopPropagation(); console.log('Email clicked'); window.location.href = '/admin/email-settings'; closeMoreMenu(); }}>
+                Email Settings
+              </button>
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/xero-settings'; closeMoreMenu(); }}>
+                Xero Settings
+              </button>
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/invoice-generation'; closeMoreMenu(); }}>
+                Invoice Generation
+              </button>
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/audit'; closeMoreMenu(); }}>
+                View Audit Trail
+              </button>
+            {/if}
           </div>
         {/if}
       </div>

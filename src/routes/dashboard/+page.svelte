@@ -101,6 +101,7 @@
     severity: 'Minor' | 'Moderate' | 'Major';
     created_at: string;
     file_name: string;
+    download_url: string;
   };
 
   
@@ -959,7 +960,12 @@ async function fetchReferralsWithAssessments() {
       }
     }
 
-    // If no fitness_status, default to Fit for Duty
+    // If no fitness_status and no assessment submitted, show unsubmitted
+    if (!emp.last_use_date) {
+      return { cssClass: 'unsubmitted', text: 'Assessment Not Submitted' };
+    }
+
+    // If no fitness_status but assessment exists, default to Fit for Duty
     return { cssClass: 'fit-for-duty', text: 'Fit for Duty' };
   }
 
@@ -980,6 +986,7 @@ async function fetchReferralsWithAssessments() {
       case 'fit-for-duty': return '✓';
       case 'fit-with-precautions': return '—';
       case 'unfit-for-duty': return '✕';
+      case 'unsubmitted': return '?';
       default: return '✓';
     }
   }
@@ -1583,17 +1590,13 @@ async function fetchReferralsWithAssessments() {
               <td class="typo-body status-cell" 
                   on:mouseenter={(e) => showCurrentStatus(emp, e)}
                   on:mouseleave={hideCurrentStatus}
-                  title="{emp.fitness_status || emp.last_use_date ? statusText(emp) : '—'}">
-                {#if emp.fitness_status || emp.last_use_date}
-                  <div class="status-icon-container">
-                    <div class="status-icon-pill {statusClass(emp)}"></div>
-                    <div class="status-icon {statusClass(emp)}">
-                      {getStatusIcon(emp)}
-                    </div>
+                  title="{statusText(emp)}">
+                <div class="status-icon-container">
+                  <div class="status-icon-pill {statusClass(emp)}"></div>
+                  <div class="status-icon {statusClass(emp)}">
+                    {getStatusIcon(emp)}
                   </div>
-                {:else}
-                  —
-                {/if}
+                </div>
               </td>
               <td class="typo-body phase-status-cell" 
                   on:mouseenter={(e) => showPhaseStatus(emp, e)}
@@ -2076,6 +2079,18 @@ async function fetchReferralsWithAssessments() {
     </div>
     
     <div class="current-status-content">
+      <!-- Assessment Not Submitted Status -->
+      <div class="status-option {getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'unsubmitted' ? 'current' : ''}">
+        <div class="status-icon-container">
+          <div class="status-icon-pill unsubmitted"></div>
+          <div class="status-icon unsubmitted">?</div>
+        </div>
+        <div class="status-name">Assessment Not Submitted</div>
+        {#if getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'unsubmitted'}
+          <div class="current-label">Current Status</div>
+        {/if}
+      </div>
+
       <!-- Fit for Duty Status -->
       <div class="status-option {getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'fit-for-duty' ? 'current' : ''}">
         <div class="status-icon-container">
@@ -2993,6 +3008,10 @@ async function fetchReferralsWithAssessments() {
     background-color: #f8d7da;
   }
 
+  .status-icon-pill.unsubmitted {
+    background-color: #e9ecef;
+  }
+
   .status-icon {
     font-size: 0.75 rem;
     font-weight: bold;
@@ -3010,6 +3029,10 @@ async function fetchReferralsWithAssessments() {
 
   .status-icon.unfit-for-duty {
     color: #dc3545;
+  }
+
+  .status-icon.unsubmitted {
+    color: #6c757d;
   }
 
   .status-name {

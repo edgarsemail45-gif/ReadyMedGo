@@ -4,7 +4,11 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
   const user = locals.user;
 
-  if (!user?.is_admin || (user.category !== 'admin' && user.category !== 'provider')) {
+  // Platform admins and provider admins can access this page
+  const isPlatformAdmin = user?.category === 'admin' && user?.is_admin && user?.company_category === 'platform';
+  const isProviderAdmin = user?.category === 'admin' && user?.is_admin && user?.company_category === 'provider';
+  
+  if (!isPlatformAdmin && !isProviderAdmin) {
     throw error(403, 'Access Denied');
   }
 

@@ -2161,6 +2161,21 @@ app.get('/api/referrers', async (req, res) => {
         ORDER BY c.company_name, u.first_name, u.last_name
       `;
       params = [];
+    } else if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'provider') {
+      // Provider admins can see referrers from their client companies
+      query = `
+        SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+        FROM users u
+        JOIN companies c ON u.company_id = c.id
+        JOIN provider_clients pc ON c.id = pc.company_id
+        WHERE u.category = 'referrer' 
+        AND u.is_archived = false 
+        AND c.is_archived = false
+        AND c.category = 'client'
+        AND pc.provider_id = $1
+        ORDER BY c.company_name, u.first_name, u.last_name
+      `;
+      params = [decoded.company_id];
     } else if (decoded.category === 'provider') {
       // Provider users can only see referrers from their client companies
       query = `
