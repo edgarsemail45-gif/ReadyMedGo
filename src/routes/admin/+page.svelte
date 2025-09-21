@@ -1325,7 +1325,7 @@ async function fetchCompanies() {
           More ▼
         </button>
         {#if showMoreMenu}
-          <div class="more-dropdown" transition:fly={{ y: -10, duration: 200 }}>
+          <div class="more-dropdown">
             {#if user.category === 'admin' && user.company_category === 'platform'}
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/drugs-not-found'; closeMoreMenu(); }}>
                 Drugs Not Found
@@ -1337,17 +1337,13 @@ async function fetchCompanies() {
                 Tables
               </button>
             {/if}
-            {#if (user.category === 'admin' && user.company_category === 'platform') || (user.category === 'admin' && user.company_category === 'provider')}
+            
+            {#if user.category === 'admin' && user.is_admin && (user.company_category === 'platform' || user.company_category === 'provider')}
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/enquiries'; closeMoreMenu(); }}>
                 Enquiries
               </button>
-            {/if}
-            {#if (user.category === 'admin' && user.company_category === 'platform') || (user.category === 'admin' && user.company_category === 'provider')}
-              <button class="dropdown-item" on:click={(e) => { e.stopPropagation(); console.log('Branding clicked'); window.location.href = '/admin/branding-settings'; closeMoreMenu(); }}>
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/branding-settings'; closeMoreMenu(); }}>
                 Branding Settings
-              </button>
-              <button class="dropdown-item" on:click={(e) => { e.stopPropagation(); console.log('Email clicked'); window.location.href = '/admin/email-settings'; closeMoreMenu(); }}>
-                Email Settings
               </button>
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/xero-settings'; closeMoreMenu(); }}>
                 Xero Settings
@@ -1356,7 +1352,7 @@ async function fetchCompanies() {
                 Invoice Generation
               </button>
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/audit'; closeMoreMenu(); }}>
-                View Audit Trail
+                Audit
               </button>
             {/if}
           </div>
@@ -2807,57 +2803,48 @@ async function fetchCompanies() {
     font-size: 0.8rem !important;
   }
 
-  /* More menu dropdown styles */
+  /* Essential dropdown styles - override global CSS */
   .more-menu-container {
-    position: relative;
-    display: inline-block;
+    position: relative !important;
   }
 
   .more-dropdown {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    z-index: 1000;
-    min-width: 200px;
-    margin-top: 4px;
+    position: absolute !important;
+    top: 100% !important;
+    right: 0 !important;
+    background: white !important;
+    border: 1px solid #ccc !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+    z-index: 9999 !important;
+    min-width: 200px !important;
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    margin-top: 5px !important;
+    overflow: hidden !important;
   }
 
   .dropdown-item {
-    display: block;
-    width: 100%;
-    padding: 12px 16px;
-    border: none;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    font-size: 0.9rem;
-    color: #333;
-    transition: background-color 0.2s;
+    display: block !important;
+    padding: 8px 12px !important;
+    color: #333 !important;
+    text-decoration: none !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-transform: none !important;
+    border-radius: 0 !important;
+    font-family: inherit !important;
+    font-weight: 400 !important;
+    line-height: 1.4 !important;
+    width: 100% !important;
+    text-align: left !important;
+    cursor: pointer !important;
   }
 
   .dropdown-item:hover {
-    background-color: #f5f5f5;
+    background: #f5f5f5 !important;
   }
 
-  .dropdown-item:first-child {
-    border-radius: 8px 8px 0 0;
-  }
-
-  .dropdown-item:last-child {
-    border-radius: 0 0 8px 8px;
-  }
-
-  .dropdown-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    z-index: 999;
-    background: transparent;
-  }
 </style>
