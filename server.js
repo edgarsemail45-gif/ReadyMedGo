@@ -593,7 +593,6 @@ app.post('/api/register', async (req, res) => {
   const {
     username,
     password,
-    isEmployee,
     company,
     role,
     site,
@@ -711,7 +710,7 @@ app.post('/api/register', async (req, res) => {
         lastName || null,
         category || null,
         timezone || 'UTC',
-        isEmployee || true,
+        true, // is_employee - always true
         twoFactorEnabled || false,
         loginNotifications || false,
         is_approver || false,
@@ -3820,13 +3819,27 @@ app.get('/api/referralReports', async (req, res) => {
     const files = fs.readdirSync(reportsDir);
     const referralReports = files
       .filter(file => file.includes(`referral_${referralId}`) || file.includes(`${referral.first_name}_${referral.last_name}`))
-      .map(file => ({
-        filename: file,
-        path: path.join(reportsDir, file),
-        created: fs.statSync(path.join(reportsDir, file)).mtime,
-        size: fs.statSync(path.join(reportsDir, file)).size
-      }))
-      .sort((a, b) => b.created - a.created);
+      .map((file, index) => {
+        const filePath = path.join(reportsDir, file);
+        const stats = fs.statSync(filePath);
+        
+        // Try to determine severity from filename or default to 'Minor'
+        let severity = 'Minor';
+        if (file.toLowerCase().includes('major')) {
+          severity = 'Major';
+        } else if (file.toLowerCase().includes('moderate')) {
+          severity = 'Moderate';
+        }
+        
+        return {
+          id: index + 1, // Simple ID based on index
+          severity: severity,
+          created_at: stats.mtime.toISOString(),
+          file_name: file,
+          download_url: `/api/downloadReport?file=${encodeURIComponent(file)}&referralId=${referralId}`
+        };
+      })
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
     res.json(referralReports);
 
@@ -3836,7 +3849,57 @@ app.get('/api/referralReports', async (req, res) => {
   }
 });
 
+/**************************************************************************************************************************************************************************
+ * /api/downloadReport
+ * Downloads a specific report file for a given referral
+ **************************************************************************************************************************************************************************/
+app.get('/api/downloadReport', async (req, res) => {
+  const { file, referralId } = req.query;
+  
+  if (!file || !referralId) {
+    return res.status(400).json({ error: 'Missing file or referralId parameter' });
+  }
 
+  try {
+    // Verify the referral exists and user has access
+    const referralRes = await client.query(
+      'SELECT id, first_name, last_name, company_id FROM referrals WHERE id = $1',
+      [referralId]
+    );
+
+    if (referralRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Referral not found' });
+    }
+
+    const referral = referralRes.rows[0];
+    
+    // Get generated reports directory
+    const reportsDir = path.join(__dirname, 'reports', 'generated');
+    const filePath = path.join(reportsDir, file);
+    
+    // Security check: ensure the file exists and is in the reports directory
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Report file not found' });
+    }
+
+    // Additional security: verify the file is related to this referral
+    if (!file.includes(`referral_${referralId}`) && !file.includes(`${referral.first_name}_${referral.last_name}`)) {
+      return res.status(403).json({ error: 'Access denied to this report file' });
+    }
+
+    // Set appropriate headers for file download
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
+    
+    // Stream the file
+    const fileStream = fs.createReadStream(filePath);
+    fileStream.pipe(res);
+
+  } catch (err) {
+    console.error('Error downloading report:', err);
+    res.status(500).json({ error: 'Server error downloading report' });
+  }
+});
 
 
 
@@ -6241,8 +6304,8 @@ app.get('/api/allUsers', async (req, res) => {
     let query;
     let params;
 
-    if (user.category === 'admin') {
-      // Full admin: return all users
+    if (user.category === 'admin' && user.company_category === 'platform') {
+      // Platform admin: return all users
       query = `
         SELECT 
           u.id, u.first_name, u.last_name, u.role, u.category, u.email, u.date_of_birth, u.two_factor_enabled, u.username,
@@ -6252,16 +6315,31 @@ app.get('/api/allUsers', async (req, res) => {
         ORDER BY c.company_name, u.last_name, u.first_name
       `;
       params = [];
-    } else if (user.category === 'provider') {
-      // Provider admin: return only users from linked companies
+    } else if (user.category === 'admin' && user.company_category === 'provider') {
+      // Provider admin: return users from their own provider company + linked client companies
       query = `
         SELECT 
           u.id, u.first_name, u.last_name, u.role, u.category, u.email, u.date_of_birth, u.two_factor_enabled, u.username,
           u.created_at, c.company_name AS company, u.timezone, u.is_approver, u.notify_of_approvals
         FROM users u
         JOIN companies c ON u.company_id = c.id AND c.is_archived = false
-        JOIN provider_clients pc ON pc.company_id = c.id
-        WHERE pc.provider_id = $1
+        WHERE c.id = $1 OR c.id IN (
+          SELECT company_id FROM provider_clients WHERE provider_id = $1
+        )
+        ORDER BY c.company_name, u.last_name, u.first_name
+      `;
+      params = [user.company_id];
+    } else if (user.category === 'provider') {
+      // Provider user: return users from their own provider company + linked client companies
+      query = `
+        SELECT 
+          u.id, u.first_name, u.last_name, u.role, u.category, u.email, u.date_of_birth, u.two_factor_enabled, u.username,
+          u.created_at, c.company_name AS company, u.timezone, u.is_approver, u.notify_of_approvals
+        FROM users u
+        JOIN companies c ON u.company_id = c.id AND c.is_archived = false
+        WHERE c.id = $1 OR c.id IN (
+          SELECT company_id FROM provider_clients WHERE provider_id = $1
+        )
         ORDER BY c.company_name, u.last_name, u.first_name
       `;
       params = [user.company_id];

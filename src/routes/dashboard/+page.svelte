@@ -38,7 +38,6 @@
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-  let isEmployee: boolean | null = null;
   let userData: any = null;
   
   // Loading state for referral editing
@@ -154,12 +153,9 @@
 
 onMount(async () => {
   try {
-    if (isEmployee) {
-      await fetchAssessments();
-    } else {
-      await fetchReferralsWithAssessments();
-      await fetchGeneratedReports();
-    }
+    await fetchAssessments();
+    await fetchReferralsWithAssessments();
+    await fetchGeneratedReports();
 
     // Add click outside listener to hide suggestions
     document.addEventListener('click', (e) => {
@@ -247,7 +243,6 @@ async function loadAccessCode() {
     
     // Also set userData from the same response
     userData = data;
-    isEmployee = userData.is_employee;
     
     // Determine if referrer field should be shown
     showReferrerField = (userData.category === 'admin' || userData.category === 'provider');

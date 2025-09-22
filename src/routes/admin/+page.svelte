@@ -1371,116 +1371,122 @@ async function fetchCompanies() {
 <!-- USER EDIT MODAL -->
 {#if showUserEditModal}
   <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" style="max-width: 560px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <div class="form-group">
-        <label class="input-label" for="u-first">First Name</label>
-        <input id="u-first" class="input-base typo-body" bind:value={editBuffer.first_name} required />
-      </div>
+    <div class="card modal-window typo-body user-edit-modal" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="input-label" for="u-first">First Name</label>
+          <input id="u-first" class="input-base typo-body" bind:value={editBuffer.first_name} required />
+        </div>
 
-      <div class="form-group">
-        <label class="input-label" for="u-last">Last Name</label>
-        <input id="u-last" class="input-base typo-body" bind:value={editBuffer.last_name} required />
-      </div>
+        <div class="form-group">
+          <label class="input-label" for="u-last">Last Name</label>
+          <input id="u-last" class="input-base typo-body" bind:value={editBuffer.last_name} required />
+        </div>
 
-      <div class="form-group">
-        <label class="input-label" for="u-username">Username</label>
-        <input id="u-username" class="input-base typo-body" bind:value={editBuffer.username} required />
-      </div>
+        <div class="form-group">
+          <label class="input-label" for="u-username">Username</label>
+          <input id="u-username" class="input-base typo-body" bind:value={editBuffer.username} required />
+        </div>
 
-      <div class="form-group">
-        <label class="input-label" for="u-dob">DOB</label>
-        <input id="u-dob" class="input-base typo-body" type="date" bind:value={editBuffer.date_of_birth} required />
-      </div>
+        <div class="form-group">
+          <label class="input-label" for="u-dob">DOB</label>
+          <input id="u-dob" class="input-base typo-body" type="date" bind:value={editBuffer.date_of_birth} required />
+        </div>
 
-      <div class="form-group">
-        <label class="input-label" for="user-company">Company</label>
+        <div class="form-group">
+          <label class="input-label" for="user-company">Company</label>
           <span class="typo-body">{editBuffer.company}</span>
-      </div>
+        </div>
 
-      <div class="form-group">
-        <label class="input-label" for="user-category">Category</label>
+        <div class="form-group">
+          <label class="input-label" for="user-category">Category</label>
           <span class="typo-body">{editBuffer.category}</span>
-      </div>
+        </div>
 
-      <div class="form-group">
-        <label class="input-label site-optional" for="user-site">Site</label>
-        {#if editable(editingUser) && editBuffer.company}
-          <select 
-            id="user-site"
-            class="input-base typo-body" 
-            bind:value={editBuffer.site}
-          >
-            <option value="">Select a site</option>
-            {#each editBuffer.site_suggestions || [] as suggestion}
-              <option value={suggestion}>{suggestion}</option>
-            {/each}
+        <div class="form-group">
+          <label class="input-label" for="user-role">Role</label>
+          <input id="user-role" class="input-base typo-body" bind:value={editBuffer.role} />
+        </div>
+
+        <div class="form-group">
+          <label class="input-label site-optional" for="user-site">Site</label>
+          {#if editable(editingUser) && editBuffer.company}
+            <select 
+              id="user-site"
+              class="input-base typo-body" 
+              bind:value={editBuffer.site}
+            >
+              <option value="">Select a site</option>
+              {#each editBuffer.site_suggestions || [] as suggestion}
+                <option value={suggestion}>{suggestion}</option>
+              {/each}
+            </select>
+          {:else}
+            <span class="typo-body">{editBuffer.site || 'No company selected'}</span>
+          {/if}
+        </div>
+
+        <div class="form-group">
+          <label class="input-label" for="u-email">Email</label>
+          <input id="u-email" class="input-base typo-body" type="email" bind:value={editBuffer.email} required />
+        </div>
+
+        <div class="form-group form-group-full">
+          <label class="input-label" for="u-timezone">Timezone</label>
+          <select id="u-timezone" class="input-base typo-body" bind:value={editBuffer.timezone} required>
+            <option value="America/Los_Angeles">UTC -8 (Los Angeles)</option>
+            <option value="America/Denver">UTC -7 (Denver)</option>
+            <option value="America/Chicago">UTC -6 (Chicago)</option>
+            <option value="America/New_York">UTC -5 (New York)</option>
+            <option value="UTC">UTC +0 (UTC)</option>
+            <option value="Europe/London">UTC +0 (London)</option>
+            <option value="Europe/Paris">UTC +1 (Paris)</option>
+            <option value="Europe/Berlin">UTC +1 (Berlin)</option>
+            <option value="Asia/Shanghai">UTC +8 (Shanghai)</option>
+            <option value="Australia/Perth">UTC +8 (Perth)</option>
+            <option value="Asia/Tokyo">UTC +9 (Tokyo)</option>
+            <option value="Australia/Sydney">UTC +10 (Sydney)</option>
+            <option value="Pacific/Auckland">UTC +12 (Auckland)</option>
           </select>
+        </div>
 
-        {:else}
-          <span class="typo-body">{editBuffer.site || 'No company selected'}</span>
-        {/if}
+        <div class="form-group">
+          <label class="input-label" for="u-2fa">Two-Factor Authentication</label>
+          <div class="checkbox-field">
+            <label class="checkbox-label">
+              <input id="u-2fa" type="checkbox" bind:checked={editBuffer.two_factor_enabled} />
+              <span class="checkbox-text">Enable two-factor authentication</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="input-label" for="u-approver">Approver Role</label>
+          <div class="checkbox-field">
+            <label class="checkbox-label">
+              <input id="u-approver" type="checkbox" bind:checked={editBuffer.is_approver} />
+              <span class="checkbox-text">Grant approval permissions</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="input-label" for="u-notify">Notification Settings</label>
+          <div class="checkbox-field">
+            <label class="checkbox-label">
+              <input id="u-notify" type="checkbox" bind:checked={editBuffer.notify_of_approvals} disabled={!editBuffer.is_approver} />
+              <span class="checkbox-text">Notify of new approvals</span>
+            </label>
+          </div>
+        </div>
       </div>
 
-      <div class="form-group">
-        <label class="input-label" for="u-email">Email</label>
-        <input id="u-email" class="input-base typo-body" type="email" bind:value={editBuffer.email} required />
+      <div class="modal-buttons">
+        <button class="button small" disabled={isSavingUser} on:click={saveUser}>
+          {isSavingUser ? 'Saving...' : 'Save'}
+        </button>
+        <button class="button small" disabled={isSavingUser} on:click={closeUserEditModal}>Cancel</button>
       </div>
-
-      <div class="form-group">
-        <label class="input-label" for="u-timezone">Timezone</label>
-        <select id="u-timezone" class="input-base typo-body" bind:value={editBuffer.timezone} required>
-          <option value="America/Los_Angeles">UTC -8 (Los Angeles)</option>
-          <option value="America/Denver">UTC -7 (Denver)</option>
-          <option value="America/Chicago">UTC -6 (Chicago)</option>
-          <option value="America/New_York">UTC -5 (New York)</option>
-          <option value="UTC">UTC +0 (UTC)</option>
-          <option value="Europe/London">UTC +0 (London)</option>
-          <option value="Europe/Paris">UTC +1 (Paris)</option>
-          <option value="Europe/Berlin">UTC +1 (Berlin)</option>
-          <option value="Asia/Shanghai">UTC +8 (Shanghai)</option>
-          <option value="Australia/Perth">UTC +8 (Perth)</option>
-          <option value="Asia/Tokyo">UTC +9 (Tokyo)</option>
-          <option value="Australia/Sydney">UTC +10 (Sydney)</option>
-          <option value="Pacific/Auckland">UTC +12 (Auckland)</option>
-        </select>
-      </div>
-
-             <div class="form-group">
-         <label class="input-label" for="u-2fa">Two-Factor Authentication</label>
-         <div class="checkbox-field">
-           <label class="checkbox-label">
-             <input id="u-2fa" type="checkbox" bind:checked={editBuffer.two_factor_enabled} />
-             <span class="checkbox-text">Enable two-factor authentication for this user</span>
-           </label>
-         </div>
-       </div>
-
-       <div class="form-group">
-         <label class="input-label" for="u-approver">Approver Role</label>
-         <div class="checkbox-field">
-           <label class="checkbox-label">
-             <input id="u-approver" type="checkbox" bind:checked={editBuffer.is_approver} />
-             <span class="checkbox-text">Grant this user approval permissions</span>
-           </label>
-         </div>
-       </div>
-
-       <div class="form-group">
-         <label class="input-label" for="u-notify">Notification Settings</label>
-         <div class="checkbox-field">
-           <label class="checkbox-label">
-             <input id="u-notify" type="checkbox" bind:checked={editBuffer.notify_of_approvals} disabled={!editBuffer.is_approver} />
-             <span class="checkbox-text">Notify this user of new approvals (requires approver role)</span>
-           </label>
-         </div>
-       </div>
-
-             <div class="modal-buttons">
-         <button class="button small" disabled={isSavingUser} on:click={saveUser}>
-           {isSavingUser ? 'Saving...' : 'Save'}
-         </button>
-         <button class="button small" disabled={isSavingUser} on:click={closeUserEditModal}>Cancel</button>
-       </div>
     </div>
   </div>
 {/if}
@@ -2845,6 +2851,31 @@ async function fetchCompanies() {
 
   .dropdown-item:hover {
     background: #f5f5f5 !important;
+  }
+
+  /* User edit modal 2-column layout */
+  .user-edit-modal {
+    max-width: 800px !important;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .form-group-full {
+    grid-column: 1 / -1;
+  }
+
+  .user-edit-modal .form-group {
+    margin-bottom: 0;
+  }
+
+  .user-edit-modal .checkbox-text {
+    font-size: 0.8rem;
+    line-height: 1.3;
   }
 
 </style>

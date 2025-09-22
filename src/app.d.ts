@@ -10,6 +10,7 @@ declare module '@sveltejs/kit' {
       iat: number;
       exp: number;
       company_id: number | null;
+      company_category?: string;
       is_approver?: boolean;
     } | null;
   }

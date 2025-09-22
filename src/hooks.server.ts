@@ -51,19 +51,22 @@ export const handle: Handle = async ({ event, resolve }) => {
       is_admin: decoded.is_admin,
       category: decoded.category,
       company_id: decoded.company_id,
-      is_approver: decoded.is_approver
+      is_approver: decoded.is_approver,
+      company_category: decoded.company_category
     });
     
     // Use company_id and is_approver directly from the JWT token
     const company_id = decoded.company_id ?? null;
     const is_approver = decoded.is_approver ?? false;
+    const company_category = decoded.company_category ?? null;
 
     event.locals.user = {
       userId: decoded.userId,
       username: decoded.username,
       is_admin: decoded.is_admin,
       category: decoded.category,
-              company_id,
+      company_id,
+      company_category,
       is_approver,
       iat: decoded.iat,
       exp: decoded.exp
@@ -79,6 +82,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       username: event.locals.user.username,
       is_admin: event.locals.user.is_admin,
       category: event.locals.user.category,
+      company_category: event.locals.user.company_category,
       is_approver: event.locals.user.is_approver
     });
   }
