@@ -6786,13 +6786,12 @@ app.get('/api/smtp-settings', authenticateAdmin, async (req, res) => {
     let rows;
 
     if (category === 'platform') {
-      rows = (await client.query(`SELECT * FROM smtp_settings WHERE is_active = true ORDER BY company_id`)).rows;
+      rows = (await client.query(`SELECT * FROM smtp_settings ORDER BY company_id, is_active DESC`)).rows;
     } else if (category === 'provider') {
-      const smtpRows = (await client.query(`SELECT * FROM smtp_settings WHERE company_id = $1 AND is_active = true`, [clientId])).rows;
+      const smtpRows = (await client.query(`SELECT * FROM smtp_settings WHERE company_id = $1 ORDER BY is_active DESC, auth_type`, [clientId])).rows;
       
-      // For provider users, enhance with OAuth status if OAuth method is used
-      if (smtpRows.length > 0) {
-        const smtpSettings = smtpRows[0];
+      // For provider users, enhance all configurations with OAuth status
+      for (const smtpSettings of smtpRows) {
         if (smtpSettings.auth_type === 'ms365' || smtpSettings.auth_type === 'gmail') {
           const provider = smtpSettings.auth_type === 'ms365' ? 'microsoft' : 'google';
           
@@ -6814,10 +6813,8 @@ app.get('/api/smtp-settings', authenticateAdmin, async (req, res) => {
             isComplete: oauthAppResult.rows[0] && oauthCredsResult.rows[0]
           };
 
-          smtpRows[0] = {
-            ...smtpSettings,
-            oauthStatus
-          };
+          // Update the current configuration with OAuth status
+          Object.assign(smtpSettings, { oauthStatus });
         }
       }
       
@@ -6830,6 +6827,62 @@ app.get('/api/smtp-settings', authenticateAdmin, async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error('/api/smtp-settings GET error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Activate a specific email configuration
+app.post('/api/smtp-settings/:id/activate', authenticateAdmin, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const configId = req.params.id;
+
+    // Get user's company info
+    const clientResult = await client.query(
+      `SELECT c.id, c.category FROM companies c
+       JOIN users u ON u.company_id = c.id
+       WHERE u.id = $1 AND c.is_archived = false`,
+      [userId]
+    );
+
+    if (!clientResult.rows.length) return res.status(403).json({ error: 'Client not found' });
+
+    const { id: clientId, category } = clientResult.rows[0];
+
+    // Provider can only activate configurations for their own company
+    if (category === 'provider' && !req.query.company_id) {
+      // For provider users, only allow activating their own company's configurations
+    } else if (category === 'provider' && req.query.company_id && parseInt(req.query.company_id) !== clientId) {
+      return res.status(403).json({ error: 'Not allowed to modify other companies' });
+    }
+
+    const targetCompanyId = req.query.company_id ? parseInt(req.query.company_id) : clientId;
+
+    // Get the configuration to activate
+    const configResult = await client.query(
+      'SELECT * FROM smtp_settings WHERE id = $1 AND company_id = $2',
+      [configId, targetCompanyId]
+    );
+
+    if (!configResult.rows.length) {
+      return res.status(404).json({ error: 'Configuration not found' });
+    }
+
+    // Deactivate all other configurations for this company
+    await client.query(
+      'UPDATE smtp_settings SET is_active = false WHERE company_id = $1',
+      [targetCompanyId]
+    );
+
+    // Activate the selected configuration
+    await client.query(
+      'UPDATE smtp_settings SET is_active = true WHERE id = $1',
+      [configId]
+    );
+
+    res.json({ success: true, message: 'Configuration activated successfully' });
+  } catch (error) {
+    console.error('Error activating SMTP configuration:', error);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -6878,82 +6931,41 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
       return res.status(403).json({ error: 'Not allowed to modify other companies' });
     }
 
-    // Validate OAuth configuration if OAuth method is selected
+    // Note: OAuth configuration validation is now handled separately
+    // Users can save SMTP settings without OAuth config first, then configure OAuth separately
+    // This allows for a better UX where users can set up multiple configurations and choose which is active
+    
+    // For OAuth methods, we'll save the configuration but warn if OAuth settings are incomplete
     if (auth_type === 'ms365' || auth_type === 'gmail') {
       const provider = auth_type === 'ms365' ? 'microsoft' : 'google';
       
-      if (!oauthConfig || !oauthConfig[provider]) {
-        return res.status(400).json({ 
-          error: `OAuth configuration required for ${auth_type}. Please configure ${provider} OAuth settings.` 
-        });
-      }
-
-      const oauthSettings = oauthConfig[provider];
-      if (!oauthSettings.oauth_client_id || !oauthSettings.oauth_client_secret || !oauthSettings.redirect_uri) {
-        return res.status(400).json({ 
-          error: `Incomplete OAuth configuration for ${provider}. Client ID, Client Secret, and Redirect URI are required.` 
-        });
-      }
-
-      // Validate OAuth app config exists
+      // Check if OAuth app config exists (optional for saving, but required for actual email sending)
       const existingOAuthConfig = await client.query(
         'SELECT id FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
         [company_id, provider]
       );
 
       if (existingOAuthConfig.rows.length === 0) {
-        return res.status(400).json({ 
-          error: `OAuth app configuration not found for ${provider}. Please configure OAuth application settings first.` 
-        });
+        console.log(`⚠️ Warning: No OAuth app configuration found for ${provider} (company_id: ${company_id}). Email sending will not work until OAuth is configured.`);
       }
     }
 
-    // Check if settings already exist for this company
-    const existingSettings = await client.query(
-      'SELECT id, auth_type FROM smtp_settings WHERE company_id = $1',
+    // Always create a new configuration (multiple configurations are now supported)
+    console.log(`🆕 [SMTP Settings] Creating new ${auth_type} configuration for company ${company_id}`);
+    
+    // Deactivate all existing configurations for this company
+    await client.query(
+      `UPDATE smtp_settings SET is_active = false WHERE company_id = $1`,
       [company_id]
     );
-
-    let result2;
-    if (existingSettings.rows.length > 0) {
-      const existingId = existingSettings.rows[0].id;
-      const existingAuthType = existingSettings.rows[0].auth_type;
-      
-      // If switching auth methods, deactivate the old one and create new
-      if (existingAuthType !== auth_type) {
-        console.log(`🔄 [SMTP Settings] Switching auth method from ${existingAuthType} to ${auth_type} for company ${company_id}`);
-        
-        // Deactivate old settings
-        await client.query(
-          `UPDATE smtp_settings SET is_active = false WHERE id = $1`,
-          [existingId]
-        );
-        
-        // Create new active settings
-        result2 = await client.query(
-          `INSERT INTO smtp_settings
-           (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
-          [company_id, smtp_host, smtp_port, smtp_user, encrypt(smtp_pass), smtp_from, auth_type]
-        );
-      } else {
-        // Same auth type, just update
-        result2 = await client.query(
-          `UPDATE smtp_settings 
-           SET smtp_host = $1, smtp_port = $2, smtp_user = $3, smtp_pass = $4, smtp_from = $5
-           WHERE id = $6 RETURNING *`,
-          [smtp_host, smtp_port, smtp_user, encrypt(smtp_pass), smtp_from, existingId]
-        );
-      }
-    } else {
-      // Create new settings
-      result2 = await client.query(
-        `INSERT INTO smtp_settings
-         (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
-        [company_id, smtp_host, smtp_port, smtp_user, encrypt(smtp_pass), smtp_from, auth_type]
-      );
-    }
+    
+    // Create new active configuration
+    const result2 = await client.query(
+      `INSERT INTO smtp_settings
+       (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
+      [company_id, smtp_host, smtp_port, smtp_user, encrypt(smtp_pass), smtp_from, auth_type]
+    );
 
     res.json(result2.rows[0]);
   } catch (err) {

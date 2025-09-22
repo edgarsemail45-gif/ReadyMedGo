@@ -61,6 +61,10 @@
   let showMessageModal = false;
   let messageModalData = { title: '', message: '', type: 'success' };
 
+  // Confirmation modal
+  let showConfirmModal = false;
+  let confirmModalData = { title: '', message: '', onConfirm: () => {} };
+
   /* --------------------------------------------------------------------- */
   
   // Load email settings for a specific company
@@ -85,19 +89,19 @@
       rows = await res.json();
       console.log('Email settings response:', rows);
       
-      // Populate form with existing settings
-      if (rows.length > 0) {
-        const existingSettings = rows[0];
+      // Populate form with active settings (if any)
+      const activeSettings = rows.find(r => r.is_active);
+      if (activeSettings) {
         providerFormData = {
-          smtp_host: existingSettings.smtp_host || '',
-          smtp_port: existingSettings.smtp_port || '',
-          smtp_user: existingSettings.smtp_user || '',
-          smtp_pass: existingSettings.smtp_pass || '',
-          smtp_from: existingSettings.smtp_from || '',
-          auth_type: existingSettings.auth_type || 'basic'
+          smtp_host: activeSettings.smtp_host || '',
+          smtp_port: activeSettings.smtp_port || '',
+          smtp_user: activeSettings.smtp_user || '',
+          smtp_pass: activeSettings.smtp_pass || '',
+          smtp_from: activeSettings.smtp_from || '',
+          auth_type: activeSettings.auth_type || 'basic'
         };
       } else {
-        // Reset form if no settings exist
+        // Reset form if no active settings exist
         providerFormData = {
           smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '', auth_type: 'basic'
         };
@@ -182,6 +186,45 @@
     showMessageModal = true;
   }
 
+  // Helper function to show confirmation modal
+  function showConfirm(title: string, message: string, onConfirm: () => void) {
+    confirmModalData = { title, message, onConfirm };
+    showConfirmModal = true;
+  }
+
+  function handleConfirm() {
+    confirmModalData.onConfirm();
+    showConfirmModal = false;
+  }
+
+  function closeConfirmModal() {
+    showConfirmModal = false;
+    confirmModalData = { title: '', message: '', onConfirm: () => {} };
+  }
+
+  // Activate a specific configuration
+  async function activateConfiguration(configId: number) {
+    try {
+      const res = await fetch(`${BASE_URL}/api/smtp-settings/${configId}/activate`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error || 'Failed to activate configuration');
+      }
+
+      showMessage('Success', 'Configuration activated successfully');
+      
+      // Reload settings to reflect the change
+      await loadEmailSettings(selectedClient);
+    } catch (error: any) {
+      console.error('Failed to activate configuration:', error);
+      showMessage('Error', error.message || 'Failed to activate configuration', 'error');
+    }
+  }
+
   /* ------------------- Edit modal functions ----------------------------- */
   function openEditModal(row: any) {
     editingRow = row;
@@ -229,17 +272,13 @@
   async function saveProviderSettings() {
     const isBasic = providerFormData.auth_type === 'basic';
     
-    // Check if switching methods
-    const currentMethod = rows.length > 0 ? rows[0].auth_type : null;
-    const isSwitching = currentMethod && currentMethod !== providerFormData.auth_type;
-    
-    if (isSwitching) {
-      const confirmSwitch = confirm(
-        `You are switching from ${currentMethod === 'basic' ? 'Basic Authentication' : currentMethod === 'ms365' ? 'Microsoft 365' : 'Gmail'} to ${providerFormData.auth_type === 'basic' ? 'Basic Authentication' : providerFormData.auth_type === 'ms365' ? 'Microsoft 365' : 'Gmail'}.\n\n` +
-        'The previous configuration will be deactivated. Continue?'
-      );
-      if (!confirmSwitch) return;
-    }
+    // Always create a new configuration
+    performSave();
+  }
+
+  // Extracted save logic into separate function
+  async function performSave() {
+    const isBasic = providerFormData.auth_type === 'basic';
 
     if (
       !providerFormData.smtp_host ||
@@ -277,9 +316,7 @@
         throw new Error(errorData.error || 'Failed to save settings');
       }
 
-      const successMsg = isSwitching 
-        ? `Successfully switched to ${providerFormData.auth_type === 'basic' ? 'Basic Authentication' : providerFormData.auth_type === 'ms365' ? 'Microsoft 365' : 'Gmail'}. Previous configuration deactivated.`
-        : 'Email settings saved successfully';
+      const successMsg = 'Email settings saved successfully';
       showMessage('Success', successMsg);
       await fetchSettings(); // Refresh the data
 
@@ -704,61 +741,86 @@
 <div class="content-container">
   <div class="employer-panel">
     <h2 class="typo-subtitle pb-5">Email Settings</h2>
-    
-    <!-- Company Selector -->
-    <p class="typo-subtitle align-left pb-5 pt-5">Available Companies</p>
-    <div class="company-list">
-      {#each clients as c}
-        <div class="company-item" class:selected={selectedClient === c.id} on:click={() => {
-          loadEmailSettings(c.id);
-        }}>
-          {c.company_name} ({c.category || 'unknown'})
-        </div>
-      {/each}
-    </div>
 
     <!-- Unified Email Settings View -->
     <div class="provider-form-container">
+      <!-- Company Selector -->
+      <p class="typo-subtitle align-left pb-5 pt-5">Available Companies</p>
+      <div class="company-list">
+        {#each clients as c}
+          <div class="company-item" class:selected={selectedClient === c.id} on:click={() => {
+            loadEmailSettings(c.id);
+          }}>
+            {c.company_name} ({c.category || 'unknown'})
+          </div>
+        {/each}
+      </div>
       <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
         Configure email settings for <strong>{clients.find(c => c.id === selectedClient)?.company_name || 'selected company'}</strong>. These settings will be used for all system emails sent on behalf of this company.
       </p>
       
-      <!-- Current Configuration Status -->
-      {#if rows.length > 0}
-        <div class="current-config-status">
-          <h4>✅ Current Configuration (Active)</h4>
-          <div class="status-item">
-            <strong>Method:</strong> {rows[0].auth_type === 'basic' ? 'Basic Authentication' : rows[0].auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'}
+      <!-- All Email Configurations -->
+      <div class="configurations-section">
+        <h4>📧 Email Configurations</h4>
+        {#if rows.length > 0}
+          <div class="configurations-list">
+            {#each rows as config}
+              <div class="config-item" class:active={config.is_active}>
+                <div class="config-header">
+                  <div class="config-info">
+                    <strong>{config.auth_type === 'basic' ? 'Basic Authentication' : config.auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'}</strong>
+                    {#if config.is_active}
+                      <span class="active-badge">ACTIVE</span>
+                    {/if}
+                  </div>
+                  <div class="config-actions">
+                    {#if !config.is_active}
+                      <button class="button small" on:click={() => activateConfiguration(config.id)}>
+                        Activate
+                      </button>
+                    {/if}
+                  </div>
+                </div>
+                <div class="config-details">
+                  <div class="detail-item">
+                    <strong>Host:</strong> {config.smtp_host}
+                  </div>
+                  <div class="detail-item">
+                    <strong>Port:</strong> {config.smtp_port}
+                  </div>
+                  {#if config.auth_type === 'basic' && config.smtp_user}
+                    <div class="detail-item">
+                      <strong>User:</strong> {config.smtp_user}
+                    </div>
+                  {/if}
+                  {#if config.auth_type === 'ms365' || config.auth_type === 'gmail'}
+                    <div class="detail-item">
+                      <strong>OAuth Status:</strong>
+                      {#if config.oauthStatus?.isComplete}
+                        <span class="status-good">✅ Fully Configured</span>
+                      {:else if config.oauthStatus?.appConfig === 'configured'}
+                        <span class="status-warning">⚠️ App Configured, Credentials Missing</span>
+                      {:else}
+                        <span class="status-error">❌ Not Configured</span>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              </div>
+            {/each}
           </div>
-          <div class="status-item">
-            <strong>SMTP Host:</strong> {rows[0].smtp_host}
+        {:else}
+          <div class="no-configurations">
+            <p>No email configurations found. Create your first configuration using the form below.</p>
           </div>
-          <div class="status-item">
-            <strong>SMTP Port:</strong> {rows[0].smtp_port}
-          </div>
-          {#if rows[0].auth_type === 'basic'}
-            <div class="status-item">
-              <strong>SMTP User:</strong> {rows[0].smtp_user}
-            </div>
-            <div class="status-item">
-              <strong>SMTP From:</strong> {rows[0].smtp_from}
-            </div>
-          {/if}
-        </div>
-      {:else}
-        <div class="current-config-status" style="background: #fff3cd; border-color: #ffeaa7;">
-          <h4>⚠️ No Configuration Found</h4>
-          <div class="status-item">
-            This company has no email settings configured. Use the form below to set up email sending.
-          </div>
-        </div>
-      {/if}
+        {/if}
+      </div>
       
       <!-- Form Section Header -->
       <div style="margin: 2rem 0 1rem 0; padding-top: 1rem; border-top: 1px solid #eee;">
-        <h4>{rows.length > 0 ? 'Edit Configuration' : 'Create New Configuration'}</h4>
+        <h4>Create New Configuration</h4>
         <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
-          {rows.length > 0 ? 'Modify the current email settings below:' : 'Configure email settings for this company:'}
+          Add a new email configuration for this company. You can have multiple configurations and choose which one is active.
         </p>
         <div style="margin: 0.5rem 0; color: #666;">
           <strong>Email Configuration Options:</strong><br>
@@ -910,7 +972,7 @@
       
                <div class="form-actions">
          <button class="button" on:click={saveProviderSettings}>Save Settings</button>
-         <button class="button small" on:click={() => openTestEmailModal(selectedClient)} disabled={!selectedClient}>
+         <button class="button small" on:click={() => openTestEmailModal(selectedClient || 'new')} disabled={!selectedClient}>
         Test Email
       </button>
       {#if !selectedClient}
@@ -1129,6 +1191,20 @@
   </div>
 {/if}
 
+<!-- Confirmation Modal -->
+{#if showConfirmModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
+      <h3>{confirmModalData.title}</h3>
+      <p style="white-space: pre-line;">{confirmModalData.message}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={handleConfirm}>Yes, Continue</button>
+        <button class="button small" on:click={closeConfirmModal}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   /* Provider form styling */
   .provider-form-container {
@@ -1233,24 +1309,6 @@
     background-color: #c82333;
   }
 
-  /* Table styling */
-  .employer-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 1rem;
-  }
-
-  .employer-table th,
-  .employer-table td {
-    padding: 0.75rem;
-    text-align: left;
-    border-bottom: 1px solid #ddd;
-  }
-
-  .employer-table th {
-    background-color: #f8f9fa;
-    font-weight: 600;
-      }
 
     /* OAuth Configuration Styles */
     .form-section {
@@ -1285,29 +1343,6 @@
       border-radius: 4px;
     }
 
-    .current-config-status {
-      background-color: #e8f5e8;
-      border: 1px solid #28a745;
-      border-radius: 8px;
-      padding: 1rem;
-      margin-bottom: 2rem;
-    }
-
-    .current-config-status h4 {
-      margin: 0 0 0.75rem 0;
-      color: #155724;
-      font-size: 1.1rem;
-    }
-
-    .status-item {
-      margin-bottom: 0.5rem;
-      color: #155724;
-    }
-
-    .status-active {
-      color: #28a745;
-      font-weight: 600;
-    }
 
     /* Company selection styles */
     .company-list {
@@ -1336,6 +1371,93 @@
       background: #e3f2fd;
       border-color: #007bff;
       font-weight: 600;
+    }
+
+    /* Configuration list styles */
+    .configurations-section {
+      margin-bottom: 2rem;
+    }
+
+    .configurations-section h4 {
+      margin: 0 0 1rem 0;
+      color: #333;
+      font-size: 1.1rem;
+    }
+
+    .configurations-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .config-item {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 1rem;
+      background: white;
+      transition: all 0.2s;
+    }
+
+    .config-item.active {
+      border-color: #28a745;
+      background: #f8fff9;
+    }
+
+    .config-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+
+    .config-info {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .active-badge {
+      background: #28a745;
+      color: white;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .config-details {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.5rem;
+    }
+
+    .detail-item {
+      font-size: 0.9rem;
+      color: #666;
+    }
+
+    .status-good {
+      color: #28a745;
+      font-weight: 600;
+    }
+
+    .status-warning {
+      color: #ffc107;
+      font-weight: 600;
+    }
+
+    .status-error {
+      color: #dc3545;
+      font-weight: 600;
+    }
+
+    .no-configurations {
+      text-align: center;
+      padding: 2rem;
+      color: #666;
+      background: #f8f9fa;
+      border-radius: 8px;
+      border: 1px solid #e9ecef;
     }
   </style>
 
