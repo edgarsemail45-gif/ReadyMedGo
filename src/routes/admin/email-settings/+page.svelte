@@ -11,6 +11,11 @@
   let allProviders: { id: number; name: string }[] = [];
   let loading = false;
   let activeActionRow: any = null;
+  
+  // Company selection state
+  let clients: any[] = [];
+  let selectedClient: number | null = null;
+  let selectedClientCategory: string = '';
 
   // Provider admin form state
   let providerFormData: Record<string, any> = {
@@ -57,70 +62,32 @@
   let messageModalData = { title: '', message: '', type: 'success' };
 
   /* --------------------------------------------------------------------- */
-     onMount(async () => {
-     console.log('onMount - user data:', data);
-     console.log('User category:', data.userCategory);
-     console.log('Is admin:', data.isAdmin);
-     console.log('User client ID:', data.userClientId);
-     console.log('User client name:', data.userClientName);
-     
-     // Force set the company name for provider admins
-     if (data.userCategory === 'provider' && data.isAdmin && data.userClientId) {
-       // First try to get company name from the companies API
-       try {
-         const companiesRes = await fetch(`${BASE_URL}/api/companies`, { credentials: 'include' });
-         if (companiesRes.ok) {
-           const companiesData = await companiesRes.json();
-           console.log('All companies:', companiesData);
-           const userCompany = companiesData.find((c: any) => c.id === data.userClientId);
-           console.log('Found user company:', userCompany);
-           if (userCompany && userCompany.company_name) {
-             data.userClientName = userCompany.company_name;
-             console.log('Set userClientName to:', data.userClientName);
-           }
-         }
-       } catch (error) {
-         console.error('Failed to fetch companies list:', error);
-       }
-       
-       // If still no company name, try individual company endpoint
-       if (!data.userClientName) {
-         try {
-           const companyRes = await fetch(`${BASE_URL}/api/companies/${data.userClientId}`, { credentials: 'include' });
-           if (companyRes.ok) {
-             const companyData = await companyRes.json();
-             console.log('Individual company data:', companyData);
-             data.userClientName = companyData.company_name;
-             console.log('Set userClientName to:', data.userClientName);
-           }
-         } catch (error) {
-           console.error('Failed to fetch individual company:', error);
-         }
-       }
-       
-       // If still no company name, hardcode it for now
-       if (!data.userClientName) {
-         data.userClientName = 'Resile';
-         console.log('Hardcoded userClientName to Resile');
-       }
-     }
+  
+  // Load email settings for a specific company
+  async function loadEmailSettings(companyId: number | null) {
+    if (companyId === null) return;
     
-    await fetchProviders();
-    console.log('fetchProviders completed, allProviders:', allProviders);
+    selectedClient = companyId;
     
-    // For provider admins, ensure company_id is set
-    if (data.userCategory === 'provider' && data.isAdmin && data.userClientId) {
-      newRow.company_id = data.userClientId;
-      console.log('Set newRow.company_id to:', newRow.company_id);
-    }
+    // Find the category of the selected client
+    const selectedClientData = clients.find(c => c.id === companyId);
+    selectedClientCategory = selectedClientData?.category || '';
     
-    await fetchSettings();
-    console.log('fetchSettings completed, rows:', rows);
-
-    // For provider admins, populate form with existing settings
-    if (data.userCategory === 'provider' && data.isAdmin && data.userClientId) {
-      const existingSettings = rows.find(r => r.company_id === data.userClientId);
-      if (existingSettings) {
+    try {
+      let url = `${BASE_URL}/api/smtp-settings`;
+      url += `?company_id=${companyId}`;
+      
+      console.log('Loading email settings for company:', companyId, 'from URL:', url);
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch settings: ${res.status} ${res.statusText}`);
+      }
+      rows = await res.json();
+      console.log('Email settings response:', rows);
+      
+      // Populate form with existing settings
+      if (rows.length > 0) {
+        const existingSettings = rows[0];
         providerFormData = {
           smtp_host: existingSettings.smtp_host || '',
           smtp_port: existingSettings.smtp_port || '',
@@ -129,12 +96,84 @@
           smtp_from: existingSettings.smtp_from || '',
           auth_type: existingSettings.auth_type || 'basic'
         };
+      } else {
+        // Reset form if no settings exist
+        providerFormData = {
+          smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '', auth_type: 'basic'
+        };
       }
+      
+      // Load OAuth config for this company
+      await fetchOAuthConfigForCompany(companyId);
+      
+    } catch (error) {
+      console.error('Error loading email settings:', error);
+      rows = [];
     }
+  }
+  
+  // Fetch OAuth configuration for a specific company
+  async function fetchOAuthConfigForCompany(companyId: number) {
+    try {
+      // Fetch Microsoft OAuth config
+      const msRes = await fetch(
+        `${BASE_URL}/api/oauth/app?company_id=${companyId}&provider=microsoft`,
+        { credentials: 'include' }
+      );
+      if (msRes.ok) {
+        const msData = await msRes.json();
+        oauthConfig.microsoft = {
+          oauth_client_id: msData.oauth_client_id || '',
+          oauth_client_secret: msData.oauth_client_secret || '',
+          redirect_uri: msData.redirect_uri || ''
+        };
+      }
 
-    await fetchOAuthConfig();
-    console.log('fetchOAuthConfig completed, oauthConfig:', oauthConfig);
-    console.log('fetchOAuthConfig completed, oauthConfig:', oauthConfig);
+      // Fetch Google OAuth config
+      const googleRes = await fetch(
+        `${BASE_URL}/api/oauth/app?company_id=${companyId}&provider=google`,
+        { credentials: 'include' }
+      );
+      if (googleRes.ok) {
+        const googleData = await googleRes.json();
+        oauthConfig.google = {
+          oauth_client_id: googleData.oauth_client_id || '',
+          oauth_client_secret: googleData.oauth_client_secret || '',
+          redirect_uri: googleData.redirect_uri || ''
+        };
+      }
+    } catch (error) {
+      console.error('Failed to fetch OAuth config:', error);
+    }
+  }
+
+     onMount(async () => {
+     console.log('onMount - user data:', data);
+     console.log('User category:', data.userCategory);
+     console.log('Is admin:', data.isAdmin);
+     console.log('User client ID:', data.userClientId);
+     console.log('User client name:', data.userClientName);
+     
+     // Load available companies for email settings
+     const res = await fetch(`${BASE_URL}/api/email-settings-companies`, {
+       credentials: 'include'
+     });
+     const json = await res.json();
+     clients = json.rows;
+     
+     // Set initial selected client
+     selectedClient = data.userClientId;
+     
+     if (data.userClientId === 1) {
+       selectedClientCategory = 'platform';
+     } else {
+       // Find the category of the selected client from the loaded clients
+       const selectedClientData = clients.find(c => c.id === data.userClientId);
+       selectedClientCategory = selectedClientData?.category || '';
+     }
+     
+     // Load email settings for the selected client
+     await loadEmailSettings(selectedClient);
   });
 
   // Helper function to show styled messages
@@ -213,7 +252,7 @@
 
     try {
       const payload = {
-        company_id: data.userClientId,
+        company_id: selectedClient,
         smtp_host: providerFormData.smtp_host,
         smtp_port: +providerFormData.smtp_port,
         smtp_user: isBasic ? providerFormData.smtp_user : '',
@@ -223,7 +262,7 @@
       };
 
       // Check if settings already exist
-      const existingSettings = rows.find(r => r.company_id === data.userClientId);
+      const existingSettings = rows.find(r => r.company_id === selectedClient);
       
       // Use the dedicated SMTP settings endpoint
       const res = await fetch(`${BASE_URL}/api/smtp-settings`, {
@@ -259,14 +298,14 @@
       }
   }
 
-  // Save OAuth configuration for provider admins
+  // Save OAuth configuration for the selected company
   async function saveOAuthConfiguration() {
-    if (data.userCategory === 'provider' && data.isAdmin && data.userClientId) {
+    if (selectedClient) {
       try {
         // Save Microsoft OAuth config if provided
         if (oauthConfig.microsoft.oauth_client_id || oauthConfig.microsoft.oauth_client_secret || oauthConfig.microsoft.redirect_uri) {
           const msPayload = {
-            company_id: data.userClientId,
+            company_id: selectedClient,
             provider: 'microsoft',
             oauth_client_id: oauthConfig.microsoft.oauth_client_id,
             oauth_client_secret: oauthConfig.microsoft.oauth_client_secret,
@@ -289,7 +328,7 @@
         // Save Google OAuth config if provided
         if (oauthConfig.google.oauth_client_id || oauthConfig.google.oauth_client_secret || oauthConfig.google.redirect_uri) {
           const googlePayload = {
-            company_id: data.userClientId,
+            company_id: selectedClient,
             provider: 'google',
             oauth_client_id: oauthConfig.google.oauth_client_id,
             oauth_client_secret: oauthConfig.google.oauth_client_secret,
@@ -316,13 +355,13 @@
 
   async function fetchProviders() {
     try {
-      console.log('fetchProviders - userCategory:', data.userCategory, 'isAdmin:', data.isAdmin);
+      console.log('fetchProviders - userCategory:', data.userCategory, 'companyCategory:', data.companyCategory, 'isAdmin:', data.isAdmin);
       
-             if (data.userCategory === 'provider' && data.isAdmin) {
-         // For provider admins, only show their own company
-         allProviders = [{ id: data.userClientId, name: data.userClientName }];
-         console.log('Provider admin - set allProviders to:', allProviders);
-       } else if (data.userCategory === 'admin') {
+      if (data.userCategory === 'admin' && data.companyCategory === 'provider' && data.isAdmin) {
+        // For provider admins, only show their own company
+        allProviders = [{ id: data.userClientId, name: data.userClientName }];
+        console.log('Provider admin - set allProviders to:', allProviders);
+      } else if (data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin) {
         // For platform admins, show all providers
         console.log('Platform admin - fetching all providers...');
         const res = await fetch(`${BASE_URL}/api/clients?category=provider`, { credentials: 'include' });
@@ -333,7 +372,7 @@
         allProviders = providersData.map((p: any) => ({ id: p.id, name: p.company_name }));
         console.log('Platform admin - set allProviders to:', allProviders);
       } else {
-        console.log('Unknown user category or not admin:', data.userCategory, data.isAdmin);
+        console.log('Unknown user category or not admin:', data.userCategory, data.companyCategory, data.isAdmin);
       }
     } catch (err) { 
       console.error('Failed to load providers:', err); 
@@ -347,10 +386,10 @@
       let url = `${BASE_URL}/api/smtp-settings`;
       
       // For provider admins, only fetch settings for their company
-      if (data.userCategory === 'provider' && data.isAdmin && data.userClientId) {
+      if (data.userCategory === 'admin' && data.companyCategory === 'provider' && data.isAdmin && data.userClientId) {
         url += `?company_id=${data.userClientId}`;
         console.log('Provider admin - fetching settings for company_id:', data.userClientId);
-      } else if (data.userCategory === 'admin') {
+      } else if (data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin) {
         console.log('Platform admin - fetching all SMTP settings');
       }
       
@@ -612,7 +651,7 @@
 
    // Fetch OAuth configuration for provider admins
    async function fetchOAuthConfig() {
-    if (data.userCategory === 'provider' && data.isAdmin && data.userClientId) {
+     if (data.userCategory === 'admin' && data.companyCategory === 'provider' && data.isAdmin && data.userClientId) {
       try {
         // Fetch Microsoft OAuth config
         const msRes = await fetch(
@@ -665,25 +704,69 @@
 <div class="content-container">
   <div class="employer-panel">
     <h2 class="typo-subtitle pb-5">Email Settings</h2>
+    
+    <!-- Company Selector -->
+    <p class="typo-subtitle align-left pb-5 pt-5">Available Companies</p>
+    <div class="company-list">
+      {#each clients as c}
+        <div class="company-item" class:selected={selectedClient === c.id} on:click={() => {
+          loadEmailSettings(c.id);
+        }}>
+          {c.company_name} ({c.category || 'unknown'})
+        </div>
+      {/each}
+    </div>
 
     <!-- Unified Email Settings View -->
     <div class="provider-form-container">
       <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
-        Configure email settings for your company. These settings will be used for all system emails sent on behalf of your company.
+        Configure email settings for <strong>{clients.find(c => c.id === selectedClient)?.company_name || 'selected company'}</strong>. These settings will be used for all system emails sent on behalf of this company.
       </p>
       
       <!-- Current Configuration Status -->
       {#if rows.length > 0}
         <div class="current-config-status">
-          <h4>Current Configuration</h4>
+          <h4>✅ Current Configuration (Active)</h4>
           <div class="status-item">
             <strong>Method:</strong> {rows[0].auth_type === 'basic' ? 'Basic Authentication' : rows[0].auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'}
           </div>
           <div class="status-item">
-            <strong>Status:</strong> <span class="status-active">Active</span>
+            <strong>SMTP Host:</strong> {rows[0].smtp_host}
+          </div>
+          <div class="status-item">
+            <strong>SMTP Port:</strong> {rows[0].smtp_port}
+          </div>
+          {#if rows[0].auth_type === 'basic'}
+            <div class="status-item">
+              <strong>SMTP User:</strong> {rows[0].smtp_user}
+            </div>
+            <div class="status-item">
+              <strong>SMTP From:</strong> {rows[0].smtp_from}
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <div class="current-config-status" style="background: #fff3cd; border-color: #ffeaa7;">
+          <h4>⚠️ No Configuration Found</h4>
+          <div class="status-item">
+            This company has no email settings configured. Use the form below to set up email sending.
           </div>
         </div>
       {/if}
+      
+      <!-- Form Section Header -->
+      <div style="margin: 2rem 0 1rem 0; padding-top: 1rem; border-top: 1px solid #eee;">
+        <h4>{rows.length > 0 ? 'Edit Configuration' : 'Create New Configuration'}</h4>
+        <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
+          {rows.length > 0 ? 'Modify the current email settings below:' : 'Configure email settings for this company:'}
+        </p>
+        <div style="margin: 0.5rem 0; color: #666;">
+          <strong>Email Configuration Options:</strong><br>
+          • <strong>Basic Authentication:</strong> Use SMTP with username/password<br>
+          • <strong>OAuth (Microsoft 365/Gmail):</strong> Use OAuth authentication (configured below)<br>
+          <em>Note: You can only use one method per company - either SMTP Basic Auth OR OAuth, not both.</em>
+        </div>
+      </div>
        
        <div class="form-grid">
         <div class="form-group">
@@ -827,12 +910,12 @@
       
                <div class="form-actions">
          <button class="button" on:click={saveProviderSettings}>Save Settings</button>
-         <button class="button small" on:click={() => openTestEmailModal(data.userClientId)} disabled={!data.userClientId}>
+         <button class="button small" on:click={() => openTestEmailModal(selectedClient)} disabled={!selectedClient}>
         Test Email
       </button>
-      {#if !data.userClientId}
+      {#if !selectedClient}
         <div class="text-sm text-gray-500 mt-1">
-          ⚠️ Test Email disabled: No company association found
+          ⚠️ Test Email disabled: No company selected
         </div>
       {/if}
        </div>
@@ -1223,6 +1306,35 @@
 
     .status-active {
       color: #28a745;
+      font-weight: 600;
+    }
+
+    /* Company selection styles */
+    .company-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      max-width: 400px; /* Limit the width like a dropdown */
+    }
+
+    .company-item {
+      padding: 0.75rem 1rem;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: white;
+    }
+
+    .company-item:hover {
+      background: #f5f5f5;
+      border-color: #007bff;
+    }
+
+    .company-item.selected {
+      background: #e3f2fd;
+      border-color: #007bff;
       font-weight: 600;
     }
   </style>

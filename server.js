@@ -7655,16 +7655,27 @@ app.get('/api/linked-clients', async (req, res) => {
     const token = req.cookies.session || req.cookies.token;
     if (!token) return res.status(401).json({ error: 'Not authenticated' });
 
-    const { userId } = jwt.verify(token, JWT_SECRET);
+    const { userId, company_category } = jwt.verify(token, JWT_SECRET);
     const result = await client.query('SELECT company_id, category, is_admin FROM users WHERE id = $1', [userId]);
     const { company_id, category, is_admin } = result.rows[0];
 
-    if (category === 'admin' && is_admin) {
+    // Get company category from database if not in JWT token
+    let userCompanyCategory = company_category;
+    if (!userCompanyCategory && company_id) {
+      const companyRes = await client.query('SELECT category FROM companies WHERE id = $1', [company_id]);
+      if (companyRes.rows.length > 0) {
+        userCompanyCategory = companyRes.rows[0].category;
+      }
+    }
+
+    if (category === 'admin' && is_admin && userCompanyCategory === 'platform') {
+      // Platform Admin: can see all companies
       const all = await client.query(`SELECT id, company_name, category FROM companies WHERE is_archived = false`);
       return res.json({ rows: all.rows });
     }
 
-    if (category === 'provider' && is_admin) {
+    if (category === 'admin' && is_admin && userCompanyCategory === 'provider') {
+      // Provider Admin: can see their own provider company + linked client companies
       // Get the provider's own company
       const providerCompany = await client.query(`
         SELECT id, company_name, category
@@ -7688,6 +7699,54 @@ app.get('/api/linked-clients', async (req, res) => {
     return res.status(403).json({ error: 'Forbidden' });
   } catch (err) {
     console.error('/api/linked-clients error', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// New endpoint specifically for email settings companies
+app.get('/api/email-settings-companies', async (req, res) => {
+  try {
+    const token = req.cookies.session || req.cookies.token;
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const { userId, company_category } = jwt.verify(token, JWT_SECRET);
+    const result = await client.query('SELECT company_id, category, is_admin FROM users WHERE id = $1', [userId]);
+    const { company_id, category, is_admin } = result.rows[0];
+
+    // Get company category from database if not in JWT token
+    let userCompanyCategory = company_category;
+    if (!userCompanyCategory && company_id) {
+      const companyRes = await client.query('SELECT category FROM companies WHERE id = $1', [company_id]);
+      if (companyRes.rows.length > 0) {
+        userCompanyCategory = companyRes.rows[0].category;
+      }
+    }
+
+    if (category === 'admin' && is_admin && userCompanyCategory === 'platform') {
+      // Platform Admin: can see provider companies only (platform uses system defaults)
+      const companies = await client.query(`
+        SELECT id, company_name, category 
+        FROM companies 
+        WHERE is_archived = false AND category = 'provider'
+        ORDER BY company_name
+      `);
+      return res.json({ rows: companies.rows });
+    }
+
+    if (category === 'admin' && is_admin && userCompanyCategory === 'provider') {
+      // Provider Admin: can only see their own provider company
+      const providerCompany = await client.query(`
+        SELECT id, company_name, category
+        FROM companies
+        WHERE id = $1 AND is_archived = false AND category = 'provider'
+      `, [company_id]);
+      
+      return res.json({ rows: providerCompany.rows });
+    }
+
+    return res.status(403).json({ error: 'Forbidden' });
+  } catch (err) {
+    console.error('/api/email-settings-companies error', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

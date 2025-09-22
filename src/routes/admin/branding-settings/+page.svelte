@@ -101,6 +101,14 @@ async function loadBranding(id: number | null) {
 
 onMount(async () => {
   if (data.canPickClient) {
+    // Platform admins can pick any client
+    const res = await fetch(`${BASE_URL}/api/linked-clients`, {
+      credentials: 'include'
+    });
+    const json = await res.json();
+    clients = json.rows;
+  } else {
+    // Provider admins can only see their own provider company + linked clients
     const res = await fetch(`${BASE_URL}/api/linked-clients`, {
       credentials: 'include'
     });
@@ -268,22 +276,18 @@ async function uploadLogo() {
   <div class="content-container">
     <h2 class="typo-subtitle pt-5 pb-5">Branding Settings</h2>
     
-{#if data.canPickClient}
-  <p class="typo-subtitle align-left pb-5 pt-5">Client</p>
-  <select
-    value={selectedClient}
-    on:change={(e) => {
-      const target = e.target as HTMLSelectElement;
-      const value = Number(target.value);
-      selectedClient = value; // Ensure selectedClient is updated
-      loadBranding(value);
-    }}
-    class="input-base input-narrow client-dropdown">
-    {#each clients as c}
-      <option value={c.id} class="client-dropdown-option">{c.company_name} ({c.category || 'unknown'})</option>
-    {/each}
-  </select>
-{/if}
+<!-- Both platform and provider admins see the clickable company list -->
+<p class="typo-subtitle align-left pb-5 pt-5">Available Companies</p>
+<div class="company-list">
+  {#each clients as c}
+    <div class="company-item" class:selected={selectedClient === c.id} on:click={() => {
+      selectedClient = c.id;
+      loadBranding(c.id);
+    }}>
+      {c.company_name} ({c.category || 'unknown'})
+    </div>
+  {/each}
+</div>
 
 {#if selectedClientCategory === 'provider'}
 <p class="typo-subtitle align-left pt-5 pb-5">Logo</p>
@@ -438,3 +442,32 @@ async function uploadLogo() {
     </div>
   {/if}
 
+<style>
+  .company-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    max-width: 400px; /* Limit the width like a dropdown */
+  }
+
+  .company-item {
+    padding: 0.75rem 1rem;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: white;
+  }
+
+  .company-item:hover {
+    background: #f5f5f5;
+    border-color: #007bff;
+  }
+
+  .company-item.selected {
+    background: #e3f2fd;
+    border-color: #007bff;
+    font-weight: 600;
+  }
+</style>

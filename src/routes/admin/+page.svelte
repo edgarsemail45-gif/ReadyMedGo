@@ -1345,6 +1345,9 @@ async function fetchCompanies() {
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/branding-settings'; closeMoreMenu(); }}>
                 Branding Settings
               </button>
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/email-settings'; closeMoreMenu(); }}>
+                Email Settings
+              </button>
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/xero-settings'; closeMoreMenu(); }}>
                 Xero Settings
               </button>
