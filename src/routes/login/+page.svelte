@@ -123,7 +123,30 @@
 
         <button class="button" type="submit">Login</button>
       </form>
+
+      <div class="forgot-password-link">
+        <a href="/forgot-password" class="link">Forgot your password?</a>
+      </div>
     </div>
   </div>
 </div>
+
+<style>
+  .forgot-password-link {
+    text-align: center;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid #eee;
+  }
+
+  .link {
+    color: #007bff;
+    text-decoration: none;
+    font-size: 0.9rem;
+  }
+
+  .link:hover {
+    text-decoration: underline;
+  }
+</style>
 

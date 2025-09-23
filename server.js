@@ -90,7 +90,7 @@ app.use(session({
   cookie: {
     secure: process.env.NODE_ENV === 'production', // true in production (Azure)
     httpOnly: true,        // Prevent XSS attacks
-    sameSite: 'strict',    // CSRF protection
+    sameSite: 'lax',       // More permissive for OAuth flows
     maxAge: 1000 * 60 * 60 // 1 hour
   }
 }));
@@ -116,6 +116,51 @@ async function resolveAppConfig(company_id, provider) {
     : { id: process.env.MS365_CLIENT_ID, secret: process.env.MS365_CLIENT_SECRET, redirect: process.env.MS365_REDIRECT };
 }
 
+// ─── Helper function to get from email address ──────────────────────────────
+async function getFromEmailAddress(company_id, pg) {
+  try {
+    // Get the active email configuration
+    const smtpResult = await pg.query(
+      'SELECT smtp_from, auth_type FROM smtp_settings WHERE company_id = $1 AND is_active = true',
+      [company_id]
+    );
+    
+    if (!smtpResult.rows.length) {
+      // No company configuration - fallback to system SMTP
+      console.log(`📧 [getFromEmailAddress] No company config for ${company_id}, using system SMTP fallback`);
+      return process.env.SMTP_FROM || 'noreply@readymedgo.com';
+    }
+    
+    const config = smtpResult.rows[0];
+    
+    // For OAuth configurations, use the email from OAuth credentials
+    if (config.auth_type === 'gmail' || config.auth_type === 'ms365') {
+      const oauthResult = await pg.query(
+        'SELECT user_email FROM oauth_credentials WHERE company_id = $1 LIMIT 1',
+        [company_id]
+      );
+      
+      if (oauthResult.rows.length) {
+        console.log(`📧 [getFromEmailAddress] Using OAuth email: ${oauthResult.rows[0].user_email}`);
+        return oauthResult.rows[0].user_email;
+      }
+    }
+    
+    // For basic SMTP, use smtp_from
+    if (config.smtp_from) {
+      console.log(`📧 [getFromEmailAddress] Using SMTP from: ${config.smtp_from}`);
+      return config.smtp_from;
+    }
+    
+    // Fallback to environment variable
+    console.log(`📧 [getFromEmailAddress] Using system SMTP fallback: ${process.env.SMTP_FROM || 'noreply@readymedgo.com'}`);
+    return process.env.SMTP_FROM || 'noreply@readymedgo.com';
+  } catch (err) {
+    console.error('Error getting from email address:', err);
+    return process.env.SMTP_FROM || 'noreply@readymedgo.com';
+  }
+}
+
 // ─── Token for OAuth2 ────────────────────────────────────────────────────────
 export async function getOrRefreshToken(company_id, provider, pg) {
   console.log(`🔍 [getOrRefreshToken] Getting OAuth tokens for company_id: ${company_id}, provider: ${provider}`);
@@ -133,11 +178,11 @@ export async function getOrRefreshToken(company_id, provider, pg) {
   // Step 2: Check if token is still valid (5 minute buffer)
   const now = Date.now();
   if (credsRow.expires_at && now < new Date(credsRow.expires_at).getTime() - 300000) {
-    console.log(`✅ [getOrRefreshToken] Token still valid for ${provider}`);
-    return credsRow;
+    console.log(`✅ [getOrRefreshToken] Token appears valid for ${provider}, but will refresh to ensure it works`);
+    // Don't return early - always refresh for email sending to ensure token works
   }
 
-  console.log(`🔄 [getOrRefreshToken] Token expired, refreshing for ${provider}`);
+  console.log(`🔄 [getOrRefreshToken] Refreshing token for ${provider} to ensure validity`);
 
   // Step 3: Get company-specific OAuth app config
   const appConfig = (await pg.query(
@@ -363,21 +408,39 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/oauth/ms365/initiate', authenticateAdmin, (req, res) => {
-  const state = crypto.randomBytes(12).toString('hex');
-  req.session.oauthState = state;
-  req.session.oauthClientId = req.user.company_id;
+app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
+  try {
+    const companyId = req.user.company_id;
+    
+    // Get OAuth app config from database for this company
+    const oauthConfig = await client.query(
+      'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
+      [companyId, 'microsoft']
+    );
 
-  const params = new URLSearchParams({
-    client_id: process.env.MS365_CLIENT_ID,
-    response_type: 'code',
-    redirect_uri: process.env.MS365_REDIRECT,
-    response_mode: 'query',
-    scope: 'offline_access https://outlook.office.com/SMTP.Send',
-    state
-  });
+    if (!oauthConfig.rows.length) {
+      return res.status(400).json({ error: 'Microsoft 365 OAuth not configured for this company' });
+    }
 
-  res.redirect(`https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`);
+    const config = oauthConfig.rows[0];
+    const state = crypto.randomBytes(12).toString('hex');
+    req.session.oauthState = state;
+    req.session.oauthClientId = companyId;
+
+    const params = new URLSearchParams({
+      client_id: config.oauth_client_id,
+      response_type: 'code',
+      redirect_uri: config.redirect_uri,
+      response_mode: 'query',
+      scope: 'offline_access https://outlook.office.com/SMTP.Send',
+      state
+    });
+
+    res.redirect(`https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`);
+  } catch (error) {
+    console.error('Microsoft 365 OAuth initiate error:', error);
+    res.status(500).json({ error: 'Failed to initiate Microsoft 365 OAuth' });
+  }
 });
 
 
@@ -390,18 +453,29 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
   const clientId = req.session.oauthClientId;
   if (!clientId) return res.status(400).send('Missing client context');
 
-  const cca = new ConfidentialClientApplication({
-    auth: {
-      clientId: process.env.MS365_CLIENT_ID,
-      clientSecret: process.env.MS365_CLIENT_SECRET,
-      authority: 'https://login.microsoftonline.com/common'
-    }
-  });
-
   try {
+    // Get OAuth app config from database for this company
+    const oauthConfig = await client.query(
+      'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
+      [clientId, 'microsoft']
+    );
+
+    if (!oauthConfig.rows.length) {
+      return res.status(400).send('Microsoft 365 OAuth not configured for this company');
+    }
+
+    const config = oauthConfig.rows[0];
+    const cca = new ConfidentialClientApplication({
+      auth: {
+        clientId: config.oauth_client_id,
+        clientSecret: config.oauth_client_secret,
+        authority: 'https://login.microsoftonline.com/common'
+      }
+    });
+
     const result = await cca.acquireTokenByCode({
       code,
-      redirectUri: process.env.MS365_REDIRECT,
+      redirectUri: config.redirect_uri,
       scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
     });
 
@@ -432,21 +506,39 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
 
 
 /* Google OAuth2 flow */
-app.get('/api/oauth/google/initiate', authenticateAdmin, (req, res) => {
-  const gClient = new GoogleClient(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT
-  );
+app.get('/api/oauth/google/initiate', authenticateAdmin, async (req, res) => {
+  try {
+    const companyId = req.user.company_id;
+    
+    // Get OAuth app config from database for this company
+    const oauthConfig = await client.query(
+      'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
+      [companyId, 'google']
+    );
 
-  req.session.oauthClientId = req.user.company_id;
-  const url = gClient.generateAuthUrl({
-    access_type: 'offline',
-    prompt: 'consent',
-    scope: ['https://mail.google.com/']
-  });
+    if (!oauthConfig.rows.length) {
+      return res.status(400).json({ error: 'Google OAuth not configured for this company' });
+    }
 
-  res.redirect(url);
+    const config = oauthConfig.rows[0];
+    const gClient = new GoogleClient(
+      config.oauth_client_id,
+      decrypt(config.oauth_client_secret),
+      config.redirect_uri
+    );
+
+    req.session.oauthClientId = companyId;
+    const url = gClient.generateAuthUrl({
+      access_type: 'offline',
+      prompt: 'consent',
+      scope: ['https://mail.google.com/', 'https://www.googleapis.com/auth/userinfo.email']
+    });
+
+    res.redirect(url);
+  } catch (error) {
+    console.error('Google OAuth initiate error:', error);
+    res.status(500).json({ error: 'Failed to initiate Google OAuth' });
+  }
 });
 
 
@@ -454,15 +546,33 @@ app.get('/api/oauth/google/callback', async (req, res) => {
   const { code } = req.query;
   if (!code || !req.session?.oauthClientId) return res.status(400).send('Missing session context');
 
-  const gClient = new GoogleClient(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT
-  );
-
   try {
+    const companyId = req.session.oauthClientId;
+    
+    // Get OAuth app config from database for this company
+    const oauthConfig = await client.query(
+      'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
+      [companyId, 'google']
+    );
+
+    if (!oauthConfig.rows.length) {
+      return res.status(400).send('Google OAuth not configured for this company');
+    }
+
+    const config = oauthConfig.rows[0];
+    const gClient = new GoogleClient(
+      config.oauth_client_id,
+      decrypt(config.oauth_client_secret),
+      config.redirect_uri
+    );
+
     const { tokens } = await gClient.getToken(code);
     gClient.setCredentials(tokens);
+
+    // Get user email from Google API
+    const { data: userInfo } = await gClient.request({
+      url: 'https://www.googleapis.com/oauth2/v2/userinfo'
+    });
 
     await client.query(`
       INSERT INTO oauth_credentials (company_id, provider, user_email, access_token, refresh_token, scope, expires_at)
@@ -474,8 +584,8 @@ app.get('/api/oauth/google/callback', async (req, res) => {
                     expires_at = EXCLUDED.expires_at,
                     updated_at = NOW()
     `, [
-      req.session.oauthClientId,
-      tokens.email || req.session.email,
+      companyId,
+      userInfo.email || 'unknown@google.com',
       encrypt(tokens.access_token),
       encrypt(tokens.refresh_token),
       tokens.scope,
@@ -724,7 +834,7 @@ app.post('/api/register', async (req, res) => {
     // Send welcome email if requested
     if (sendWelcomeEmail && email) {
       try {
-        const transporter = await getSmtpTransporter(company_id, client);
+        const transporter = await getSmtpTransporter(company_id, client, true);
         
         // Get company branding for dynamic email content
         let companyBranding = 'ReadyMedGo';
@@ -775,8 +885,12 @@ app.post('/api/register', async (req, res) => {
         console.log(`📧 [Welcome Email] Sending welcome email with branding: "${companyBranding}"`);
         console.log(`📧 [Welcome Email] Email HTML signature: "The ${companyBranding} Team"`);
         
+        // Get the from address using the helper function
+        const fromAddress = await getFromEmailAddress(company_id, client);
+        console.log(`📧 [welcomeEmail] Using from address: ${fromAddress}`);
+        
         await transporter.sendMail({
-          from: process.env.SMTP_FROM || 'noreply@readymedgo.com',
+          from: fromAddress,
           to: email,
           subject: `Welcome to ${companyBranding}`,
           html: `
@@ -801,7 +915,7 @@ app.post('/api/register', async (req, res) => {
     // Send password reset email if requested
     if (loginNotifications && email) {
       try {
-        const transporter = await getSmtpTransporter(company_id, client);
+        const transporter = await getSmtpTransporter(company_id, client, true);
         
         // Get company branding for dynamic email content
         let companyBranding = 'ReadyMedGo';
@@ -866,8 +980,12 @@ app.post('/api/register', async (req, res) => {
         console.log(`📧 [User Creation] Sending password reset email with branding: "${companyBranding}"`);
         console.log(`📧 [User Creation] Email HTML signature: "The ${companyBranding} Team"`);
         
+        // Get the from address using the helper function
+        const fromAddress = await getFromEmailAddress(company_id, client);
+        console.log(`📧 [userCreationPasswordReset] Using from address: ${fromAddress}`);
+        
         await transporter.sendMail({
-          from: process.env.SMTP_FROM || 'noreply@readymedgo.com',
+          from: fromAddress,
           to: email,
           subject: `Password Reset Link - ${companyBranding}`,
           html: `
@@ -1845,29 +1963,15 @@ app.post('/api/createReferral', async (req, res) => {
       console.log(`⚠️ [createReferral] No provider found for client_id: ${clientId}, using default`);
     }
 
-    // 🔐 Load email config
-    const transporter = await getSmtpTransporter(providerId, client);
+    // 🔐 Load email config with fallback to system SMTP
+    const transporter = await getSmtpTransporter(providerId, client, true);
     if (!transporter) {
       return res.status(500).json({ error: 'Email not configured for this provider' });
     }
 
-    // Get the from address from SMTP settings instead of transporter options
-    let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
-    try {
-      const smtpResult = await client.query(
-        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
-        [providerId]
-      );
-      if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
-        fromAddress = smtpResult.rows[0].smtp_from;
-        console.log(`📧 [createReferral] Using provider email: ${fromAddress}`);
-      } else {
-        console.log(`⚠️ [createReferral] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
-      }
-    } catch (err) {
-      console.error(`❌ [createReferral] Error getting SMTP from address:`, err);
-      console.log(`⚠️ [createReferral] Using fallback from address: ${fromAddress}`);
-    }
+    // Get the from address using the helper function
+    const fromAddress = await getFromEmailAddress(providerId, client);
+    console.log(`📧 [createReferral] Using from address: ${fromAddress}`);
 
     await transporter.sendMail({
       from: fromAddress,
@@ -1985,27 +2089,13 @@ app.post('/api/resendReferralLink', async (req, res) => {
       providerName = providerRes.rows[0].provider_name;
     }
 
-    // Use unified transporter logic
-    const transporter = await getSmtpTransporter(providerId, client);
+    // Use unified transporter logic with fallback to system SMTP
+    const transporter = await getSmtpTransporter(providerId, client, true);
     if (!transporter) return res.status(500).json({ error: 'Email not configured for this provider' });
 
-    // Get the from address from SMTP settings instead of transporter options
-    let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
-    try {
-      const smtpResult = await client.query(
-        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
-        [providerId]
-      );
-      if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
-        fromAddress = smtpResult.rows[0].smtp_from;
-        console.log(`📧 [resendReferralLink] Using provider email: ${fromAddress}`);
-      } else {
-        console.log(`⚠️ [resendReferralLink] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
-      }
-    } catch (err) {
-      console.error(`❌ [resendReferralLink] Error getting SMTP from address:`, err);
-      console.log(`⚠️ [resendReferralLink] Using fallback from address: ${fromAddress}`);
-    }
+    // Get the from address using the helper function
+    const fromAddress = await getFromEmailAddress(providerId, client);
+    console.log(`📧 [resendReferralLink] Using from address: ${fromAddress}`);
 
     await transporter.sendMail({
       from: fromAddress,
@@ -2414,8 +2504,12 @@ app.post('/api/drugsNotFound', async (req, res) => {
       return res.status(500).json({ error: 'Failed to configure email delivery' });
     }
 
+    // Get the from address using the helper function
+    const fromAddress = await getFromEmailAddress(clientId, client);
+    console.log(`📧 [adminAlert] Using from address: ${fromAddress}`);
+    
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
+      from: fromAddress,
       to: adminEmail,
       subject: 'New Drug Not Found Submission',
       text: `A new drug was submitted:\n\nName: ${name}\nSubmitted by ID: ${submitted_by ?? 'N/A'}\nDate: ${result.rows[0].date_submitted}`
@@ -3043,25 +3137,11 @@ function registerSendReportRoute(app) {
         });
       }
 
-      const transporter = await getSmtpTransporter(providerId, client);
+      const transporter = await getSmtpTransporter(providerId, client, true);
       
-      // Get the from address from SMTP settings instead of transporter options
-      let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
-      try {
-        const smtpResult = await client.query(
-          'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
-          [providerId]
-        );
-        if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
-          fromAddress = smtpResult.rows[0].smtp_from;
-          console.log(`📧 [sendReport] Using provider email: ${fromAddress}`);
-        } else {
-          console.log(`⚠️ [sendReport] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
-        }
-      } catch (err) {
-        console.error(`❌ [sendReport] Error getting SMTP from address:`, err);
-        console.log(`⚠️ [sendReport] Using fallback from address: ${fromAddress}`);
-      }
+      // Get the from address using the helper function
+      const fromAddress = await getFromEmailAddress(providerId, client);
+      console.log(`📧 [sendReport] Using from address: ${fromAddress}`);
 
       // Send report to the referral (person who took the test) - only if company setting allows it
       if (sendReportToReferral) {
@@ -6249,8 +6329,12 @@ app.post('/api/resetPassword', async (req, res) => {
     console.log(`📧 Sending email with branding: "${companyBranding}"`);
     console.log(`📧 Email HTML signature: "— The ${companyBranding} Team"`);
 
+    // Get the from address using the helper function
+    const fromAddress = await getFromEmailAddress(user.company_id, client);
+    console.log(`📧 [resetPassword] Using from address: ${fromAddress}`);
+    
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'noreply@yourapp.com',
+      from: fromAddress,
       to: email,
       subject: 'Reset Your Password',
       html: `
@@ -6413,6 +6497,141 @@ app.post('/api/submitReset', async (req, res) => {
   } catch (err) {
     console.error('/api/submitReset error:', err);
     res.status(500).json({ error: 'Server error updating password' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/validateResetToken
+ **************************************************************************************************************************************************************************/
+
+app.get('/api/validateResetToken', async (req, res) => {
+  const { token } = req.query;
+  if (!token) {
+    return res.status(400).json({ error: 'Token required' });
+  }
+
+  try {
+    const resetRes = await client.query(
+      `SELECT user_id, expires_at AT TIME ZONE 'UTC' as expires_at FROM password_resets WHERE token = $1 LIMIT 1`,
+      [token]
+    );
+
+    if (resetRes.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
+
+    const { expires_at } = resetRes.rows[0];
+    const now = new Date();
+
+    if (now > new Date(expires_at)) {
+      await client.query(`DELETE FROM password_resets WHERE token = $1`, [token]);
+      return res.status(400).json({ error: 'Invalid or expired token' });
+    }
+
+    res.json({ message: 'Token is valid' });
+  } catch (err) {
+    console.error('/api/validateResetToken error:', err);
+    res.status(500).json({ error: 'Server error validating token' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * /api/requestPasswordReset (Self-service password reset)
+ **************************************************************************************************************************************************************************/
+
+app.post('/api/requestPasswordReset', async (req, res) => {
+  const { email } = req.body;
+  if (!email) {
+    return res.status(400).json({ error: 'Email required' });
+  }
+
+  try {
+    // Find user by email
+    const userRes = await client.query(
+      'SELECT id, first_name, last_name, email, company_id FROM users WHERE email = $1 AND is_archived = false',
+      [email]
+    );
+
+    if (userRes.rows.length === 0) {
+      // Don't reveal if email exists or not for security
+      return res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+    }
+
+    const user = userRes.rows[0];
+
+    // Generate reset token
+    const token = crypto.randomUUID();
+    const expiresAt = dayjs().add(1, 'hour').toISOString();
+
+    // Store the reset token
+    await client.query(
+      `INSERT INTO password_resets (user_id, token, expires_at)
+       VALUES ($1, $2, $3::timestamp with time zone AT TIME ZONE 'UTC')`,
+      [user.id, token, expiresAt]
+    );
+
+    // Get company branding
+    let companyBranding = 'ReadyMedGo';
+    if (user.company_id) {
+      try {
+        const providerRes = await client.query(
+          `SELECT pc.provider_id, c.company_name as provider_name 
+           FROM provider_clients pc 
+           JOIN companies c ON pc.provider_id = c.id 
+           WHERE pc.company_id = $1`,
+          [user.company_id]
+        );
+        
+        if (providerRes.rows.length > 0) {
+          companyBranding = providerRes.rows[0].provider_name;
+        } else {
+          const brandingRes = await client.query(
+            'SELECT c.company_name, c.category FROM companies c WHERE c.id = $1 AND c.is_archived = false',
+            [user.company_id]
+          );
+          
+          if (brandingRes.rows.length > 0) {
+            const company = brandingRes.rows[0];
+            if (company.category === 'provider') {
+              companyBranding = company.company_name;
+            }
+          }
+        }
+      } catch (brandingErr) {
+        console.error('Failed to get company branding:', brandingErr);
+      }
+    }
+
+    // Send reset email
+    const transporter = await getSmtpTransporter(user.company_id, client, true);
+    const fromAddress = await getFromEmailAddress(user.company_id, client);
+    
+    const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const resetLink = `${FRONTEND}/reset-password?token=${token}`;
+
+    await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: `Password Reset Request - ${companyBranding}`,
+      html: `
+        <h2>Password Reset Request</h2>
+        <p>Hello ${user.first_name || 'there'},</p>
+        <p>You have requested to reset your password for your ${companyBranding} account.</p>
+        <p>Click the link below to reset your password:</p>
+        <p><a href="${resetLink}" style="background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Reset Password</a></p>
+        <p>Or copy and paste this link into your browser:</p>
+        <p><a href="${resetLink}">${resetLink}</a></p>
+        <p>This link will expire in 1 hour.</p>
+        <p>If you did not request this password reset, you can safely ignore this email.</p>
+        <br>
+        <p>Best regards,<br>The ${companyBranding} Team</p>
+      `
+    });
+
+    res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+  } catch (err) {
+    console.error('/api/requestPasswordReset error:', err);
+    res.status(500).json({ error: 'Server error processing password reset request' });
   }
 });
 
@@ -7351,6 +7570,17 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
         transporter = await getSmtpTransporter(resolvedClientId, client, false); // NO FALLBACK for test emails
         console.log('🔍 getSmtpTransporter returned transporter:', transporter ? 'SUCCESS' : 'FAILED');
         
+        // Log configuration details
+        if (transporter && transporter._configType) {
+          console.log('📧 Email Configuration Details:');
+          console.log('   Type:', transporter._configType);
+          console.log('   Provider:', transporter._configProvider);
+          console.log('   Email:', transporter._configEmail);
+          if (transporter._configHost) {
+            console.log('   Host:', transporter._configHost);
+          }
+        }
+        
         if (!transporter) {
           console.log('❌ getSmtpTransporter returned null/undefined for company_id:', resolvedClientId);
           return res.status(400).json({ 
@@ -7358,24 +7588,9 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
           });
         }
         
-        // Get the from email from the stored config
-        console.log('🔍 Querying smtp_settings for company_id:', resolvedClientId);
-        const smtpResult = await client.query(
-          'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
-          [resolvedClientId]
-        );
-        
-        console.log('🔍 smtp_settings query result:', smtpResult.rows);
-        
-        if (!smtpResult.rows.length || !smtpResult.rows[0].smtp_from) {
-          console.log('❌ No active email configuration found for company_id:', resolvedClientId);
-          return res.status(400).json({ 
-            error: 'No active email configuration found for this company. Please complete your email setup first.' 
-          });
-        }
-        
-        fromEmail = smtpResult.rows[0].smtp_from;
-        console.log('📧 From email set to (stored):', fromEmail);
+        // Get the from email using the helper function
+        fromEmail = await getFromEmailAddress(resolvedClientId, client);
+        console.log('📧 From email set to:', fromEmail);
         
         // Validate fromEmail is not undefined
         if (!fromEmail) {
@@ -7412,7 +7627,21 @@ app.post('/api/testEmail', authenticateAdmin, async (req, res) => {
       text: 'This is a test email sent using your configured SMTP/OAuth2 settings.'
     });
 
-    res.json({ message: `Test email sent to ${to}` });
+    // Prepare response with configuration details
+    const response = { 
+      message: `Test email sent to ${to}`,
+      configuration: {
+        type: transporter._configType || 'unknown',
+        provider: transporter._configProvider || 'unknown',
+        email: transporter._configEmail || fromEmail || 'unknown'
+      }
+    };
+    
+    if (transporter._configHost) {
+      response.configuration.host = transporter._configHost;
+    }
+    
+    res.json(response);
   } catch (err) {
     console.error('/api/testEmail error:', err);
     
@@ -8748,30 +8977,16 @@ async function notify_approval_users(referral_id, approval_id) {
       providerName = providerRes.rows[0].provider_name;
     }
 
-    // Get SMTP transporter
-    const transporter = await getSmtpTransporter(providerId, client);
+    // Get SMTP transporter with fallback to system SMTP
+    const transporter = await getSmtpTransporter(providerId, client, true);
     if (!transporter) {
       console.error('Failed to get SMTP transporter for provider:', providerId);
       return;
     }
 
-    // Get the from address from SMTP settings instead of transporter options
-    let fromAddress = process.env.SMTP_FROM || 'noreply@readymedgo.com';
-    try {
-      const smtpResult = await client.query(
-        'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true',
-        [providerId]
-      );
-      if (smtpResult.rows.length > 0 && smtpResult.rows[0].smtp_from) {
-        fromAddress = smtpResult.rows[0].smtp_from;
-        console.log(`📧 [notify_approval_users] Using provider email: ${fromAddress}`);
-      } else {
-        console.log(`⚠️ [notify_approval_users] No SMTP from address found for provider ${providerId}, using fallback: ${fromAddress}`);
-      }
-    } catch (err) {
-      console.error(`❌ [notify_approval_users] Error getting SMTP from address:`, err);
-      console.log(`⚠️ [notify_approval_users] Using fallback from address: ${fromAddress}`);
-    }
+    // Get the from address using the helper function
+    const fromAddress = await getFromEmailAddress(providerId, client);
+    console.log(`📧 [notify_approval_users] Using from address: ${fromAddress}`);
 
     // Send notifications to each user
     for (const user of usersResult.rows) {

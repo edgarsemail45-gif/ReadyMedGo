@@ -3,6 +3,7 @@
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
 
   export let data: { userCategory: string; isAdmin: boolean; isApprover: boolean };
@@ -759,26 +760,6 @@ async function fetchReferralsWithAssessments() {
     window.location.href = '/tool';
   }
 
-  async function handleLogout() {
-    try {
-      const res = await fetch(`${BASE_URL}/api/logout`, {
-        method: 'POST',
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        window.location.href = '/';
-      } else {
-        console.error('Logout failed');
-        // Fallback: redirect anyway
-        window.location.href = '/';
-      }
-    } catch (err) {
-      console.error('Error during logout:', err);
-      // Fallback: redirect anyway
-      window.location.href = '/';
-    }
-  }
 
   /************************************************
    * Sorting
@@ -1458,7 +1439,7 @@ async function fetchReferralsWithAssessments() {
   <!-- Center: Logo -->
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
 
-  <!-- Right: Logout -->
+  <!-- Right: Admin Tools, Contact Us, Profile -->
   <div class="top-bar-right">
         {#if isAdmin}
       <button
@@ -1469,7 +1450,7 @@ async function fetchReferralsWithAssessments() {
       </button>
     {/if}
     <button class="button" on:click={() => window.location.href = '/contact-us-secure'}>Contact Us</button>
-    <button class="button" on:click={handleLogout}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
   import { page } from '$app/stores';
 
   export let data: { 
@@ -244,9 +245,6 @@
     }
   }
 
-  function handleLogout() {
-    window.location.href = '/login';
-  }
 
   function showAlert(message: string) {
     alertMessage = message;
@@ -350,9 +348,9 @@
   <!-- Center: Logo -->
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
 
-  <!-- Right: Logout -->
+  <!-- Right: Profile -->
   <div class="top-bar-right">
-    <button class="button" on:click={handleLogout}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
 
 let showConfirmCompany = false;
@@ -1130,26 +1131,6 @@ async function fetchCompanies() {
      }
    }
 
-  async function handleLogout() {
-    try {
-      const res = await fetch(`${BASE_URL}/api/logout`, {
-        method: 'POST',
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        window.location.href = '/';
-      } else {
-        console.error('Logout failed');
-        // Fallback: redirect anyway
-        window.location.href = '/';
-      }
-    } catch (err) {
-      console.error('Error during logout:', err);
-      // Fallback: redirect anyway
-      window.location.href = '/';
-    }
-  }
 
   function toggleMoreMenu() {
     showMoreMenu = !showMoreMenu;
@@ -1362,7 +1343,7 @@ async function fetchCompanies() {
         {/if}
       </div>
     {/if}
-    <button class="button" on:click={handleLogout}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

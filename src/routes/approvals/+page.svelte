@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
   export let data: { userCategory: string; isAdmin: boolean };
 
@@ -111,9 +112,6 @@
     });
   }
 
-  function handleLogout() {
-    window.location.href = '/login';
-  }
 
   function goToDashboard() {
     window.location.href = '/dashboard';
@@ -143,9 +141,9 @@
   <!-- Center: Logo -->
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
 
-  <!-- Right: Logout -->
+  <!-- Right: Profile -->
   <div class="top-bar-right">
-    <button class="button" on:click={handleLogout}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

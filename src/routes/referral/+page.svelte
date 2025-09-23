@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -362,26 +363,6 @@
     }
   }
 
-    async function handleLogout() {
-      try {
-        const res = await fetch(`${BASE_URL}/api/logout`, {
-          method: 'POST',
-          credentials: 'include'
-        });
-
-        if (res.ok) {
-          window.location.href = '/';
-        } else {
-          console.error('Logout failed');
-          // Fallback: redirect anyway
-          window.location.href = '/';
-        }
-      } catch (err) {
-        console.error('Error during logout:', err);
-        // Fallback: redirect anyway
-        window.location.href = '/';
-      }
-    }
 </script>
 
 <div class="form-screen referral-screen">
@@ -397,9 +378,9 @@
   <!-- Center: Logo -->
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
 
-  <!-- Right: Logout -->
+  <!-- Right: Profile -->
   <div class="top-bar-right">
-    <button class="button " on:click={handleLogout}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

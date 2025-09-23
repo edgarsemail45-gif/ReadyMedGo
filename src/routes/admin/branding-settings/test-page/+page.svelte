@@ -1,6 +1,7 @@
 <script>
   export let data;
   import { onMount } from 'svelte';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
   let debugInfo = {
     brandingLoaded: false,
@@ -140,7 +141,7 @@
   </div>
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
   <div class="top-bar-right">
-    <button class="button small" on:click={() => (window.location.href = '/login')}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

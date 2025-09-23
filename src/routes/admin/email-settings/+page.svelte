@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
   const AuthMethods = { BASIC: 'basic', MS365: 'ms365', GMAIL: 'gmail' } as const;
-  const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+  // Use environment variable if set, otherwise determine based on current location
+  const BASE_URL = import.meta.env.VITE_API_URL ?? 
+    (typeof window !== 'undefined' && window.location.hostname === 'localhost' 
+      ? 'http://localhost:3000' 
+      : ''); // In production (Azure), use relative URLs since frontend and backend are on same domain
 
   /* --- page state ------------------------------------------------------- */
   export let data: any;
@@ -279,14 +284,29 @@
   // Extracted save logic into separate function
   async function performSave() {
     const isBasic = providerFormData.auth_type === 'basic';
+    const isOAuth = providerFormData.auth_type === 'gmail' || providerFormData.auth_type === 'ms365';
 
-    if (
-      !providerFormData.smtp_host ||
-      !providerFormData.smtp_port ||
-      (isBasic && (!providerFormData.smtp_user || !providerFormData.smtp_pass || !providerFormData.smtp_from))
-    ) {
-      showMessage('Validation Error', 'Please fill in all required fields.', 'error');
+    // Basic validation - SMTP host and port are always required
+    if (!providerFormData.smtp_host || !providerFormData.smtp_port) {
+      showMessage('Validation Error', 'SMTP Host and Port are required for all authentication types.', 'error');
       return;
+    }
+
+    // For Basic Authentication, require user, password, and from fields
+    if (isBasic && (!providerFormData.smtp_user || !providerFormData.smtp_pass || !providerFormData.smtp_from)) {
+      showMessage('Validation Error', 'For Basic Authentication, SMTP User, Password, and From fields are required.', 'error');
+      return;
+    }
+
+    // For OAuth, validate that OAuth configuration is provided
+    if (isOAuth) {
+      const provider = providerFormData.auth_type === 'gmail' ? 'google' : 'microsoft';
+      const oauthData = provider === 'google' ? oauthConfig.google : oauthConfig.microsoft;
+      
+      if (!oauthData.oauth_client_id || !oauthData.oauth_client_secret || !oauthData.redirect_uri) {
+        showMessage('Validation Error', `For ${providerFormData.auth_type === 'gmail' ? 'Gmail' : 'Microsoft 365'} OAuth, Client ID, Client Secret, and Redirect URI are required.`, 'error');
+        return;
+      }
     }
 
     try {
@@ -505,13 +525,18 @@
   /* ------------------- OAuth connect ----------------------------------- */
   function connectOAuth(row: any) {
     const route = row.auth_type === AuthMethods.MS365
-      ? '/api/oauth/ms365/initiate' : '/api/oauth/google/initiate';
+      ? `${BASE_URL}/api/oauth/ms365/initiate` : `${BASE_URL}/api/oauth/google/initiate`;
 
     window.open(route, '_blank', 'width=600,height=700');
 
     const timer = setInterval(async () => {
-      const res = await fetch(`/api/oauth/status?company_id=${row.company_id}`, { credentials: 'include' });
-      if ((await res.json()).connected) { clearInterval(timer); fetchSettings(); }
+      const res = await fetch(`${BASE_URL}/api/oauth/status?company_id=${row.company_id}`, { credentials: 'include' });
+      if ((await res.json()).connected) { 
+        clearInterval(timer); 
+        // Reload the email settings to show updated OAuth status
+        await loadEmailSettings(selectedClient);
+        showMessage('Success', 'OAuth authorization completed successfully!');
+      }
     }, 2000);
   }
 
@@ -664,22 +689,6 @@
     window.location.href = '/admin';
   }
 
-  async function handleLogoutClick() {
-    try {
-      const res = await fetch(`${BASE_URL}/api/logout`, {
-        method: 'POST',
-        credentials: 'include'
-      });
-      
-      if (res.ok) {
-        window.location.href = '/';
-      }
-    } catch (err) {
-      console.error('Error during logout:', err);
-      // Fallback: redirect anyway
-      window.location.href = '/';
-    }
-  }
 
      // Force component update when company name changes
    $: if (data.userClientName) {
@@ -733,7 +742,7 @@
   </div>
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
   <div class="top-bar-right">
-    <button class="button" on:click={handleLogoutClick}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 
@@ -762,7 +771,11 @@
       <!-- All Email Configurations -->
       <div class="configurations-section">
         <h4>📧 Email Configurations</h4>
-        {#if rows.length > 0}
+        <p class="typo-body" style="color: #666; margin: 0.5rem 0 1rem 0;">
+          You can have multiple email configurations for this company. Only one can be active at a time. 
+          Use "Activate" to switch between different configurations.
+        </p>
+      {#if rows.length > 0}
           <div class="configurations-list">
             {#each rows as config}
               <div class="config-item" class:active={config.is_active}>
@@ -798,8 +811,10 @@
                       <strong>OAuth Status:</strong>
                       {#if config.oauthStatus?.isComplete}
                         <span class="status-good">✅ Fully Configured</span>
-                      {:else if config.oauthStatus?.appConfig === 'configured'}
+                      {:else if config.oauthStatus?.appConfig === 'configured' && config.oauthStatus?.credentials === 'missing'}
                         <span class="status-warning">⚠️ App Configured, Credentials Missing</span>
+                      {:else if config.oauthStatus?.appConfig === 'missing'}
+                        <span class="status-error">❌ OAuth App Not Configured</span>
                       {:else}
                         <span class="status-error">❌ Not Configured</span>
                       {/if}
@@ -829,146 +844,183 @@
           <em>Note: You can only use one method per company - either SMTP Basic Auth OR OAuth, not both.</em>
         </div>
       </div>
-       
-       <div class="form-grid">
+
+      <!-- Authentication Type Selection -->
+      <div class="auth-type-section">
+        <h4>Authentication Method</h4>
         <div class="form-group">
-          <label class="input-label">SMTP Host</label>
-          <input 
-            class="input-base" 
-            bind:value={providerFormData.smtp_host} 
-            placeholder="e.g., smtp.gmail.com" 
-          />
-        </div>
-        
-        <div class="form-group">
-          <label class="input-label">SMTP Port</label>
-          <input 
-            class="input-base" 
-            bind:value={providerFormData.smtp_port} 
-            placeholder="e.g., 587" 
-            type="number"
-          />
-        </div>
-        
-        <div class="form-group">
-          <label class="input-label">Authentication Type</label>
+          <label class="input-label">Choose Authentication Type</label>
           <select class="input-base" bind:value={providerFormData.auth_type}>
-            <option value="basic">Basic Authentication</option>
+            <option value="basic">Basic Authentication (Username/Password)</option>
             <option value="ms365">Microsoft 365 (OAuth)</option>
             <option value="gmail">Gmail (OAuth)</option>
           </select>
         </div>
-        
-        <div class="form-group">
-          <label class="input-label">SMTP User</label>
-          <input
-            class="input-base"
-            bind:value={providerFormData.smtp_user}
-            placeholder="Email address"
-            disabled={providerFormData.auth_type !== 'basic'}
-          />
-        </div>
-        
-        <div class="form-group">
-          <label class="input-label">SMTP Password</label>
-          <input
-            class="input-base"
-            bind:value={providerFormData.smtp_pass}
-            placeholder="Password"
-            type="password"
-            disabled={providerFormData.auth_type !== 'basic'}
-          />
-        </div>
-        
-        <div class="form-group">
-          <label class="input-label">SMTP From</label>
-          <input
-            class="input-base"
-            bind:value={providerFormData.smtp_from}
-            placeholder="From email address"
-            disabled={providerFormData.auth_type !== 'basic'}
-          />
+      </div>
+
+      <!-- SMTP Configuration Section -->
+      <div class="smtp-section">
+        <h4>SMTP Configuration</h4>
+        <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
+          Configure the SMTP server details. These are required for all authentication types.
+        </p>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="input-label">SMTP Host</label>
+            <input 
+              class="input-base" 
+              bind:value={providerFormData.smtp_host} 
+              placeholder="e.g., smtp.gmail.com" 
+            />
+          </div>
+          
+          <div class="form-group">
+            <label class="input-label">SMTP Port</label>
+            <input 
+              class="input-base" 
+              bind:value={providerFormData.smtp_port} 
+              placeholder="e.g., 587" 
+              type="number"
+            />
+          </div>
         </div>
       </div>
+
+      <!-- Basic Authentication Section -->
+      {#if providerFormData.auth_type === 'basic'}
+        <div class="basic-auth-section">
+          <h4>Basic Authentication</h4>
+          <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
+            Enter your SMTP username and password for basic authentication.
+          </p>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="input-label">SMTP User</label>
+              <input
+                class="input-base"
+                bind:value={providerFormData.smtp_user}
+                placeholder="Email address"
+              />
+            </div>
+            
+            <div class="form-group">
+              <label class="input-label">SMTP Password</label>
+              <input
+                class="input-base"
+                bind:value={providerFormData.smtp_pass}
+                placeholder="Password"
+                type="password"
+              />
+            </div>
+            
+            <div class="form-group">
+              <label class="input-label">SMTP From</label>
+              <input
+                class="input-base"
+                bind:value={providerFormData.smtp_from}
+                placeholder="From email address"
+              />
+            </div>
+          </div>
+        </div>
+      {/if}
 
       <!-- OAuth Configuration Section -->
-      <div class="form-section">
-        <h3 class="section-title">OAuth Configuration</h3>
-        <p class="oauth-note">
-          OAuth configuration is only needed when using Microsoft 365 or Gmail authentication methods.
-          These fields are automatically disabled when using Basic Authentication.
+      {#if providerFormData.auth_type === 'ms365' || providerFormData.auth_type === 'gmail'}
+        <div class="oauth-section">
+          <h4>OAuth Configuration</h4>
+        <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
+          Configure OAuth settings for {providerFormData.auth_type === 'gmail' ? 'Gmail' : 'Microsoft 365'} authentication.
+          These OAuth credentials are saved separately and will be used when this configuration is active.
         </p>
         
-        <!-- Microsoft 365 OAuth -->
-        <div class="oauth-provider-section">
-          <h4 class="oauth-provider-title">Microsoft 365</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label class="input-label">Client ID</label>
-              <input
-                class="input-base"
-                bind:value={oauthConfig.microsoft.oauth_client_id}
-                placeholder="Microsoft OAuth Client ID"
-                disabled={providerFormData.auth_type !== 'ms365'}
-              />
+          <!-- Microsoft 365 OAuth -->
+          {#if providerFormData.auth_type === 'ms365'}
+            <div class="oauth-provider-section">
+              <h4 class="oauth-provider-title">Microsoft 365 OAuth Settings</h4>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="input-label">Client ID</label>
+                  <input
+                    class="input-base"
+                    bind:value={oauthConfig.microsoft.oauth_client_id}
+                    placeholder="Microsoft OAuth Client ID"
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="input-label">Client Secret</label>
+                  <input
+                    class="input-base"
+                    bind:value={oauthConfig.microsoft.oauth_client_secret}
+                    placeholder="Microsoft OAuth Client Secret"
+                    type="password"
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="input-label">Redirect URI</label>
+                  <input
+                    class="input-base"
+                    bind:value={oauthConfig.microsoft.redirect_uri}
+                    placeholder="Microsoft OAuth Redirect URI"
+                  />
+                </div>
+              </div>
+              <div class="oauth-actions">
+                <button class="button" on:click={() => connectOAuth({ auth_type: 'ms365', company_id: selectedClient })}>
+                  🔗 Connect to Microsoft 365
+                </button>
+                <p class="oauth-help">
+                  Click "Connect to Microsoft 365" to authorize this app to send emails on your behalf. 
+                  This will open a new window for Microsoft OAuth authorization.
+                </p>
+              </div>
             </div>
-            <div class="form-group">
-              <label class="input-label">Client Secret</label>
-              <input
-                class="input-base"
-                bind:value={oauthConfig.microsoft.oauth_client_secret}
-                placeholder="Microsoft OAuth Client Secret"
-                type="password"
-                disabled={providerFormData.auth_type !== 'ms365'}
-              />
-            </div>
-            <div class="form-group">
-              <label class="input-label">Redirect URI</label>
-              <input
-                class="input-base"
-                bind:value={oauthConfig.microsoft.redirect_uri}
-                placeholder="Microsoft OAuth Redirect URI"
-                disabled={providerFormData.auth_type !== 'ms365'}
-              />
-            </div>
-          </div>
-        </div>
+          {/if}
 
-        <!-- Google OAuth -->
-        <div class="oauth-provider-section">
-          <h4 class="oauth-provider-title">Google</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label class="input-label">Client ID</label>
-              <input
-                class="input-base"
-                bind:value={oauthConfig.google.oauth_client_id}
-                placeholder="Google OAuth Client ID"
-                disabled={providerFormData.auth_type !== 'gmail'}
-              />
+          <!-- Google OAuth -->
+          {#if providerFormData.auth_type === 'gmail'}
+            <div class="oauth-provider-section">
+              <h4 class="oauth-provider-title">Gmail OAuth Settings</h4>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="input-label">Client ID</label>
+                  <input
+                    class="input-base"
+                    bind:value={oauthConfig.google.oauth_client_id}
+                    placeholder="Google OAuth Client ID"
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="input-label">Client Secret</label>
+                  <input
+                    class="input-base"
+                    bind:value={oauthConfig.google.oauth_client_secret}
+                    placeholder="Google OAuth Client Secret"
+                    type="password"
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="input-label">Redirect URI</label>
+                  <input
+                    class="input-base"
+                    bind:value={oauthConfig.google.redirect_uri}
+                    placeholder="Google OAuth Redirect URI"
+                  />
+                </div>
+              </div>
+              <div class="oauth-actions">
+                <button class="button" on:click={() => connectOAuth({ auth_type: 'gmail', company_id: selectedClient })}>
+                  🔗 Connect to Gmail
+                </button>
+                <p class="oauth-help">
+                  Click "Connect to Gmail" to authorize this app to send emails on your behalf. 
+                  This will open a new window for Google OAuth authorization.
+                </p>
+              </div>
             </div>
-            <div class="form-group">
-              <label class="input-label">Client Secret</label>
-              <input
-                class="input-base"
-                bind:value={oauthConfig.google.oauth_client_secret}
-                placeholder="Google OAuth Client Secret"
-                type="password"
-                disabled={providerFormData.auth_type !== 'gmail'}
-              />
-            </div>
-            <div class="form-group">
-              <label class="input-label">Redirect URI</label>
-              <input
-                class="input-base"
-                bind:value={oauthConfig.google.redirect_uri}
-                placeholder="Google OAuth Redirect URI"
-                disabled={providerFormData.auth_type !== 'gmail'}
-              />
-            </div>
-          </div>
+          {/if}
         </div>
-      </div>
+      {/if}
       
                <div class="form-actions">
          <button class="button" on:click={saveProviderSettings}>Save Settings</button>
@@ -1310,37 +1362,52 @@
   }
 
 
-    /* OAuth Configuration Styles */
-    .form-section {
-      margin-top: 2rem;
-      padding-top: 1.5rem;
-      border-top: 1px solid #eee;
+    /* Section Styles */
+    .auth-type-section,
+    .smtp-section,
+    .basic-auth-section,
+    .oauth-section {
+      margin: 2rem 0;
+      padding: 1.5rem;
+      border: 1px solid #e9ecef;
+      border-radius: 8px;
+      background: #f8f9fa;
     }
 
-    .section-title {
-      font-size: 1.25rem;
-      margin-bottom: 1rem;
+    .auth-type-section h4,
+    .smtp-section h4,
+    .basic-auth-section h4,
+    .oauth-section h4 {
+      margin: 0 0 1rem 0;
       color: #333;
+      font-size: 1.1rem;
     }
 
     .oauth-provider-section {
-      margin-bottom: 2rem;
+      margin-top: 1rem;
+      padding: 1rem;
+      background: white;
+      border-radius: 6px;
+      border: 1px solid #dee2e6;
     }
 
     .oauth-provider-title {
-      font-size: 1.1rem;
+      font-size: 1rem;
       margin-bottom: 1rem;
       color: #555;
     }
 
-    .oauth-note {
+    .oauth-actions {
+      margin-top: 1.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid #dee2e6;
+    }
+
+    .oauth-help {
+      margin-top: 0.5rem;
+      font-size: 0.9rem;
       color: #666;
       font-style: italic;
-      margin-bottom: 1.5rem;
-      padding: 0.75rem;
-      background-color: #f8f9fa;
-      border-left: 3px solid #007bff;
-      border-radius: 4px;
     }
 
 

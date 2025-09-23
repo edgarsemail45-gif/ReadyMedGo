@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
   export let data: { userCategory: string; isAdmin: boolean };
 
@@ -195,7 +196,7 @@
   </div>
   <div class="logo"><span>Ready</span>Med<span>Go</span></div>
   <div class="top-bar-right">
-    <button class="button" on:click={() => (window.location.href = '/login')}>Log Out</button>
+    <ProfileDropdown />
   </div>
 </div>
 

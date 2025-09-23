@@ -6,7 +6,102 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
   try {
     console.log(`🔍 [getSmtpTransporter] Getting email config for company_id: ${clientId}, allowFallback: ${allowFallback}`);
     
-    // Step 1: Get the active email configuration method
+    // Step 1: Check for OAuth credentials first (OAuth-only configurations)
+    const oauthCredentials = (await pg.query(
+      'SELECT * FROM oauth_credentials WHERE company_id = $1 LIMIT 1', 
+      [clientId]
+    )).rows[0];
+
+    if (oauthCredentials) {
+      const provider = oauthCredentials.provider;
+      console.log(`✅ [getSmtpTransporter] Found OAuth credentials for ${provider}, setting up OAuth-only transport`);
+      
+      // Set up OAuth transport without requiring SMTP settings
+      const oauthAppConfig = (await pg.query(
+        'SELECT * FROM oauth_app_config WHERE company_id = $1 AND provider = $2 LIMIT 1',
+        [clientId, provider]
+      )).rows[0];
+
+      if (!oauthAppConfig) {
+        const errorMsg = `OAuth app config missing for ${provider} and company_id: ${clientId}`;
+        console.error(`❌ [getSmtpTransporter] ${errorMsg}`);
+        if (allowFallback) {
+          console.log(`⚠️ [getSmtpTransporter] Using system defaults`);
+          return createFallbackTransporter();
+        } else {
+          throw new Error(errorMsg);
+        }
+      }
+
+      // Get and refresh OAuth tokens (always refresh to ensure valid tokens)
+      console.log(`🔄 [getSmtpTransporter] Forcing token refresh for ${provider} to ensure validity`);
+      const tokens = await getOrRefreshToken(clientId, provider, pg);
+      
+      if (!tokens) {
+        const errorMsg = `Failed to get valid OAuth tokens for ${provider} and company_id: ${clientId}`;
+        console.error(`❌ [getSmtpTransporter] ${errorMsg}`);
+        if (allowFallback) {
+          console.log(`⚠️ [getSmtpTransporter] Using system defaults`);
+          return createFallbackTransporter();
+        } else {
+          throw new Error(errorMsg);
+        }
+      }
+      
+      // Debug: Check if tokens are encrypted
+      console.log(`🔍 [getSmtpTransporter] Token debug - access_token length: ${tokens.access_token?.length}, refresh_token length: ${tokens.refresh_token?.length}`);
+      console.log(`🔍 [getSmtpTransporter] Access token starts with: ${tokens.access_token?.substring(0, 20)}...`);
+      
+      // Decrypt tokens if they're encrypted
+      const accessToken = tokens.access_token?.includes(':') ? decrypt(tokens.access_token) : tokens.access_token;
+      const refreshToken = tokens.refresh_token?.includes(':') ? decrypt(tokens.refresh_token) : tokens.refresh_token;
+      
+      console.log(`🔍 [getSmtpTransporter] Decrypted access token length: ${accessToken?.length}`);
+
+      // Create OAuth transport
+      if (provider === 'google') {
+        console.log(`✅ [getSmtpTransporter] Creating OAuth2 transport for Gmail`);
+        const transport = nodemailer.createTransport({
+          service: 'gmail',
+          auth: {
+            type: 'OAuth2',
+            user: oauthCredentials.user_email,
+            clientId: oauthAppConfig.oauth_client_id, // Not encrypted
+            clientSecret: decrypt(oauthAppConfig.oauth_client_secret),
+            refreshToken: refreshToken,
+            accessToken: accessToken
+          }
+        });
+        
+        // Add configuration metadata
+        transport._configType = 'oauth';
+        transport._configProvider = 'gmail';
+        transport._configEmail = oauthCredentials.user_email;
+        return transport;
+        
+      } else if (provider === 'microsoft') {
+        console.log(`✅ [getSmtpTransporter] Creating OAuth2 transport for Microsoft 365`);
+        const transport = nodemailer.createTransport({
+          service: 'hotmail',
+          auth: {
+            type: 'OAuth2',
+            user: oauthCredentials.user_email,
+            clientId: oauthAppConfig.oauth_client_id, // Not encrypted
+            clientSecret: decrypt(oauthAppConfig.oauth_client_secret),
+            refreshToken: refreshToken,
+            accessToken: accessToken
+          }
+        });
+        
+        // Add configuration metadata
+        transport._configType = 'oauth';
+        transport._configProvider = 'microsoft';
+        transport._configEmail = oauthCredentials.user_email;
+        return transport;
+      }
+    }
+
+    // Step 2: Fall back to SMTP settings if no OAuth credentials
     const smtpRow = (await pg.query(
       'SELECT * FROM smtp_settings WHERE company_id = $1 AND is_active = true LIMIT 1', 
       [clientId]
@@ -25,7 +120,7 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
 
     console.log(`✅ [getSmtpTransporter] Found active email config: auth_type = ${smtpRow.auth_type}`);
 
-    // Step 2: Handle Basic Authentication
+    // Step 3: Handle Basic Authentication
     if (smtpRow.auth_type === 'basic') {
       if (!smtpRow.smtp_host || !smtpRow.smtp_port || !smtpRow.smtp_user || !smtpRow.smtp_pass) {
         const errorMsg = `Basic SMTP config incomplete for company_id: ${clientId}. Missing: ${[
@@ -56,7 +151,7 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
       }
 
       console.log(`✅ [getSmtpTransporter] Creating basic SMTP transport for ${smtpRow.smtp_host}:${smtpRow.smtp_port}`);
-      return nodemailer.createTransport({
+      const transport = nodemailer.createTransport({
         host: smtpRow.smtp_host,
         port: smtpRow.smtp_port,
         secure: false,
@@ -65,9 +160,16 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
           pass: decrypt(smtpRow.smtp_pass)
         }
       });
+      
+      // Add configuration metadata
+      transport._configType = 'smtp';
+      transport._configProvider = 'basic';
+      transport._configEmail = smtpRow.smtp_from;
+      transport._configHost = smtpRow.smtp_host;
+      return transport;
     }
 
-    // Step 3: Handle OAuth methods (ms365 or gmail)
+    // Step 4: Handle OAuth methods (ms365 or gmail)
     if (smtpRow.auth_type === 'ms365' || smtpRow.auth_type === 'gmail') {
       const provider = smtpRow.auth_type === 'ms365' ? 'microsoft' : 'google';
       console.log(`🔍 [getSmtpTransporter] Setting up OAuth transport for ${provider}`);
