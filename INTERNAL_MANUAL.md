@@ -74,3 +74,41 @@
 - **Purpose**: Used for permission checks to distinguish Platform Admin vs Provider Admin
 - **Fallback**: If not in JWT token, system queries database to determine company category
 - **Backward Compatibility**: Old user sessions without `company_category` in JWT token will work via database fallback
+
+### Company Statistics Definitions
+
+#### Usage Count
+- **Definition**: Number of completed assessments (assessments with `submitted_date` populated)
+- **Purpose**: Tracks actual usage/consumption of the platform by each company
+- **Calculation**: `COUNT(DISTINCT assessments.id) WHERE assessments.submitted_date IS NOT NULL`
+- **Note**: Only counts assessments that have been fully completed and submitted, not draft or in-progress assessments
+
+#### User Count
+- **Definition**: Total number of users (both admin and non-admin) belonging to the company
+- **Purpose**: Tracks total user base for each company
+- **Calculation**: `COUNT(DISTINCT users.id) WHERE users.company_id = company.id AND users.is_archived IS NOT TRUE`
+- **Note**: Includes all user types (admin, provider, referrer) for accurate company size tracking
+
+#### Referral Count
+- **Definition**: Total number of referrals created for the company
+- **Purpose**: Tracks referral activity for each company
+- **Calculation**: `COUNT(DISTINCT referrals.id) WHERE referrals.company_id = company.id AND referrals.is_archived IS NOT TRUE`
+- **Note**: Counts all referrals regardless of who created them (admin or non-admin users)
+
+### Parent Company Validation Rules
+
+#### Parent Company Restrictions
+- **Only Client Companies**: Only companies with `category = 'client'` can be set as parent companies
+- **Provider Companies**: Cannot have parent companies (enforced in both frontend and backend)
+- **Platform Companies**: Cannot have parent companies (enforced in both frontend and backend)
+- **Summary**: Only client companies can have parent companies; platform and provider companies are standalone entities
+
+#### Circular Reference Prevention
+- **Self-Reference**: A company cannot be set as its own parent
+- **Hierarchy Check**: System prevents circular references by checking if the target parent company is already a descendant of the current company
+- **Recursive Query**: Uses a recursive CTE to traverse the company hierarchy and detect circular references
+
+#### Validation Implementation
+- **Frontend**: Immediate validation in company selection dropdowns and forms
+- **Backend**: Server-side validation in both `/api/createCompany` and `/api/updateCompany` endpoints
+- **Error Messages**: Clear error messages for each validation failure scenario

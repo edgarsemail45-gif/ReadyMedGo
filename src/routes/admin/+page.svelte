@@ -1083,9 +1083,27 @@ async function fetchCompanies() {
       return;
     }
     
+    // Check if the current company being edited is a platform or provider company
+    if (activeCompany && (activeCompany.category === 'platform' || activeCompany.category === 'provider')) {
+      showAlert('Platform and provider companies cannot have parent companies');
+      return;
+    }
+    
     // Find the company by name to get the ID
     const company = companies.find(c => c.company === option);
     if (company) {
+      // Validate that the selected company is a client company
+      if (company.category !== 'client') {
+        showAlert('Only client companies can be set as parent companies');
+        return;
+      }
+      
+      // Prevent circular reference - company cannot be its own parent
+      if (activeCompany && company.company_id === activeCompany.company_id) {
+        showAlert('A company cannot be its own parent');
+        return;
+      }
+      
       editCompanyParentId = company.company_id; // Use company_id instead of id
       editCompanyParentSearch = company.company;
       editCompanyParentSuggestions = [];
@@ -1920,6 +1938,7 @@ async function fetchCompanies() {
                 editCompanyParentId = null;
               }
             }}
+            disabled={activeCompany?.category === 'platform' || activeCompany?.category === 'provider'}
           />
           {#if editCompanyParentSuggestions.length > 0}
             <div class="suggestions">
@@ -1937,6 +1956,9 @@ async function fetchCompanies() {
             </div>
           {/if}
         </div>
+        {#if activeCompany?.category === 'platform' || activeCompany?.category === 'provider'}
+          <div class="form-help">Platform and provider companies cannot have parent companies</div>
+        {/if}
       </div>
              <div class="form-group">
          <label class="input-label" for="edit-company-approval">Approval Required for Retest</label>

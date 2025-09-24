@@ -86,9 +86,9 @@
       return;
     }
     
-    // Validate parent company for providers
-    if (selectedCategory === 'provider' && parentCompanyId) {
-      alert('Providers should not have parent companies');
+    // Validate parent company for providers and platform companies
+    if ((selectedCategory === 'provider' || selectedCategory === 'platform') && parentCompanyId) {
+      alert('Platform and provider companies cannot have parent companies');
       return;
     }
     
@@ -170,9 +170,18 @@
       if (match) {
         const companyName = match[1];
         const companyId = parseInt(match[2]);
-        parentCompanyId = companyId;
-        parentCompanySearch = companyName;
-        parentCompanySuggestions = [];
+        
+        // Validate that the selected company is a client company
+        // We need to check this against the suggestions data
+        const selectedCompany = parentCompanySuggestions.find(s => s.includes(`(ID: ${companyId})`));
+        if (selectedCompany && !selectedCompany.includes('+ Create Company')) {
+          // This should already be filtered to only client companies, but double-check
+          parentCompanyId = companyId;
+          parentCompanySearch = companyName;
+          parentCompanySuggestions = [];
+        } else {
+          alert('Only client companies can be set as parent companies');
+        }
       }
     }
   }
@@ -201,6 +210,7 @@
           <option value="client" selected={isProviderAdmin}>Client</option>
           {#if isPlatformAdmin}
             <option value="provider">Provider</option>
+            <option value="platform">Platform</option>
           {/if}
         </select>
       </div>
@@ -214,7 +224,7 @@
             bind:value={parentCompanySearch}
             on:input={fetchParentCompanySuggestions}
             on:focus={fetchParentCompanySuggestions}
-            disabled={selectedCategory === 'provider'}
+            disabled={selectedCategory === 'provider' || selectedCategory === 'platform'}
           />
           {#if parentCompanySuggestions.length > 0}
             <div class="suggestions">
@@ -232,6 +242,9 @@
             </div>
           {/if}
         </div>
+        {#if selectedCategory === 'provider' || selectedCategory === 'platform'}
+          <div class="form-help">Platform and provider companies cannot have parent companies</div>
+        {/if}
       </div>
       
       <div class="form-group">

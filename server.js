@@ -1349,8 +1349,8 @@ app.post('/api/assessments', async (req, res) => {
   try {
     const selectedString = selectedDrugs.join(',');
     await client.query(
-      'INSERT INTO assessments (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())',
-      [decoded.userId, selectedString]
+      'INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW())',
+      [selectedString]
     );
     res.json({ message: 'Assessment saved' });
   } catch (err) {
@@ -1376,13 +1376,10 @@ app.get('/api/assessments', async (req, res) => {
           h.selected_drugs, 
           convert_to_user_timezone(h.created_date, get_user_timezone($1)) AS timestamp, 
           convert_to_user_timezone(h.submitted_date, get_user_timezone($1)) AS submitted_date,
-          h.user_id,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
-          COALESCE(h.referral_id, 
-            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
-          ) as referral_id,
+          h.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           u.company as company,
           r.role as role,
@@ -1395,7 +1392,7 @@ app.get('/api/assessments', async (req, res) => {
           h.extra_json,
           h.status
         FROM assessments h
-        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
+        LEFT JOIN referrals r ON r.id = h.referral_id
         LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE (r.id IS NULL OR r.is_archived = false)
@@ -1428,13 +1425,10 @@ app.get('/api/assessments', async (req, res) => {
           h.selected_drugs, 
           convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
           convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
-          h.user_id,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
-          COALESCE(h.referral_id, 
-            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
-          ) as referral_id,
+          h.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           u.company as company,
           r.role as role,
@@ -1447,7 +1441,7 @@ app.get('/api/assessments', async (req, res) => {
           h.extra_json,
           h.status
         FROM assessments h
-        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
+        LEFT JOIN referrals r ON r.id = h.referral_id
         LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE (r.company_id IN (
@@ -1464,13 +1458,10 @@ app.get('/api/assessments', async (req, res) => {
           h.selected_drugs, 
           convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
           convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
-          h.user_id,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
-          COALESCE(h.referral_id, 
-            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
-          ) as referral_id,
+          h.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           u.company as company,
           r.role as role,
@@ -1483,7 +1474,7 @@ app.get('/api/assessments', async (req, res) => {
           h.extra_json,
           h.status
         FROM assessments h
-        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
+        LEFT JOIN referrals r ON r.id = h.referral_id
         LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE r.company_id = $1 AND (r.id IS NULL OR r.is_archived = false)
@@ -1498,13 +1489,10 @@ app.get('/api/assessments', async (req, res) => {
           h.selected_drugs, 
           convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
           convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
-          h.user_id,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
-          COALESCE(h.referral_id, 
-            CASE WHEN h.user_id < 0 THEN ABS(h.user_id) ELSE NULL END
-          ) as referral_id,
+          h.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           u.company as company,
           r.role as role,
@@ -1517,7 +1505,7 @@ app.get('/api/assessments', async (req, res) => {
           h.extra_json,
           h.status
         FROM assessments h
-        LEFT JOIN referrals r ON r.id = COALESCE(h.referral_id, ABS(h.user_id))
+        LEFT JOIN referrals r ON r.id = h.referral_id
         LEFT JOIN users u ON u.id = r.referrer_id
         LEFT JOIN sites s ON s.id = r.site_id
         WHERE (r.company_id IN (
@@ -1534,7 +1522,6 @@ app.get('/api/assessments', async (req, res) => {
           h.selected_drugs, 
           convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
           convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
-          h.user_id,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
@@ -1551,7 +1538,7 @@ app.get('/api/assessments', async (req, res) => {
           h.extra_json,
           h.status
         FROM assessments h
-      WHERE h.user_id = $1
+      WHERE h.referral_id IN (SELECT id FROM referrals WHERE referrer_id = $1)
       ORDER BY h.created_date DESC
       `;
       params = [decoded.userId, decoded.userId];
@@ -1590,8 +1577,8 @@ app.post('/api/assessments/batch', async (req, res) => {
     for (const item of interactions) {
       const { selectedDrugs } = item;
       await client.query(
-        `INSERT INTO assessments (user_id, selected_drugs, created_date) VALUES ($1, $2, NOW())`,
-        [decoded.userId, selectedDrugs]
+        `INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW())`,
+        [selectedDrugs]
       );
     }
     res.json({ message: 'Batch insert completed' });
@@ -2326,16 +2313,38 @@ app.get('/api/companies', async (req, res) => {
         c.approval_required_for_retest,
         c.approval_required_for_consult,
         c.send_report_to_referral,
-        COUNT(DISTINCT h.id)::int AS usage,
-        COUNT(DISTINCT u.id)::int AS user_count,
-        COUNT(DISTINCT r.id)::int AS referral_count
+        COALESCE(usage_stats.usage, 0)::int AS usage,
+        COALESCE(user_stats.user_count, 0)::int AS user_count,
+        COALESCE(referral_stats.referral_count, 0)::int AS referral_count
       FROM companies c
       LEFT JOIN companies parent ON c.parent_company_id = parent.id
-      LEFT JOIN users u ON u.company_id = c.id AND u.is_admin = false
-      LEFT JOIN referrals r ON r.referrer_id = u.id
-      LEFT JOIN assessments h ON h.user_id = -r.id
+      LEFT JOIN (
+        SELECT 
+          u.company_id,
+          COUNT(DISTINCT u.id) AS user_count
+        FROM users u 
+        WHERE u.is_archived IS NOT TRUE
+        GROUP BY u.company_id
+      ) user_stats ON user_stats.company_id = c.id
+      LEFT JOIN (
+        SELECT 
+          r.company_id,
+          COUNT(DISTINCT r.id) AS referral_count
+        FROM referrals r 
+        WHERE r.is_archived IS NOT TRUE
+        GROUP BY r.company_id
+      ) referral_stats ON referral_stats.company_id = c.id
+      LEFT JOIN (
+        SELECT 
+          r.company_id,
+          COUNT(DISTINCT h.id) AS usage
+        FROM referrals r
+        LEFT JOIN assessments h ON h.referral_id = r.id
+        WHERE r.is_archived IS NOT TRUE
+          AND h.submitted_date IS NOT NULL
+        GROUP BY r.company_id
+      ) usage_stats ON usage_stats.company_id = c.id
       WHERE c.is_archived IS NOT TRUE
-      GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, c.access_code, c.category, parent.company_name, c.approval_required_for_retest, c.approval_required_for_consult, c.send_report_to_referral
       ORDER BY c.company_name;
     `);
 
@@ -2359,6 +2368,67 @@ app.post('/api/updateCompany', async (req, res) => {
   if (!oldName || !newName) return res.status(400).json({ error: 'Missing fields' });
 
   try {
+    // Get the company being updated
+    const companyResult = await client.query(
+      'SELECT id, category FROM companies WHERE company_name = $1',
+      [oldName]
+    );
+    
+    if (companyResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Company not found' });
+    }
+    
+    const company = companyResult.rows[0];
+    
+    // Validate parent company if provided
+    if (parentCompanyId) {
+      // Platform and provider companies cannot have parent companies
+      if (company.category === 'platform' || company.category === 'provider') {
+        return res.status(400).json({ error: 'Platform and provider companies cannot have parent companies' });
+      }
+      
+      // Check if parent company exists and is a client company
+      const parentResult = await client.query(
+        'SELECT id, category, company_name FROM companies WHERE id = $1',
+        [parentCompanyId]
+      );
+      
+      if (parentResult.rows.length === 0) {
+        return res.status(400).json({ error: 'Parent company not found' });
+      }
+      
+      const parentCompany = parentResult.rows[0];
+      
+      // Only client companies can be parent companies
+      if (parentCompany.category !== 'client') {
+        return res.status(400).json({ error: 'Only client companies can be set as parent companies' });
+      }
+      
+      // Prevent circular reference - company cannot be its own parent
+      if (parentCompany.id === company.id) {
+        return res.status(400).json({ error: 'A company cannot be its own parent' });
+      }
+      
+      // Check for circular reference in the hierarchy
+      const circularCheck = await client.query(`
+        WITH RECURSIVE company_hierarchy AS (
+          SELECT id, parent_company_id, 1 as level
+          FROM companies 
+          WHERE id = $1
+          UNION ALL
+          SELECT c.id, c.parent_company_id, ch.level + 1
+          FROM companies c
+          INNER JOIN company_hierarchy ch ON c.id = ch.parent_company_id
+          WHERE ch.level < 10 -- Prevent infinite recursion
+        )
+        SELECT id FROM company_hierarchy WHERE id = $2
+      `, [parentCompanyId, company.id]);
+      
+      if (circularCheck.rows.length > 0) {
+        return res.status(400).json({ error: 'Cannot set parent company: would create circular reference' });
+      }
+    }
+
     // Update companies table company_name, parent_company_id, approval_required_for_retest, approval_required_for_consult, and send_report_to_referral
     await client.query(
       'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5 WHERE company_name = $6', 
@@ -3999,7 +4069,6 @@ app.get('/api/clinicianCases', async (req, res) => {
              h.submitted_date as timestamp,
              h.selected_drugs,
              h.extra_json,
-             h.user_id,
              r.first_name,
              r.last_name,
              r.date_of_birth,
@@ -4008,7 +4077,7 @@ app.get('/api/clinicianCases', async (req, res) => {
              h.stage as status,
              u.company
         FROM assessments h
-        LEFT JOIN referrals r ON r.id = -h.user_id
+        LEFT JOIN referrals r ON r.id = h.referral_id
         LEFT JOIN users u ON r.referrer_id = u.id
         ORDER BY h.submitted_date DESC
     `);
@@ -4987,16 +5056,15 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
     let query = `
       SELECT 
         h.id,
-        COALESCE(r.first_name, u.first_name) AS first_name,
-        COALESCE(r.last_name, u.last_name) AS last_name,
+        COALESCE(r.first_name, employer.first_name) AS first_name,
+        COALESCE(r.last_name, employer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(u.company, employer.company, c.company_name) as client_company
+        COALESCE(employer.company, c.company_name) as client_company
       FROM assessments h
-      LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
-      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+      WHERE COALESCE(employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
     `;
@@ -5080,16 +5148,15 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     const result = await client.query(`
       SELECT 
         h.id,
-        COALESCE(r.first_name, u.first_name) AS first_name,
-        COALESCE(r.last_name, u.last_name) AS last_name,
+        COALESCE(r.first_name, employer.first_name) AS first_name,
+        COALESCE(r.last_name, employer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(u.company, employer.company, c.company_name) as client_company
+        COALESCE(employer.company, c.company_name) as client_company
       FROM assessments h
-      LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
-      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+      WHERE COALESCE(employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
       ORDER BY h.submitted_date DESC
@@ -5270,11 +5337,10 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
         COUNT(CASE WHEN h.invoice_id IS NOT NULL THEN 1 END) as invoiced_count,
         COUNT(CASE WHEN h.invoice_id IS NULL THEN 1 END) as not_invoiced_count
       FROM assessments h
-      LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
-      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+      WHERE COALESCE(employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
     `, [company, startDate, endDate]);
@@ -5305,21 +5371,19 @@ app.post('/api/xero/export-excel', async (req, res) => {
     let query = `
       SELECT 
         h.id,
-        COALESCE(r.first_name, u.first_name) AS first_name,
-        COALESCE(r.last_name, u.last_name) AS last_name,
+        COALESCE(r.first_name, employer.first_name) AS first_name,
+        COALESCE(r.last_name, employer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(u.company, employer.company, c.company_name) as client_company,
-        COALESCE(r.email, u.email) as email,
-        COALESCE(r.role, u.role) as role,
-        COALESCE(s.name, us.name) as site
+        COALESCE(employer.company, c.company_name) as client_company,
+        COALESCE(r.email, employer.email) as email,
+        COALESCE(r.role, employer.role) as role,
+        COALESCE(s.name, employer.site_name) as site
       FROM assessments h
-      LEFT JOIN users u ON h.user_id = u.id
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users employer ON r.referrer_id = employer.id
       LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
       LEFT JOIN sites s ON r.site_id = s.id
-      LEFT JOIN sites us ON u.site_id = us.id
-      WHERE COALESCE(u.company, employer.company, c.company_name) = $1
+      WHERE COALESCE(employer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
     `;
@@ -5477,16 +5541,15 @@ app.post('/api/generateInvoice', async (req, res) => {
 const result = await client.query(`
   SELECT 
     h.id, 
-    COALESCE(r.first_name, u.first_name) AS first_name,
-    COALESCE(r.last_name, u.last_name) AS last_name,
-    COALESCE(r.date_of_birth, u.date_of_birth) AS date_of_birth,
+    COALESCE(r.first_name, employer.first_name) AS first_name,
+    COALESCE(r.last_name, employer.last_name) AS last_name,
+    COALESCE(r.date_of_birth, employer.date_of_birth) AS date_of_birth,
     h.submitted_date as timestamp,
     $2::text AS rate
   FROM assessments h
-  LEFT JOIN users u ON h.user_id = u.id
   LEFT JOIN referrals r ON h.referral_id = r.id
   LEFT JOIN users employer ON r.referrer_id = employer.id
-  WHERE COALESCE(u.company, employer.company) = $1
+  WHERE COALESCE(employer.company) = $1
   ORDER BY h.submitted_date DESC
 `, [company, process.env.INVOICE_RATE]);
 
@@ -6133,7 +6196,7 @@ app.get('/api/providerClients', async (req, res) => {
       LEFT JOIN companies parent ON c.parent_company_id = parent.id AND parent.is_archived = false
       LEFT JOIN users u ON u.company_id = c.id AND u.is_admin = false
       LEFT JOIN referrals ref ON ref.referrer_id = u.id
-      LEFT JOIN assessments r ON r.user_id = -ref.id
+      LEFT JOIN assessments r ON r.referral_id = ref.id
       WHERE c.id = ANY($1) AND c.is_archived = false
       GROUP BY c.id, c.company_name, c.created_at, c.parent_company_id, parent.company_name
       ORDER BY c.company_name
@@ -8629,9 +8692,29 @@ app.post('/api/createCompany', authenticateAdmin, async (req, res) => {
     return res.status(403).json({ error: 'Provider admins can only create client companies' });
   }
 
-  // Validate that providers don't have parent companies
-  if (category === 'provider' && parentCompanyId) {
-    return res.status(400).json({ error: 'Providers should not have parent companies' });
+  // Validate that providers and platform companies don't have parent companies
+  if ((category === 'provider' || category === 'platform') && parentCompanyId) {
+    return res.status(400).json({ error: 'Platform and provider companies cannot have parent companies' });
+  }
+
+  // Validate parent company if provided
+  if (parentCompanyId) {
+    // Check if parent company exists and is a client company
+    const parentResult = await client.query(
+      'SELECT id, category, company_name FROM companies WHERE id = $1',
+      [parentCompanyId]
+    );
+    
+    if (parentResult.rows.length === 0) {
+      return res.status(400).json({ error: 'Parent company not found' });
+    }
+    
+    const parentCompany = parentResult.rows[0];
+    
+    // Only client companies can be parent companies
+    if (parentCompany.category !== 'client') {
+      return res.status(400).json({ error: 'Only client companies can be set as parent companies' });
+    }
   }
 
   try {
@@ -8653,7 +8736,7 @@ app.post('/api/createCompany', authenticateAdmin, async (req, res) => {
       category, 
       isProvider, 
       u.id, 
-      category === 'provider' ? null : parentCompanyId,
+      (category === 'provider' || category === 'platform') ? null : parentCompanyId,
       approvalRequiredForRetest, // Use the value from the form
       approvalRequiredForConsult, // Use the value from the form
       sendReportToReferral        // Use the value from the form
