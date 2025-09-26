@@ -40,7 +40,7 @@
   let selectedSiteId: number | null = null;
   let siteWasChosenFromSuggestions = false;
   let dateOfBirth = '';
-  let emailReferral = false;
+  let emailReferral = true;
 
   let isAdmin = false;
   let clientName = '';

@@ -212,7 +212,7 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     
     // Update credentials in database
     await pg.query(
-      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() WHERE id=$4',
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE 'UTC' WHERE id=$4',
       [encrypt(result.accessToken), encrypt(result.refreshToken), new Date(result.expiresOn), credsRow.id]
     );
     
@@ -232,7 +232,7 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     
     // Update credentials in database
     await pg.query(
-      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() WHERE id=$4',
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE 'UTC' WHERE id=$4',
       [encrypt(credentials.access_token), encrypt(credentials.refresh_token ?? (credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null)), new Date(credentials.expiry_date), credsRow.id]
     );
     
@@ -487,7 +487,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
                     refresh_token = EXCLUDED.refresh_token,
                     scope = EXCLUDED.scope,
                     expires_at = EXCLUDED.expires_at,
-                    updated_at = NOW()
+                    updated_at = NOW() AT TIME ZONE 'UTC'
     `, [
       clientId,
       result.account.username,
@@ -582,7 +582,7 @@ app.get('/api/oauth/google/callback', async (req, res) => {
                     refresh_token = EXCLUDED.refresh_token,
                     scope = EXCLUDED.scope,
                     expires_at = EXCLUDED.expires_at,
-                    updated_at = NOW()
+                    updated_at = NOW() AT TIME ZONE 'UTC'
     `, [
       companyId,
       userInfo.email || 'unknown@google.com',
@@ -1140,7 +1140,7 @@ app.post('/api/login', async (req, res) => {
 
 /* 2FA ROUTES */
 app.post('/api/resend2fa', async (req,res)=>{ const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); const {userId}=jwt.verify(tmp,JWT_SECRET); await send2faCode(client,userId); res.json({sent:true}); });
-app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.company_id,u.is_approver,c.category AS company_category FROM users u LEFT JOIN companies c ON u.company_id = c.id JOIN two_factor_codes tc ON tc.user_id=u.id WHERE u.id=$1 AND tc.code=$2 AND tc.expires_at>NOW()',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,company_id,is_approver,company_category}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,company_id,is_approver,company_category},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
+app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.company_id,u.is_approver,c.category AS company_category FROM users u LEFT JOIN companies c ON u.company_id = c.id JOIN two_factor_codes tc ON tc.user_id=u.id WHERE u.id=$1 AND tc.code=$2 AND tc.expires_at>NOW() AT TIME ZONE 'UTC'',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,company_id,is_approver,company_category}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,company_id,is_approver,company_category},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
 
 
 
@@ -1349,7 +1349,7 @@ app.post('/api/assessments', async (req, res) => {
   try {
     const selectedString = selectedDrugs.join(',');
     await client.query(
-      'INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW())',
+      'INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW() AT TIME ZONE 'UTC')',
       [selectedString]
     );
     res.json({ message: 'Assessment saved' });
@@ -1577,7 +1577,7 @@ app.post('/api/assessments/batch', async (req, res) => {
     for (const item of interactions) {
       const { selectedDrugs } = item;
       await client.query(
-        `INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW())`,
+        `INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW() AT TIME ZONE 'UTC')`,
         [selectedDrugs]
       );
     }
@@ -1967,7 +1967,9 @@ app.post('/api/createReferral', async (req, res) => {
       html: `
         <p>Hello ${firstName || ''},</p>
         <p>You've been invited to use a medication assessment tool.</p>
-        <p>You can start by clicking this link: <a href="${link}">${link}</a></p>
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
+        </div>
         ${accessCode ? `<p>Alternatively, visit the homepage and enter this code:</p>
         <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>` : ''}
         <p>Thanks,</p>
@@ -2091,7 +2093,9 @@ app.post('/api/resendReferralLink', async (req, res) => {
       html: `
         <p>Hello ${referral.first_name || ''},</p>
         <p>You've been invited to use a medication assessment tool.</p>
-        <p>You can start by clicking this link: <a href="${link}">${link}</a></p>
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
+        </div>
         <p>Alternatively, visit the homepage and enter this code:</p>
         <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>
         <p>Thanks,</p>
@@ -2181,7 +2185,7 @@ app.post('/api/referralSubmit', async (req, res) => {
         `SELECT a.id, a.referral_id 
          FROM approvals a 
          WHERE a.referral_id = $1 
-         AND a.created_date >= NOW() - INTERVAL '1 minute'
+         AND a.created_date >= NOW() AT TIME ZONE 'UTC' - INTERVAL '1 minute'
          ORDER BY a.created_date DESC 
          LIMIT 1`,
         [referral.id]
@@ -2300,7 +2304,59 @@ app.get('/api/companies', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
 
+  // Fallback: If company_category is missing from JWT, get it from database
+  let company_category = user.company_category;
+  if (!company_category && user.company_id) {
+    try {
+      const companyRes = await client.query(
+        'SELECT category FROM companies WHERE id = $1',
+        [user.company_id]
+      );
+      if (companyRes.rows.length > 0) {
+        company_category = companyRes.rows[0].category;
+      }
+    } catch (err) {
+      console.error('Error fetching company category:', err);
+    }
+  }
+
   try {
+    let whereClause = 'WHERE c.is_archived IS NOT TRUE';
+    let queryParams = [];
+
+    // Apply user-based filtering
+    if (user.category === 'referrer') {
+      // Referrers can only see their own company
+      whereClause += ' AND c.id = $1';
+      queryParams.push(user.company_id);
+    } else if (user.category === 'provider') {
+      // Providers can see their own company + client companies linked through provider_clients
+      const clientIdsResult = await client.query(
+        'SELECT company_id FROM provider_clients WHERE provider_id = $1',
+        [user.company_id]
+      );
+      const clientIds = clientIdsResult.rows.map(r => r.company_id);
+      const allCompanyIds = [...clientIds, user.company_id];
+      
+      whereClause += ' AND c.id = ANY($1)';
+      queryParams.push(allCompanyIds);
+    } else if (user.category === 'admin' && user.is_admin && company_category === 'provider') {
+      // Provider admins can see their own company + client companies linked through provider_clients
+      const clientIdsResult = await client.query(
+        'SELECT company_id FROM provider_clients WHERE provider_id = $1',
+        [user.company_id]
+      );
+      const clientIds = clientIdsResult.rows.map(r => r.company_id);
+      const allCompanyIds = [...clientIds, user.company_id];
+      
+      whereClause += ' AND c.id = ANY($1)';
+      queryParams.push(allCompanyIds);
+    } else if (user.category === 'admin' && user.is_admin && company_category === 'platform') {
+      // Platform admins can see all companies - no additional filtering needed
+    } else {
+      return res.status(403).json({ error: 'Access Denied' });
+    }
+
     const result = await client.query(`
       SELECT
         c.id,
@@ -2344,9 +2400,9 @@ app.get('/api/companies', async (req, res) => {
           AND h.submitted_date IS NOT NULL
         GROUP BY r.company_id
       ) usage_stats ON usage_stats.company_id = c.id
-      WHERE c.is_archived IS NOT TRUE
+      ${whereClause}
       ORDER BY c.company_name;
-    `);
+    `, queryParams);
 
     res.json(result.rows);
 
@@ -3338,7 +3394,7 @@ function registerSendReportRoute(app) {
             is_active = $4,
             case_type = $5,
             extra_json = $6,
-            submitted_date = NOW()
+            submitted_date = NOW() AT TIME ZONE 'UTC'
            WHERE id = (
              SELECT id FROM assessments 
              WHERE referral_id = $7 AND is_active = true
@@ -3375,11 +3431,10 @@ function registerSendReportRoute(app) {
           
           await client.query(
             `INSERT INTO assessments (
-              user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, 
+              referral_id, selected_drugs, created_date, submitted_date, is_active, stage, 
               case_type, retest_date, status
-            ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest', $4, $5)`,
+            ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'retest', $3, $4)`,
             [
-              null, // user_id is null for referrals
               referralId,
               '[]', // Empty drug data for new retest
               retestDate,
@@ -3416,7 +3471,7 @@ function registerSendReportRoute(app) {
             await client.query(
               `INSERT INTO approvals (
                 referral_id, assessment_id, approval_type, status, created_date
-              ) VALUES ($1, $2, $3, 'open', NOW())`,
+              ) VALUES ($1, $2, $3, 'open', NOW() AT TIME ZONE 'UTC')`,
               [referralId, assessmentId, approvalType]
             );
             
@@ -4153,6 +4208,75 @@ app.get('/api/clinicianCases', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
+ * GET /api/referral/:referralId – get specific referral by ID
+ **************************************************************************************************************************************************************************/
+app.get('/api/referral/:referralId', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { referralId } = req.params;
+
+  try {
+    // Get basic referral information
+    const referralResult = await client.query(`
+      SELECT 
+        r.id,
+        r.first_name,
+        r.last_name,
+        r.role,
+        r.email,
+        r.date_of_birth,
+        r.token,
+        r.access_code,
+        r.created_at,
+        r.referrer_id,
+        r.used_at as last_use_date,
+        COALESCE(c.company_name, u.company) as company,
+        s.name as site,
+        ref.first_name || ' ' || ref.last_name as referrer
+      FROM referrals r
+      LEFT JOIN users u ON r.referrer_id = u.id
+      LEFT JOIN companies c ON u.company_id = c.id AND c.is_archived = false
+      LEFT JOIN sites s ON r.site_id = s.id
+      LEFT JOIN users ref ON r.referrer_id = ref.id
+      WHERE r.id = $1 AND r.is_archived = false
+    `, [referralId]);
+
+    if (referralResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Referral not found' });
+    }
+
+    const referral = referralResult.rows[0];
+
+    // Get the most recent assessment for status information
+    const assessmentResult = await client.query(`
+      SELECT 
+        stage,
+        status,
+        submitted_date
+      FROM assessments 
+      WHERE referral_id = $1 
+      ORDER BY submitted_date DESC 
+      LIMIT 1
+    `, [referralId]);
+
+    // Merge the assessment data with referral data
+    if (assessmentResult.rows.length > 0) {
+      const assessment = assessmentResult.rows[0];
+      referral.fitness_status = assessment.status; // Map status to fitness_status for compatibility
+      referral.stage = assessment.stage;
+      referral.status = assessment.status;
+      referral.last_use_date = assessment.submitted_date;
+    }
+
+    res.json(referral);
+  } catch (error) {
+    console.error('Error fetching referral:', error);
+    res.status(500).json({ error: 'Failed to fetch referral' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
  * GET /api/referrals – list all referrals (employees)
  **************************************************************************************************************************************************************************/
 app.get('/api/referrals', async (req, res) => {
@@ -4352,63 +4476,50 @@ app.get('/api/referrals', async (req, res) => {
  * /api/reactivateReferral – allow another submission by reactivating the referral
  **************************************************************************************************************************************************************************/
 app.post('/api/reactivateReferral', async (req, res) => {
-  console.log('Reactivating referral:', req.body.token);
-
   const { token } = req.body;
-  if (!token) return res.status(400).json({ error: 'Missing referral token' });
-
-  console.log(`Reactivating referral: ${token}`);
+  if (!token) {
+    return res.status(400).json({ error: 'Missing referral token' });
+  }
 
   try {
-    // Get referral details first
     const referralResult = await client.query(
       `SELECT id, can_submit, used_at FROM referrals WHERE token = $1`,
       [token]
     );
 
-    if (!referralResult.rowCount) return res.status(404).json({ error: 'Referral not found' });
+    if (!referralResult.rowCount) {
+      return res.status(404).json({ error: 'Referral not found' });
+    }
 
     const referral = referralResult.rows[0];
     const referralId = referral.id;
 
-    // Check if user is already available - if so, return early
     if (referral.can_submit && !referral.used_at) {
       return res.status(400).json({ 
         error: 'User is already available for submission. No reset needed.' 
       });
     }
 
-    // Reset button SHOULD create new assessment records for new cases
-    // This only happens when can_submit = false (red button state)
     let newAssessmentResult = null;
     if (!referral.can_submit || referral.used_at) {
-      console.log('🔄 Creating new assessment record for reset referral case');
-      
-      // Deactivate any existing retest records for this referral
       await client.query(
         `UPDATE assessments SET is_active = false 
          WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
         [referralId]
       );
-      
-      // Create new assessment record for this new case
+
       newAssessmentResult = await client.query(
         `INSERT INTO assessments (
-          user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-        ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'retest')`,
+          referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+        ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'retest')
+        RETURNING id`,
         [
-          -referralId, // Negative user_id indicates this is a referral
           referralId,
-          '[]' // Empty drug data - will be populated on submission
+          '[]'
         ]
       );
-
-      console.log('✅ New assessment record created for reset case:', newAssessmentResult.rows[0]);
-    } else {
-      console.log('🔄 Referral already active - no new assessment record needed');
     }
 
-    // Reset the referral to allow new submissions
     await client.query(
       `UPDATE referrals 
        SET can_submit = true, used_at = NULL, submission_count = 0 
@@ -4416,9 +4527,8 @@ app.post('/api/reactivateReferral', async (req, res) => {
       [referralId]
     );
 
-    // ✅ Audit log
     await logAudit(client, {
-      userId: null, // unauthenticated action — self-service
+      userId: null,
       action: 'reactivate_referral',
       targetTable: 'referrals',
       targetId: referralId,
@@ -4432,13 +4542,13 @@ app.post('/api/reactivateReferral', async (req, res) => {
     const message = (!referral.can_submit || referral.used_at) 
       ? 'Referral reactivated and new case created' 
       : 'Referral status reset successfully';
-      
+
     res.json({ message });
   } catch (err) {
-    console.error('/api/reactivateReferral error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
+
 
 
 
@@ -4491,11 +4601,10 @@ app.post('/api/referralLoginByCode', async (req, res) => {
       // Use ON CONFLICT to prevent duplicates if this referral already has an assessment record
       await client.query(
         `INSERT INTO assessments (
-          user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-        ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'initial')
+          referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+        ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'initial')
         ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
         [
-          -referral.id, // Negative user_id indicates this is a referral
           referral.id,
           '[]' // Empty drug data - will be populated on submission
         ]
@@ -4771,14 +4880,14 @@ app.get('/api/xero/callback', async (req, res) => {
   const { code, state } = req.query;
   
   if (!code || !state) {
-    return res.redirect('/admin/xero-settings?error=missing_params');
+    return res.redirect('/admin/invoice-settings?error=missing_params');
   }
 
   try {
     // Get provider's Xero config
     const config = await getXeroConfig(state);
     if (!config) {
-      return res.redirect('/admin/xero-settings?error=config_not_found');
+      return res.redirect('/admin/invoice-settings?error=config_not_found');
     }
 
     // Exchange code for tokens
@@ -4834,10 +4943,10 @@ app.get('/api/xero/callback', async (req, res) => {
       new Date(Date.now() + tokenData.expires_in * 1000)
     ]);
 
-    res.redirect('/admin/xero-settings?success=connected');
+    res.redirect('/admin/invoice-settings?success=connected');
   } catch (error) {
     console.error('Xero callback error:', error);
-    res.redirect('/admin/xero-settings?error=auth_failed');
+    res.redirect('/admin/invoice-settings?error=auth_failed');
   }
 });
 
@@ -5056,15 +5165,15 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
     let query = `
       SELECT 
         h.id,
-        COALESCE(r.first_name, employer.first_name) AS first_name,
-        COALESCE(r.last_name, employer.last_name) AS last_name,
+        COALESCE(r.first_name, referrer.first_name) AS first_name,
+        COALESCE(r.last_name, referrer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(employer.company, c.company_name) as client_company
+        COALESCE(referrer.company, c.company_name) as client_company
       FROM assessments h
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.referrer_id = employer.id
-      LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
-      WHERE COALESCE(employer.company, c.company_name) = $1
+      LEFT JOIN users referrer ON r.referrer_id = referrer.id
+      LEFT JOIN companies c ON referrer.company_id = c.id AND c.is_archived = false
+      WHERE COALESCE(referrer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
     `;
@@ -5073,7 +5182,7 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
     
     // Add client filtering if specific clients are selected
     if (clients && clients.length > 0) {
-      query += ` AND COALESCE(u.company, employer.company, c.company_name) = ANY($4)`;
+      query += ` AND COALESCE(referrer.company, c.company_name) = ANY($4)`;
       params.push(clients);
     }
     
@@ -5083,8 +5192,8 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
 
     // Get billing rates
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1',
-      [decoded.userId]
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1 OR company_id = $2',
+      [decoded.userId, decoded.userId]
     );
 
     const rates = {};
@@ -5148,15 +5257,15 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     const result = await client.query(`
       SELECT 
         h.id,
-        COALESCE(r.first_name, employer.first_name) AS first_name,
-        COALESCE(r.last_name, employer.last_name) AS last_name,
+        COALESCE(r.first_name, referrer.first_name) AS first_name,
+        COALESCE(r.last_name, referrer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(employer.company, c.company_name) as client_company
+        COALESCE(referrer.company, c.company_name) as client_company
       FROM assessments h
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.referrer_id = employer.id
-      LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
-      WHERE COALESCE(employer.company, c.company_name) = $1
+      LEFT JOIN users referrer ON r.referrer_id = referrer.id
+      LEFT JOIN companies c ON referrer.company_id = c.id AND c.is_archived = false
+      WHERE COALESCE(referrer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
       ORDER BY h.submitted_date DESC
@@ -5164,8 +5273,8 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
 
     // Get billing rates
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1',
-      [decoded.userId]
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1 OR company_id = $2',
+      [decoded.userId, decoded.userId]
     );
 
     const rates = {};
@@ -5261,7 +5370,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     await client.query(`
       UPDATE assessments 
       SET invoice_id = $1, 
-          invoiced_at = NOW(),
+          invoiced_at = NOW() AT TIME ZONE 'UTC',
           billing_rate = $2,
           invoice_batch_id = $3
       WHERE id = ANY($4)
@@ -5338,9 +5447,9 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
         COUNT(CASE WHEN h.invoice_id IS NULL THEN 1 END) as not_invoiced_count
       FROM assessments h
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.referrer_id = employer.id
-      LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
-      WHERE COALESCE(employer.company, c.company_name) = $1
+      LEFT JOIN users referrer ON r.referrer_id = referrer.id
+      LEFT JOIN companies c ON referrer.company_id = c.id AND c.is_archived = false
+      WHERE COALESCE(referrer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
     `, [company, startDate, endDate]);
@@ -5359,6 +5468,60 @@ app.post('/api/xero/check-invoiced', async (req, res) => {
   }
 });
 
+// Get billing rates for invoice generation (general endpoint, not Xero-specific)
+app.get('/api/billing-rates', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  try {
+    // Get billing rates for all client companies accessible by this user
+    const ratesResult = await client.query(`
+      SELECT DISTINCT client_company, billing_rate 
+      FROM xero_contact_mapping 
+      WHERE provider_id = $1 OR company_id = $2
+      ORDER BY client_company
+    `, [decoded.userId, decoded.userId]);
+
+    const rates = {};
+    ratesResult.rows.forEach(row => {
+      rates[row.client_company] = row.billing_rate;
+    });
+
+    res.json(rates);
+  } catch (error) {
+    console.error('Error fetching billing rates:', error);
+    res.status(500).json({ error: 'Failed to fetch billing rates' });
+  }
+});
+
+// Create or update billing rate for a client company (general endpoint)
+app.post('/api/billing-rates', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { clientCompany, billingRate } = req.body;
+  
+  if (!clientCompany || billingRate === undefined || billingRate === null) {
+    return res.status(400).json({ error: 'Missing client company or billing rate' });
+  }
+
+  try {
+    // Insert or update billing rate in the contact mapping table
+    // This table is used for both Xero and general billing rate storage
+    await client.query(`
+      INSERT INTO xero_contact_mapping (company_id, client_company, billing_rate)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (company_id, client_company)
+      DO UPDATE SET billing_rate = EXCLUDED.billing_rate
+    `, [decoded.userId, clientCompany, parseFloat(billingRate)]);
+
+    res.json({ message: 'Billing rate updated successfully' });
+  } catch (error) {
+    console.error('Error updating billing rate:', error);
+    res.status(500).json({ error: 'Failed to update billing rate' });
+  }
+});
+
 // Export invoice data to Excel
 app.post('/api/xero/export-excel', async (req, res) => {
   const decoded = verifyToken(req, res);
@@ -5371,19 +5534,19 @@ app.post('/api/xero/export-excel', async (req, res) => {
     let query = `
       SELECT 
         h.id,
-        COALESCE(r.first_name, employer.first_name) AS first_name,
-        COALESCE(r.last_name, employer.last_name) AS last_name,
+        COALESCE(r.first_name, referrer.first_name) AS first_name,
+        COALESCE(r.last_name, referrer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(employer.company, c.company_name) as client_company,
-        COALESCE(r.email, employer.email) as email,
-        COALESCE(r.role, employer.role) as role,
-        COALESCE(s.name, employer.site_name) as site
+        COALESCE(referrer.company, c.company_name) as client_company,
+        COALESCE(r.email, referrer.email) as email,
+        COALESCE(r.role, referrer.role) as role,
+        s.name as site
       FROM assessments h
       LEFT JOIN referrals r ON h.referral_id = r.id
-      LEFT JOIN users employer ON r.referrer_id = employer.id
-      LEFT JOIN companies c ON employer.company_id = c.id AND c.is_archived = false
+      LEFT JOIN users referrer ON r.referrer_id = referrer.id
+      LEFT JOIN companies c ON referrer.company_id = c.id AND c.is_archived = false
       LEFT JOIN sites s ON r.site_id = s.id
-      WHERE COALESCE(employer.company, c.company_name) = $1
+      WHERE COALESCE(referrer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
     `;
@@ -5392,7 +5555,7 @@ app.post('/api/xero/export-excel', async (req, res) => {
     
     // Add client filtering if specific clients are selected
     if (clients && clients.length > 0) {
-      query += ` AND COALESCE(u.company, employer.company, c.company_name) = ANY($4)`;
+      query += ` AND COALESCE(referrer.company, c.company_name) = ANY($4)`;
       params.push(clients);
     }
     
@@ -5402,8 +5565,8 @@ app.post('/api/xero/export-excel', async (req, res) => {
 
     // Get billing rates
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1',
-      [decoded.userId]
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1 OR company_id = $2',
+      [decoded.userId, decoded.userId]
     );
 
     const rates = {};
@@ -5541,15 +5704,15 @@ app.post('/api/generateInvoice', async (req, res) => {
 const result = await client.query(`
   SELECT 
     h.id, 
-    COALESCE(r.first_name, employer.first_name) AS first_name,
-    COALESCE(r.last_name, employer.last_name) AS last_name,
-    COALESCE(r.date_of_birth, employer.date_of_birth) AS date_of_birth,
+    COALESCE(r.first_name, referrer.first_name) AS first_name,
+    COALESCE(r.last_name, referrer.last_name) AS last_name,
+    COALESCE(r.date_of_birth, referrer.date_of_birth) AS date_of_birth,
     h.submitted_date as timestamp,
     $2::text AS rate
   FROM assessments h
   LEFT JOIN referrals r ON h.referral_id = r.id
-  LEFT JOIN users employer ON r.referrer_id = employer.id
-  WHERE COALESCE(employer.company) = $1
+  LEFT JOIN users referrer ON r.referrer_id = referrer.id
+  WHERE COALESCE(referrer.company) = $1
   ORDER BY h.submitted_date DESC
 `, [company, process.env.INVOICE_RATE]);
 
@@ -5770,11 +5933,10 @@ app.post('/api/accessCodeLogin', async (req, res) => {
     // Use ON CONFLICT to prevent duplicates if this referral already has an assessment record
     await client.query(
       `INSERT INTO assessments (
-        user_id, referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-      ) VALUES ($1, $2, $3, NOW(), NOW(), true, 'awaiting-submission', 'initial')
+        referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+      ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'initial')
       ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
       [
-        -referralId, // Negative user_id indicates this is a referral
         referralId,
         '[]' // Empty drug data - will be populated on submission
       ]
@@ -7940,8 +8102,8 @@ app.post('/api/uploadLogo', upload.single('logo'), async (req, res) => {
 
     await client.query(
       `INSERT INTO provider_logos (company_id, logo_url, updated_at)
-       VALUES ($1, $2, NOW())
-       ON CONFLICT (company_id) DO UPDATE SET logo_url = EXCLUDED.logo_url, updated_at = NOW()`,
+       VALUES ($1, $2, NOW() AT TIME ZONE 'UTC')
+       ON CONFLICT (company_id) DO UPDATE SET logo_url = EXCLUDED.logo_url, updated_at = NOW() AT TIME ZONE 'UTC'`,
       [providerClientId, logoUrl]
     );
 
@@ -8323,7 +8485,7 @@ app.post('/api/oauth/app', authenticateAdmin, async (req, res) => {
     DO UPDATE SET oauth_client_id     = EXCLUDED.oauth_client_id,
                   oauth_client_secret = EXCLUDED.oauth_client_secret,
                   redirect_uri        = EXCLUDED.redirect_uri,
-                  updated_at          = NOW()
+                  updated_at          = NOW() AT TIME ZONE 'UTC'
   `, [company_id, provider, oauth_client_id, oauth_client_secret, redirect_uri]);
 
   res.json({ ok: true });
@@ -8687,9 +8849,18 @@ app.post('/api/createCompany', authenticateAdmin, async (req, res) => {
   if (!(u?.is_admin && (u.category === 'admin' || u.category === 'provider')))
     return res.status(403).json({ error: 'forbidden' });
 
-  // Validate category for provider admins
-  if (u.category === 'provider' && category !== 'client') {
-    return res.status(403).json({ error: 'Provider admins can only create client companies' });
+  // Check if user belongs to a provider company
+  const userCompanyResult = await client.query(
+    'SELECT category FROM companies WHERE id = $1',
+    [u.company_id]
+  );
+  
+  const userBelongsToProviderCompany = userCompanyResult.rows.length > 0 && 
+    userCompanyResult.rows[0].category === 'provider';
+
+  // Validate category for provider company users (both Provider Admins and Provider Users)
+  if (userBelongsToProviderCompany && category !== 'client') {
+    return res.status(403).json({ error: 'Provider company users can only create client companies' });
   }
 
   // Validate that providers and platform companies don't have parent companies
@@ -8742,8 +8913,9 @@ app.post('/api/createCompany', authenticateAdmin, async (req, res) => {
       sendReportToReferral        // Use the value from the form
     ]);
 
-    if (u.category === 'provider') {
-      // link new client to provider
+    // Link new client to provider if user belongs to a provider company
+    if (userBelongsToProviderCompany) {
+      // User belongs to a provider company - link new client to provider
       await client.query('INSERT INTO provider_clients (provider_id, company_id) VALUES ($1,$2)',
         [u.company_id, rows[0].id]);
     }

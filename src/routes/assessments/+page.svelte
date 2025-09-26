@@ -241,12 +241,13 @@
 
   function formatDateTime(dateString: string) {
     if (!dateString) return '—';
-    // Backend already returns timezone-adjusted dates, just format them
-    // Use the same simple approach as the approvals page
-    return new Date(dateString).toLocaleString('en-GB', {
+    // Backend already returns timezone-adjusted dates, just format them without additional timezone conversion
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric',
+      year: 'numeric'
+    }) + ' ' + date.toLocaleTimeString('en-GB', {
       hour: '2-digit',
       minute: '2-digit'
     });
@@ -497,7 +498,13 @@
                   </td>
 
                   <td class="typo-body" title={record.referral_name || '—'}>
-                    {record.referral_name || '—'}
+                    {#if record.referral_name && record.referral_id}
+                      <a href="/worker?referralId={record.referral_id}" class="referral-link">
+                        {record.referral_name}
+                      </a>
+                    {:else}
+                      —
+                    {/if}
                   </td>
                   <td class="typo-body" title={record.company || '—'}>
                     {record.company || '—'}
@@ -517,7 +524,12 @@
                         </div>
                       </div>
                     {:else}
-                      —
+                      <div class="status-icon-container" title="Assessment Not Submitted">
+                        <div class="status-icon-pill unsubmitted"></div>
+                        <div class="status-icon unsubmitted">
+                          ?
+                        </div>
+                      </div>
                     {/if}
                   </td>
                   <td class="typo-body" title={record.stage || '—'}>
@@ -1178,6 +1190,10 @@
     background-color: #f8d7da;
   }
 
+  .status-icon-pill.unsubmitted {
+    background-color: #e9ecef;
+  }
+
   .status-icon {
     font-size: 0.8rem;
     font-weight: bold;
@@ -1195,5 +1211,22 @@
 
   .status-icon.unfit-for-duty {
     color: #dc3545;
+  }
+
+  .status-icon.unsubmitted {
+    color: #6c757d;
+  }
+
+  /* Referral link styling */
+  .referral-link {
+    color: var(--primary-color, #007bff);
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.2s ease;
+  }
+
+  .referral-link:hover {
+    color: var(--primary-hover-color, #0056b3);
+    text-decoration: underline;
   }
 </style>

@@ -103,10 +103,13 @@
 
   function formatDateTime(dateString: string) {
     if (!dateString) return '—';
-    return new Date(dateString).toLocaleString('en-GB', {
+    // Backend already returns timezone-adjusted dates, just format them without additional timezone conversion
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric',
+      year: 'numeric'
+    }) + ' ' + date.toLocaleTimeString('en-GB', {
       hour: '2-digit',
       minute: '2-digit'
     });

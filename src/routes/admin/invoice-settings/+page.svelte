@@ -309,7 +309,7 @@
 </script>
 
 <svelte:head>
-  <title>Xero Settings - Admin</title>
+  <title>Invoice Settings - Admin</title>
 </svelte:head>
 
 <!-- TOP BAR -->
@@ -328,11 +328,11 @@
 <!-- CONTENT -->
 <div class="content-container">
   <div class="employer-panel">
-    <h2 class="typo-subtitle pb-5">Xero Settings</h2>
+    <h2 class="typo-subtitle pb-5">Invoice Settings</h2>
 
     {#if loading}
       <div class="loading">
-        <p>Loading Xero configuration...</p>
+        <p>Loading invoice configuration...</p>
       </div>
     {:else}
     <!-- Provider Selection for Platform Admins -->

@@ -198,24 +198,7 @@ let editingUserForCompany: any = null;
     await fetchAllUsers();
     await fetchSites();
     
-    // Filter companies based on user role
-    if (user.category === 'admin' && user.company_category === 'platform') {
-      // Platform Admin: can see all companies (including platform companies)
-      // No filtering needed
-    } else if (user.category === 'admin' && user.company_category === 'provider') {
-      // Provider Admin: can see their own provider company + client companies
-      // Filter out platform companies
-      companies = companies.filter(c => c.category !== 'platform');
-      providerClients = companies.map(c => c.company);
-    } else if (user.category === 'provider') {
-      // Provider: can see their own provider company + client companies
-      // Filter out platform companies
-      companies = companies.filter(c => c.category !== 'platform');
-      providerClients = companies.map(c => c.company);
-    } else if (user.category === 'referrer') {
-      // Referrer: can only see their own company
-      companies = companies.filter(c => c.company_id === user.company_id);
-    }
+    // Companies are now filtered by the backend API, no frontend filtering needed
 
     // Filter users based on user role
     if (user.category === 'admin' && user.company_category === 'platform') {
@@ -1347,8 +1330,8 @@ async function fetchCompanies() {
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/email-settings'; closeMoreMenu(); }}>
                 Email Settings
               </button>
-              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/xero-settings'; closeMoreMenu(); }}>
-                Xero Settings
+              <button class="dropdown-item" on:click={() => { window.location.href = '/admin/invoice-settings'; closeMoreMenu(); }}>
+                Invoice Settings
               </button>
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/invoice-generation'; closeMoreMenu(); }}>
                 Invoice Generation

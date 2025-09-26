@@ -214,21 +214,32 @@ async function deleteReferral() {
 }
 
 async function resetUses(token: string) {
+  console.log('Reset button clicked for token:', token);
   showConfirm('Are you sure you want to reset this referral\'s submission limit?', async () => {
-    const res = await fetch(`${BASE_URL}/api/reactivateReferral`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token })
-    });
+    console.log('Confirm dialog accepted, making API call...');
+    try {
+      const res = await fetch(`${BASE_URL}/api/reactivateReferral`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token })
+      });
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showAlert(err.error || 'Error resetting uses');
-      return;
+      console.log('API response status:', res.status);
+      
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        console.error('API error:', err);
+        showAlert(err.error || 'Error resetting uses');
+        return;
+      }
+
+      console.log('Reset successful, refreshing data...');
+      showAlert('Submission access has been reset.');
+      await fetchReferralsWithAssessments();
+    } catch (error) {
+      console.error('Error in resetUses:', error);
+      showAlert('Network error occurred while resetting.');
     }
-
-    showAlert('Submission access has been reset.');
-    await fetchReferralsWithAssessments(); // or whatever your refresh method is
   });
 }
 
@@ -851,12 +862,13 @@ async function fetchReferralsWithAssessments() {
    ************************************************/
      function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
     if (!isoString) return '';
-    // Backend already returns timezone-adjusted dates, just format them
-    // Use the same simple approach as the approvals page
-    return new Date(isoString).toLocaleString('en-GB', {
+    // Backend already returns timezone-adjusted dates, just format them without additional timezone conversion
+    const date = new Date(isoString);
+    return date.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric',
+      year: 'numeric'
+    }) + ' ' + date.toLocaleTimeString('en-GB', {
       hour: '2-digit',
       minute: '2-digit'
     });
@@ -1554,7 +1566,7 @@ async function fetchReferralsWithAssessments() {
               {/if}
             </td>
                           <td class="typo-body" title="{emp.first_name} {emp.last_name}">
-                            <a href="/assessments?referral={emp.first_name} {emp.last_name}" class="referral-link">
+                            <a href="/worker?referralId={emp.id}" class="referral-link">
                               {emp.first_name} {emp.last_name}
                             </a>
                           </td>
