@@ -112,3 +112,26 @@
 - **Frontend**: Immediate validation in company selection dropdowns and forms
 - **Backend**: Server-side validation in both `/api/createCompany` and `/api/updateCompany` endpoints
 - **Error Messages**: Clear error messages for each validation failure scenario
+
+## Timezone Handling
+
+### Database Schema
+- **Timestamp Storage**: All timestamp columns use `timestamptz` (timestamp with time zone) to properly store UTC
+- **Backend Storage**: All `NOW()` calls use `NOW() AT TIME ZONE 'UTC'` to explicitly store UTC timestamps
+- **Timezone Conversion**: `convert_to_user_timezone()` function converts UTC timestamps to user's timezone for display
+
+### Frontend Display
+- **Date Formatting**: Frontend formats timezone-adjusted dates without additional timezone conversion
+- **Implementation**: Uses separate `toLocaleDateString()` and `toLocaleTimeString()` instead of `toLocaleString()`
+- **Standard**: Follows Salesforce approach - store UTC, convert to user timezone for display
+
+### Key Tables Using Timestamptz
+- `assessments`: `created_date`, `submitted_date`
+- `referrals`: `created_at`, `used_at`
+- `approvals`: `created_date`, `approval_date`
+- `users`, `oauth_credentials`, `provider_*`, `xero_*`, etc.: `created_at`
+
+### Fix Applied
+- **Issue**: Timestamps showing 10 hours ahead (11am AEST displaying as 9pm)
+- **Root Cause**: Double timezone conversion due to `timestamp without time zone` columns
+- **Solution**: Convert to `timestamptz`, store UTC explicitly, prevent frontend double conversion

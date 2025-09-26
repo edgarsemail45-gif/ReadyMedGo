@@ -862,39 +862,56 @@ async function fetchReferralsWithAssessments() {
    ************************************************/
      function formatDateTimeDDMMYYYY_HHMM(isoString?: string) {
     if (!isoString) return '';
-    // Backend already returns timezone-adjusted dates, just format them without additional timezone conversion
+    // Backend returns UTC timestamps, frontend converts to user's timezone
     const date = new Date(isoString);
-    return date.toLocaleDateString('en-GB', {
+    const timezone = userData?.timezone || 'UTC';
+    console.log('🔍 Timezone Debug:', {
+      isoString,
+      userDataTimezone: userData?.timezone,
+      usingTimezone: timezone,
+      utcTime: date.toISOString(),
+      localTime: date.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: timezone
+      })
+    });
+    return date.toLocaleString('en-GB', {
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric'
-    }) + ' ' + date.toLocaleTimeString('en-GB', {
+      year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: timezone
     });
   }
 
   function formatInteractionDate(isoString?: string) {
     if (!isoString) return '';
-    // Backend already returns timezone-adjusted dates, just format them
-    // Use the same simple approach as the approvals page
-    return new Date(isoString).toLocaleString('en-GB', {
+    // Backend returns UTC timestamps, frontend converts to user's timezone
+    const date = new Date(isoString);
+    return date.toLocaleString('en-GB', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: userData?.timezone || 'UTC'
     });
   }
 
   function formatDateDDMMYYYY(isoString?: string) {
     if (!isoString) return '';
-    // Backend already returns timezone-adjusted dates, just format them
-    // Use the same simple approach as the approvals page
-    return new Date(isoString).toLocaleDateString('en-GB', {
+    // Backend returns UTC timestamps, frontend converts to user's timezone
+    const date = new Date(isoString);
+    return date.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric'
+      year: 'numeric',
+      timeZone: userData?.timezone || 'UTC'
     });
   }
 

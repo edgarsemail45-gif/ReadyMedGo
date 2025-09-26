@@ -4,6 +4,7 @@
 
 // ─── Imports ─────────────────────────────────────────────────────────────────
 import 'dotenv/config';                  // Load environment variables
+process.env.TZ = 'UTC';
 import express from 'express';
 import cors from 'cors';
 import session from 'express-session';
@@ -212,7 +213,7 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     
     // Update credentials in database
     await pg.query(
-      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE 'UTC' WHERE id=$4',
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
       [encrypt(result.accessToken), encrypt(result.refreshToken), new Date(result.expiresOn), credsRow.id]
     );
     
@@ -232,7 +233,7 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     
     // Update credentials in database
     await pg.query(
-      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE 'UTC' WHERE id=$4',
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
       [encrypt(credentials.access_token), encrypt(credentials.refresh_token ?? (credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null)), new Date(credentials.expiry_date), credsRow.id]
     );
     
@@ -487,7 +488,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
                     refresh_token = EXCLUDED.refresh_token,
                     scope = EXCLUDED.scope,
                     expires_at = EXCLUDED.expires_at,
-                    updated_at = NOW() AT TIME ZONE 'UTC'
+                    updated_at = NOW() AT TIME ZONE \'UTC\'
     `, [
       clientId,
       result.account.username,
@@ -582,7 +583,7 @@ app.get('/api/oauth/google/callback', async (req, res) => {
                     refresh_token = EXCLUDED.refresh_token,
                     scope = EXCLUDED.scope,
                     expires_at = EXCLUDED.expires_at,
-                    updated_at = NOW() AT TIME ZONE 'UTC'
+                    updated_at = NOW() AT TIME ZONE \'UTC\'
     `, [
       companyId,
       userInfo.email || 'unknown@google.com',
@@ -1140,7 +1141,7 @@ app.post('/api/login', async (req, res) => {
 
 /* 2FA ROUTES */
 app.post('/api/resend2fa', async (req,res)=>{ const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); const {userId}=jwt.verify(tmp,JWT_SECRET); await send2faCode(client,userId); res.json({sent:true}); });
-app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.company_id,u.is_approver,c.category AS company_category FROM users u LEFT JOIN companies c ON u.company_id = c.id JOIN two_factor_codes tc ON tc.user_id=u.id WHERE u.id=$1 AND tc.code=$2 AND tc.expires_at>NOW() AT TIME ZONE 'UTC'',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,company_id,is_approver,company_category}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,company_id,is_approver,company_category},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
+app.post('/api/verify2fa', async (req,res)=>{ const {code}=req.body; const tmp=req.cookies.session2fa; if(!tmp) return res.status(403).json({error:'No pending 2FA'}); let p; try{p=jwt.verify(tmp,JWT_SECRET);}catch{ return res.status(403).json({error:'Expired'});} const {userId}=p; const match=await client.query('SELECT u.id,u.username,u.category,u.is_admin,u.company_id,u.is_approver,c.category AS company_category FROM users u LEFT JOIN companies c ON u.company_id = c.id JOIN two_factor_codes tc ON tc.user_id=u.id WHERE u.id=$1 AND tc.code=$2 AND tc.expires_at>NOW() AT TIME ZONE \'UTC\'',[userId,code]); if(match.rows.length===0) return res.status(401).json({error:'Invalid or expired'}); await client.query('DELETE FROM two_factor_codes WHERE user_id=$1',[userId]); const {username,category,is_admin,company_id,is_approver,company_category}=match.rows[0]; const full=jwt.sign({userId,username,category,is_admin,company_id,is_approver,company_category},JWT_SECRET,{expiresIn:'1h'}); res.cookie('session',full,{httpOnly:true,sameSite:'lax',maxAge:3600000}); res.clearCookie('session2fa'); await logAudit(client,{userId,action:'2fa_verified',targetTable:'users',targetId:userId}); res.json({category,is_admin}); });
 
 
 
@@ -1349,7 +1350,7 @@ app.post('/api/assessments', async (req, res) => {
   try {
     const selectedString = selectedDrugs.join(',');
     await client.query(
-      'INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW() AT TIME ZONE 'UTC')',
+      'INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW() AT TIME ZONE \'UTC\')',
       [selectedString]
     );
     res.json({ message: 'Assessment saved' });
@@ -1374,8 +1375,8 @@ app.get('/api/assessments', async (req, res) => {
                 SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.created_date, get_user_timezone($1)) AS timestamp, 
-          convert_to_user_timezone(h.submitted_date, get_user_timezone($1)) AS submitted_date,
+          h.created_date AS timestamp, 
+          h.submitted_date AS submitted_date,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
@@ -1398,7 +1399,7 @@ app.get('/api/assessments', async (req, res) => {
         WHERE (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.created_date DESC
       `;
-      params = [decoded.userId];
+      params = [];
     } else if (decoded.category === 'admin' && decoded.is_admin && (decoded.company_category === 'provider' || !decoded.company_category)) {
       // Provider admin can see assessments for referrals belonging to their client companies
       // If company_category is not in JWT token, we'll determine it from the database
@@ -1423,8 +1424,8 @@ app.get('/api/assessments', async (req, res) => {
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
-          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
+          h.created_date AS timestamp, 
+          h.submitted_date AS submitted_date,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
@@ -1449,15 +1450,15 @@ app.get('/api/assessments', async (req, res) => {
         ) OR r.company_id = $1) AND (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.created_date DESC
       `;
-      params = [decoded.company_id, decoded.userId];
+      params = [decoded.company_id];
     } else if (decoded.category === 'referrer') {
       // Referrer can see assessments for referrals belonging to their company
       query = `
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
-          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
+          h.created_date AS timestamp, 
+          h.submitted_date AS submitted_date,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
@@ -1480,15 +1481,15 @@ app.get('/api/assessments', async (req, res) => {
         WHERE r.company_id = $1 AND (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.created_date DESC
       `;
-      params = [decoded.company_id, decoded.userId];
+      params = [decoded.company_id];
     } else if (decoded.category === 'provider') {
       // Provider can see assessments for referrals belonging to their client companies
       query = `
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
-          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
+          h.created_date AS timestamp, 
+          h.submitted_date AS submitted_date,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
@@ -1513,15 +1514,15 @@ app.get('/api/assessments', async (req, res) => {
         ) OR r.company_id = $1) AND (r.id IS NULL OR r.is_archived = false)
         ORDER BY h.created_date DESC
       `;
-      params = [decoded.company_id, decoded.userId];
+      params = [decoded.company_id];
     } else {
       // Default case - user can only see their own assessments
       query = `
         SELECT 
           h.id, 
           h.selected_drugs, 
-          convert_to_user_timezone(h.created_date, get_user_timezone($2)) AS timestamp, 
-          convert_to_user_timezone(h.submitted_date, get_user_timezone($2)) AS submitted_date,
+          h.created_date AS timestamp, 
+          h.submitted_date AS submitted_date,
           h.stage,
           h.is_active,
           h.previous_assessment_id,
@@ -1541,7 +1542,7 @@ app.get('/api/assessments', async (req, res) => {
       WHERE h.referral_id IN (SELECT id FROM referrals WHERE referrer_id = $1)
       ORDER BY h.created_date DESC
       `;
-      params = [decoded.userId, decoded.userId];
+      params = [decoded.userId];
     }
     
     const result = await client.query(query, params);
@@ -1577,7 +1578,7 @@ app.post('/api/assessments/batch', async (req, res) => {
     for (const item of interactions) {
       const { selectedDrugs } = item;
       await client.query(
-        `INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW() AT TIME ZONE 'UTC')`,
+        `INSERT INTO assessments (selected_drugs, created_date) VALUES ($1, NOW() AT TIME ZONE \'UTC\')`,
         [selectedDrugs]
       );
     }
@@ -2185,7 +2186,7 @@ app.post('/api/referralSubmit', async (req, res) => {
         `SELECT a.id, a.referral_id 
          FROM approvals a 
          WHERE a.referral_id = $1 
-         AND a.created_date >= NOW() AT TIME ZONE 'UTC' - INTERVAL '1 minute'
+         AND a.created_date >= NOW() AT TIME ZONE \'UTC\' - INTERVAL '1 minute'
          ORDER BY a.created_date DESC 
          LIMIT 1`,
         [referral.id]
@@ -3394,7 +3395,7 @@ function registerSendReportRoute(app) {
             is_active = $4,
             case_type = $5,
             extra_json = $6,
-            submitted_date = NOW() AT TIME ZONE 'UTC'
+            submitted_date = NOW() AT TIME ZONE \'UTC\'
            WHERE id = (
              SELECT id FROM assessments 
              WHERE referral_id = $7 AND is_active = true
@@ -3433,7 +3434,7 @@ function registerSendReportRoute(app) {
             `INSERT INTO assessments (
               referral_id, selected_drugs, created_date, submitted_date, is_active, stage, 
               case_type, retest_date, status
-            ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'retest', $3, $4)`,
+            ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'retest', $3, $4)`,
             [
               referralId,
               '[]', // Empty drug data for new retest
@@ -3471,7 +3472,7 @@ function registerSendReportRoute(app) {
             await client.query(
               `INSERT INTO approvals (
                 referral_id, assessment_id, approval_type, status, created_date
-              ) VALUES ($1, $2, $3, 'open', NOW() AT TIME ZONE 'UTC')`,
+              ) VALUES ($1, $2, $3, 'open', NOW() AT TIME ZONE \'UTC\')`,
               [referralId, assessmentId, approvalType]
             );
             
@@ -4348,8 +4349,7 @@ app.get('/api/referrals', async (req, res) => {
     return res.status(403).json({ error: 'Access Denied' });
   }
   
-  // Add user ID for timezone conversion
-  filterParams.push(user.userId);
+  // Note: No longer need user ID parameter since we removed timezone conversion from backend
 
   try {
     const result = await client.query(
@@ -4364,7 +4364,7 @@ app.get('/api/referrals', async (req, res) => {
         r.can_submit,
         r.token,
         r.access_code,
-        convert_to_user_timezone(r.created_at, get_user_timezone($${filterParams.length})) AS created_at,
+        r.created_at AS created_at,
         COALESCE(
           (SELECT h.stage 
            FROM assessments h 
@@ -4398,10 +4398,7 @@ app.get('/api/referrals', async (req, res) => {
          ORDER BY h.submitted_date DESC NULLS LAST
          LIMIT 1) as fitness_status,
 
-        convert_to_user_timezone(
-          (SELECT h.submitted_date FROM assessments h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1),
-          get_user_timezone($${filterParams.length})
-        ) AS last_use_date,
+        (SELECT h.submitted_date FROM assessments h WHERE h.referral_id = r.id AND h.submitted_date IS NOT NULL ORDER BY h.created_date DESC LIMIT 1) AS last_use_date,
         c.company_name as company,
         s.name as site,
         CONCAT(u.first_name, ' ', u.last_name) as referrer
@@ -4511,7 +4508,7 @@ app.post('/api/reactivateReferral', async (req, res) => {
       newAssessmentResult = await client.query(
         `INSERT INTO assessments (
           referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-        ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'retest')
+        ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'retest')
         RETURNING id`,
         [
           referralId,
@@ -4602,7 +4599,7 @@ app.post('/api/referralLoginByCode', async (req, res) => {
       await client.query(
         `INSERT INTO assessments (
           referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-        ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'initial')
+        ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'initial')
         ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
         [
           referral.id,
@@ -5370,7 +5367,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     await client.query(`
       UPDATE assessments 
       SET invoice_id = $1, 
-          invoiced_at = NOW() AT TIME ZONE 'UTC',
+          invoiced_at = NOW() AT TIME ZONE \'UTC\',
           billing_rate = $2,
           invoice_batch_id = $3
       WHERE id = ANY($4)
@@ -5934,7 +5931,7 @@ app.post('/api/accessCodeLogin', async (req, res) => {
     await client.query(
       `INSERT INTO assessments (
         referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-      ) VALUES ($1, $2, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC', true, 'awaiting-submission', 'initial')
+      ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'initial')
       ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
       [
         referralId,
@@ -8102,8 +8099,8 @@ app.post('/api/uploadLogo', upload.single('logo'), async (req, res) => {
 
     await client.query(
       `INSERT INTO provider_logos (company_id, logo_url, updated_at)
-       VALUES ($1, $2, NOW() AT TIME ZONE 'UTC')
-       ON CONFLICT (company_id) DO UPDATE SET logo_url = EXCLUDED.logo_url, updated_at = NOW() AT TIME ZONE 'UTC'`,
+       VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\')
+       ON CONFLICT (company_id) DO UPDATE SET logo_url = EXCLUDED.logo_url, updated_at = NOW() AT TIME ZONE \'UTC\'`,
       [providerClientId, logoUrl]
     );
 
@@ -8485,7 +8482,7 @@ app.post('/api/oauth/app', authenticateAdmin, async (req, res) => {
     DO UPDATE SET oauth_client_id     = EXCLUDED.oauth_client_id,
                   oauth_client_secret = EXCLUDED.oauth_client_secret,
                   redirect_uri        = EXCLUDED.redirect_uri,
-                  updated_at          = NOW() AT TIME ZONE 'UTC'
+                  updated_at          = NOW() AT TIME ZONE \'UTC\'
   `, [company_id, provider, oauth_client_id, oauth_client_secret, redirect_uri]);
 
   res.json({ ok: true });
@@ -8952,9 +8949,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          convert_to_user_timezone(a.created_date, get_user_timezone($1)) AS created_date,
+          a.created_date AS created_date,
           a.approved,
-          convert_to_user_timezone(a.approval_date, get_user_timezone($1)) AS approval_date,
+          a.approval_date AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
@@ -8974,9 +8971,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          convert_to_user_timezone(a.created_date, get_user_timezone($2)) AS created_date,
+          a.created_date AS created_date,
           a.approved,
-          convert_to_user_timezone(a.approval_date, get_user_timezone($2)) AS approval_date,
+          a.approval_date AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
@@ -8999,9 +8996,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          convert_to_user_timezone(a.created_date, get_user_timezone($2)) AS created_date,
+          a.created_date AS created_date,
           a.approved,
-          convert_to_user_timezone(a.approval_date, get_user_timezone($2)) AS approval_date,
+          a.approval_date AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
@@ -9022,9 +9019,9 @@ app.get('/api/approvals', async (req, res) => {
           a.referral_id,
           r.first_name || ' ' || r.last_name as referral_name,
           a.approval_type,
-          convert_to_user_timezone(a.created_date, get_user_timezone($2)) AS created_date,
+          a.created_date AS created_date,
           a.approved,
-          convert_to_user_timezone(a.approval_date, get_user_timezone($2)) AS approval_date,
+          a.approval_date AS approval_date,
           u.first_name || ' ' || u.last_name as approver_name,
           a.status,
           c.company_name as company
