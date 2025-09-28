@@ -26,6 +26,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { Parser } from 'json2csv';
 import dayjs from 'dayjs';
 import { getSmtpTransporter } from './utils/email.js';
+import { getSmsConfig, sendSms, validatePhoneNumber, formatPhoneNumber, createReferralSmsMessage } from './utils/sms.js';
 import pkg from 'pg';
 import mime from 'mime-types';
 import { logAudit } from './utils/auditLogger.js';
@@ -61,7 +62,7 @@ const RETEST_REPORTS = [1, 3, 4, 6, 7, 9, 10, 11, 12, 13]; // Reports requiring 
 
 const VALID_TABLES = new Set([
     'brands', 'drugs', 'drugs_not_found', 'generics',
-    'assessments', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
+    'assessments', 'interactions', 'referrals', 'users', 'smtp_settings', 'sms_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
 ]);
 
 // ─── Path Helpers ────────────────────────────────────────────────────────────
@@ -1737,21 +1738,43 @@ app.post('/api/createReferral', async (req, res) => {
     firstName,
     lastName,
     email,
+    phoneNumber,
     role,
     site,
     dateOfBirth,
     emailReferral,
+    smsReferral,
+    communicationMethod,
     companyName,
     clientName,
     referrerId
   } = req.body;
 
   if (!email) return res.status(400).json({ error: 'Missing email' });
+  
+  // Validate communication method
+  const validMethods = ['email', 'sms', 'both'];
+  const method = communicationMethod || (emailReferral ? 'email' : 'sms');
+  if (!validMethods.includes(method)) {
+    return res.status(400).json({ error: 'Invalid communication method' });
+  }
+  
+  // Validate phone number if SMS is requested
+  if (method === 'sms' || method === 'both') {
+    if (!phoneNumber) {
+      return res.status(400).json({ error: 'Phone number required for SMS' });
+    }
+    
+    const formattedPhone = formatPhoneNumber(phoneNumber);
+    if (!formattedPhone || !validatePhoneNumber(formattedPhone)) {
+      return res.status(400).json({ error: 'Invalid phone number format' });
+    }
+  }
 
   const normalizedDOB = dateOfBirth ? new Date(dateOfBirth).toISOString().slice(0, 10) : null;
 
   try {
-    let employerId = decoded.userId;
+    let employerId = null; // Will be set based on referrer selection
     let clientId;
     let referrerCompanyName = null; // Store referrer's company name for email signature
 
@@ -1829,6 +1852,14 @@ app.post('/api/createReferral', async (req, res) => {
       }
     }
 
+    // If no referrer was selected and user is not a client, set referrer to null
+    if (!employerId && (decoded.category === 'admin' || decoded.category === 'provider')) {
+      employerId = null;
+    } else if (!employerId && decoded.category === 'referrer') {
+      // For client users, use their own ID as referrer
+      employerId = decoded.userId;
+    }
+
     console.log(`🔍 [createReferral] Final values - employerId: ${employerId}, clientId: ${clientId}`);
     
     // Look up site_id if site name is provided
@@ -1890,8 +1921,8 @@ app.post('/api/createReferral', async (req, res) => {
       const result = await client.query(
         `INSERT INTO referrals
          (referrer_id, token, access_code, first_name, last_name,
-          email, role, site_id, date_of_birth, company_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          email, phone_number, role, site_id, date_of_birth, company_id, communication_method)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          RETURNING id`,
         [
           employerId,
@@ -1900,10 +1931,12 @@ app.post('/api/createReferral', async (req, res) => {
           firstName || null,
           lastName || null,
           email,
+          method === 'sms' || method === 'both' ? formatPhoneNumber(phoneNumber) : null,
           role || null,
           siteId,
           normalizedDOB,
-          clientId
+          clientId,
+          method
         ]
       );
 
@@ -1918,9 +1951,9 @@ app.post('/api/createReferral', async (req, res) => {
       });
     }
 
-    if (!emailReferral) {
+    if (method === 'email' && !emailReferral) {
       return res.json({ 
-        message: 'Referral created (no email sent)', 
+        message: 'Referral created (no communication sent)', 
         token, 
         accessCode
       });
@@ -1951,37 +1984,87 @@ app.post('/api/createReferral', async (req, res) => {
       console.log(`⚠️ [createReferral] No provider found for client_id: ${clientId}, using default`);
     }
 
-    // 🔐 Load email config with fallback to system SMTP
-    const transporter = await getSmtpTransporter(providerId, client, true);
-    if (!transporter) {
-      return res.status(500).json({ error: 'Email not configured for this provider' });
+    // Handle email sending
+    let emailSent = false;
+    if (method === 'email' || method === 'both') {
+      try {
+        const transporter = await getSmtpTransporter(providerId, client, true);
+        if (transporter) {
+          const fromAddress = await getFromEmailAddress(providerId, client);
+          console.log(`📧 [createReferral] Using from address: ${fromAddress}`);
+
+          await transporter.sendMail({
+            from: fromAddress,
+            to: email,
+            subject: 'Your Medication Assessment Tool Link',
+            html: `
+              <p>Hello ${firstName || ''},</p>
+              <p>You've been invited to use a medication assessment tool.</p>
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
+              </div>
+              ${accessCode ? `<p>Alternatively, visit the homepage and enter this code:</p>
+              <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>` : ''}
+              <p>Thanks,</p>
+              <p>The ${referrerCompanyName || providerName} Team</p>
+            `
+          });
+          emailSent = true;
+          console.log(`✅ [createReferral] Email sent successfully`);
+        } else {
+          console.log(`⚠️ [createReferral] Email not configured for this provider`);
+        }
+      } catch (emailError) {
+        console.error(`❌ [createReferral] Email sending failed:`, emailError.message);
+      }
     }
 
-    // Get the from address using the helper function
-    const fromAddress = await getFromEmailAddress(providerId, client);
-    console.log(`📧 [createReferral] Using from address: ${fromAddress}`);
+    // Handle SMS sending
+    let smsSent = false;
+    if (method === 'sms' || method === 'both') {
+      try {
+        const smsConfig = await getSmsConfig(clientId, client);
+        if (smsConfig) {
+          const smsMessage = createReferralSmsMessage(
+            firstName, 
+            link, 
+            accessCode, 
+            referrerCompanyName || providerName
+          );
+          
+          const smsResult = await sendSms(formatPhoneNumber(phoneNumber), smsMessage, smsConfig);
+          if (smsResult.success) {
+            smsSent = true;
+            console.log(`✅ [createReferral] SMS sent successfully: ${smsResult.messageId}`);
+          } else {
+            console.error(`❌ [createReferral] SMS sending failed:`, smsResult.error);
+          }
+        } else {
+          console.log(`⚠️ [createReferral] SMS not configured for this company`);
+        }
+      } catch (smsError) {
+        console.error(`❌ [createReferral] SMS sending failed:`, smsError.message);
+      }
+    }
 
-    await transporter.sendMail({
-      from: fromAddress,
-      to: email,
-      subject: 'Your Medication Assessment Tool Link',
-      html: `
-        <p>Hello ${firstName || ''},</p>
-        <p>You've been invited to use a medication assessment tool.</p>
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
-        </div>
-        ${accessCode ? `<p>Alternatively, visit the homepage and enter this code:</p>
-        <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>` : ''}
-        <p>Thanks,</p>
-        <p>The ${referrerCompanyName || providerName} Team</p>
-      `
-    });
+    // Determine response message based on what was sent
+    let responseMessage = 'Referral created';
+    if (emailSent && smsSent) {
+      responseMessage = 'Referral created and sent via email and SMS';
+    } else if (emailSent) {
+      responseMessage = 'Referral created and sent via email';
+    } else if (smsSent) {
+      responseMessage = 'Referral created and sent via SMS';
+    } else {
+      responseMessage = 'Referral created (communication not sent - check configuration)';
+    }
 
     res.json({ 
-      message: 'Referral email sent', 
+      message: responseMessage, 
       token, 
-      accessCode
+      accessCode,
+      emailSent,
+      smsSent
     });
   } catch (err) {
     console.error('/api/createReferral error:', err);
@@ -2004,8 +2087,32 @@ app.post('/api/resendReferralLink', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
-  const { referralId } = req.body;
+  const { 
+    referralId, 
+    emailReferral = true, 
+    smsReferral = false, 
+    phoneNumber 
+  } = req.body;
   if (!referralId) return res.status(400).json({ error: 'Missing referral ID' });
+
+  // Validate communication method
+  const validMethods = ['email', 'sms', 'both'];
+  const method = emailReferral && smsReferral ? 'both' : (emailReferral ? 'email' : 'sms');
+  if (!validMethods.includes(method)) {
+    return res.status(400).json({ error: 'Invalid communication method' });
+  }
+  
+  // Validate phone number if SMS is requested
+  if (method === 'sms' || method === 'both') {
+    if (!phoneNumber) {
+      return res.status(400).json({ error: 'Phone number required for SMS' });
+    }
+    
+    const formattedPhone = formatPhoneNumber(phoneNumber);
+    if (!formattedPhone || !validatePhoneNumber(formattedPhone)) {
+      return res.status(400).json({ error: 'Invalid phone number format' });
+    }
+  }
 
   try {
     let referral;
@@ -2079,30 +2186,68 @@ app.post('/api/resendReferralLink', async (req, res) => {
       providerName = providerRes.rows[0].provider_name;
     }
 
-    // Use unified transporter logic with fallback to system SMTP
-    const transporter = await getSmtpTransporter(providerId, client, true);
-    if (!transporter) return res.status(500).json({ error: 'Email not configured for this provider' });
+    // Handle email sending
+    let emailSent = false;
+    if (method === 'email' || method === 'both') {
+      try {
+        const transporter = await getSmtpTransporter(providerId, client, true);
+        if (transporter) {
+          const fromAddress = await getFromEmailAddress(providerId, client);
+          console.log(`📧 [resendReferralLink] Using from address: ${fromAddress}`);
 
-    // Get the from address using the helper function
-    const fromAddress = await getFromEmailAddress(providerId, client);
-    console.log(`📧 [resendReferralLink] Using from address: ${fromAddress}`);
+          await transporter.sendMail({
+            from: fromAddress,
+            to: referral.email,
+            subject: 'Your ReadyMedGo Tool Link',
+            html: `
+              <p>Hello ${referral.first_name || ''},</p>
+              <p>You've been invited to use a medication assessment tool.</p>
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
+              </div>
+              <p>Alternatively, visit the homepage and enter this code:</p>
+              <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>
+              <p>Thanks,</p>
+              <p>The ${providerName} Team</p>
+            `
+          });
+          emailSent = true;
+          console.log(`✅ [resendReferralLink] Email sent successfully`);
+        } else {
+          console.log(`⚠️ [resendReferralLink] Email not configured for this provider`);
+        }
+      } catch (emailError) {
+        console.error(`❌ [resendReferralLink] Email sending failed:`, emailError.message);
+      }
+    }
 
-    await transporter.sendMail({
-      from: fromAddress,
-      to: referral.email,
-      subject: 'Your ReadyMedGo Tool Link',
-      html: `
-        <p>Hello ${referral.first_name || ''},</p>
-        <p>You've been invited to use a medication assessment tool.</p>
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
-        </div>
-        <p>Alternatively, visit the homepage and enter this code:</p>
-        <p style="font-size: 1.5em; font-weight: bold;">${accessCode}</p>
-        <p>Thanks,</p>
-        <p>The ${providerName} Team</p>
-      `
-    });
+    // Handle SMS sending
+    let smsSent = false;
+    if (method === 'sms' || method === 'both') {
+      try {
+        const smsConfig = await getSmsConfig(referral.company_id, client);
+        if (smsConfig) {
+          const smsMessage = createReferralSmsMessage(
+            referral.first_name, 
+            link, 
+            accessCode, 
+            providerName
+          );
+          
+          const smsResult = await sendSms(formatPhoneNumber(phoneNumber), smsMessage, smsConfig);
+          if (smsResult.success) {
+            smsSent = true;
+            console.log(`✅ [resendReferralLink] SMS sent successfully: ${smsResult.messageId}`);
+          } else {
+            console.error(`❌ [resendReferralLink] SMS sending failed:`, smsResult.error);
+          }
+        } else {
+          console.log(`⚠️ [resendReferralLink] SMS not configured for this company`);
+        }
+      } catch (smsError) {
+        console.error(`❌ [resendReferralLink] SMS sending failed:`, smsError.message);
+      }
+    }
 
     await logAudit(client, {
       userId: decoded.userId,
@@ -2111,14 +2256,35 @@ app.post('/api/resendReferralLink', async (req, res) => {
       targetId: referralId,
       metadata: {
         email: referral.email,
+        phoneNumber: method === 'sms' || method === 'both' ? formatPhoneNumber(phoneNumber) : null,
         accessCode,
         firstName: referral.first_name,
         lastName: referral.last_name,
-        role: referral.role
+        role: referral.role,
+        method,
+        emailSent,
+        smsSent
       }
     });
 
-    res.json({ message: 'Referral link resent', accessCode });
+    // Determine response message based on what was sent
+    let responseMessage = 'Referral link resent';
+    if (emailSent && smsSent) {
+      responseMessage = 'Referral link resent via email and SMS';
+    } else if (emailSent) {
+      responseMessage = 'Referral link resent via email';
+    } else if (smsSent) {
+      responseMessage = 'Referral link resent via SMS';
+    } else {
+      responseMessage = 'Referral link resent (communication not sent - check configuration)';
+    }
+
+    res.json({ 
+      message: responseMessage, 
+      accessCode,
+      emailSent,
+      smsSent
+    });
 
   } catch (err) {
     console.error('/api/resendReferralLink error:', err);
@@ -2228,50 +2394,100 @@ app.get('/api/referrers', async (req, res) => {
   try {
     let query;
     let params;
+    const companyFilter = req.query.company;
 
     if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform') {
-      // Platform admins can see all client referrers
-      query = `
-        SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
-        FROM users u
-        JOIN companies c ON u.company_id = c.id
-        WHERE u.category = 'referrer' 
-        AND u.is_archived = false 
-        AND c.is_archived = false
-        AND c.category = 'client'
-        ORDER BY c.company_name, u.first_name, u.last_name
-      `;
-      params = [];
+      // Platform admins can see all client referrers, optionally filtered by company
+      if (companyFilter) {
+        query = `
+          SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          WHERE u.category = 'referrer' 
+          AND u.is_archived = false 
+          AND c.is_archived = false
+          AND c.category = 'client'
+          AND c.company_name ILIKE $1
+          ORDER BY c.company_name, u.first_name, u.last_name
+        `;
+        params = [`%${companyFilter}%`];
+      } else {
+        query = `
+          SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          WHERE u.category = 'referrer' 
+          AND u.is_archived = false 
+          AND c.is_archived = false
+          AND c.category = 'client'
+          ORDER BY c.company_name, u.first_name, u.last_name
+        `;
+        params = [];
+      }
     } else if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'provider') {
-      // Provider admins can see referrers from their client companies
-      query = `
-        SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
-        FROM users u
-        JOIN companies c ON u.company_id = c.id
-        JOIN provider_clients pc ON c.id = pc.company_id
-        WHERE u.category = 'referrer' 
-        AND u.is_archived = false 
-        AND c.is_archived = false
-        AND c.category = 'client'
-        AND pc.provider_id = $1
-        ORDER BY c.company_name, u.first_name, u.last_name
-      `;
-      params = [decoded.company_id];
+      // Provider admins can see referrers from their client companies, optionally filtered by company
+      if (companyFilter) {
+        query = `
+          SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          JOIN provider_clients pc ON c.id = pc.company_id
+          WHERE u.category = 'referrer' 
+          AND u.is_archived = false 
+          AND c.is_archived = false
+          AND c.category = 'client'
+          AND pc.provider_id = $1
+          AND c.company_name ILIKE $2
+          ORDER BY c.company_name, u.first_name, u.last_name
+        `;
+        params = [decoded.company_id, `%${companyFilter}%`];
+      } else {
+        query = `
+          SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          JOIN provider_clients pc ON c.id = pc.company_id
+          WHERE u.category = 'referrer' 
+          AND u.is_archived = false 
+          AND c.is_archived = false
+          AND c.category = 'client'
+          AND pc.provider_id = $1
+          ORDER BY c.company_name, u.first_name, u.last_name
+        `;
+        params = [decoded.company_id];
+      }
     } else if (decoded.category === 'provider') {
-      // Provider users can only see referrers from their client companies
-      query = `
-        SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
-        FROM users u
-        JOIN companies c ON u.company_id = c.id
-        JOIN provider_clients pc ON c.id = pc.company_id
-        WHERE u.category = 'referrer' 
-        AND u.is_archived = false 
-        AND c.is_archived = false
-        AND c.category = 'client'
-        AND pc.provider_id = $1
-        ORDER BY c.company_name, u.first_name, u.last_name
-      `;
-      params = [decoded.company_id];
+      // Provider users can only see referrers from their client companies, optionally filtered by company
+      if (companyFilter) {
+        query = `
+          SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          JOIN provider_clients pc ON c.id = pc.company_id
+          WHERE u.category = 'referrer' 
+          AND u.is_archived = false 
+          AND c.is_archived = false
+          AND c.category = 'client'
+          AND pc.provider_id = $1
+          AND c.company_name ILIKE $2
+          ORDER BY c.company_name, u.first_name, u.last_name
+        `;
+        params = [decoded.company_id, `%${companyFilter}%`];
+      } else {
+        query = `
+          SELECT u.id, u.first_name, u.last_name, u.email, c.company_name
+          FROM users u
+          JOIN companies c ON u.company_id = c.id
+          JOIN provider_clients pc ON c.id = pc.company_id
+          WHERE u.category = 'referrer' 
+          AND u.is_archived = false 
+          AND c.is_archived = false
+          AND c.category = 'client'
+          AND pc.provider_id = $1
+          ORDER BY c.company_name, u.first_name, u.last_name
+        `;
+        params = [decoded.company_id];
+      }
     } else {
       // Client users cannot select referrers - they are the referrer
       return res.json([]);
@@ -7716,6 +7932,301 @@ app.delete('/api/tables/smtp_settings/:id', authenticateAdmin, async (req, res) 
   } catch (err) {
     console.error('/api/tables/smtp_settings DELETE error:', err);
     res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * SMS Settings Endpoints
+ **************************************************************************************************************************************************************************/
+
+// GET endpoint for SMS settings
+app.get('/api/sms-settings', authenticateAdmin, async (req, res) => {
+  try {
+    const user = req.user;
+    const { category } = req.query;
+    
+    let rows;
+
+    if (category === 'platform') {
+      rows = (await client.query(`SELECT * FROM sms_settings ORDER BY company_id, is_active DESC`)).rows;
+    } else if (category === 'provider') {
+      const smsRows = (await client.query(`SELECT * FROM sms_settings WHERE company_id = $1 ORDER BY is_active DESC`, [user.company_id])).rows;
+      rows = smsRows;
+    } else {
+      return res.status(400).json({ error: 'Invalid category' });
+    }
+
+    res.json(rows);
+  } catch (err) {
+    console.error('/api/sms-settings GET error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// POST endpoint for creating/updating SMS settings
+app.post('/api/sms-settings', authenticateAdmin, async (req, res) => {
+  try {
+    const user = req.user;
+    console.log('Incoming POST to sms-settings with body:', req.body);
+
+    const result = await client.query(
+      `SELECT category FROM companies WHERE id = $1 AND is_archived = false`,
+      [user.company_id]
+    );
+    const clientCategory = result.rows[0]?.category;
+
+    if (clientCategory !== 'platform' && clientCategory !== 'provider') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const {
+      company_id,
+      provider = 'azure',
+      account_sid,
+      auth_token,
+      phone_number,
+      api_key,
+      endpoint_url
+    } = req.body;
+
+    if (!company_id || !phone_number) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    // Validate provider-specific fields
+    if (provider === 'twilio' && (!account_sid || !auth_token)) {
+      return res.status(400).json({ error: 'Missing Twilio credentials' });
+    }
+
+    if (provider === 'azure' && (!api_key || !endpoint_url)) {
+      return res.status(400).json({ error: 'Missing Azure credentials' });
+    }
+
+    // Deactivate all existing configurations for this company
+    await client.query(
+      `UPDATE sms_settings SET is_active = false WHERE company_id = $1`,
+      [company_id]
+    );
+    
+    // Create new active configuration
+    const result2 = await client.query(
+      `INSERT INTO sms_settings
+       (company_id, provider, account_sid, auth_token, phone_number, api_key, endpoint_url, is_active, company_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true, (SELECT company_name FROM companies WHERE id = $1 AND is_archived = false))
+       RETURNING *`,
+      [company_id, provider, account_sid, auth_token ? encrypt(auth_token) : null, phone_number, api_key ? encrypt(api_key) : null, endpoint_url]
+    );
+
+    res.json(result2.rows[0]);
+
+  } catch (err) {
+    console.error('/api/sms-settings POST error:', err);
+
+    if (err.code === '23505') {
+      return res.status(400).json({ error: 'This client already has an SMS configuration.' });
+    }
+
+    res.status(500).json({ error: 'Insert failed' });
+  }
+});
+
+// PUT endpoint for updating individual SMS settings fields
+app.put('/api/sms-settings/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { field, value } = req.body;
+    const user = req.user;
+
+    const allowed = ['provider', 'account_sid', 'auth_token', 'phone_number', 'api_key', 'endpoint_url'];
+    if (!allowed.includes(field)) {
+      return res.status(400).json({ error: 'Invalid field' });
+    }
+
+    const result = await client.query(
+      `SELECT category FROM companies WHERE id = $1 AND is_archived = false`,
+      [user.company_id]
+    );
+    const clientCategory = result.rows[0]?.category;
+
+    if (clientCategory !== 'platform' && clientCategory !== 'provider') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    // Provider can only update their own row
+    if (clientCategory === 'provider') {
+      const check = await client.query(
+        `SELECT company_id FROM sms_settings WHERE id = $1`,
+        [id]
+      );
+      if (!check.rows.length || check.rows[0].company_id !== user.company_id) {
+        return res.status(403).json({ error: 'Not allowed to edit this row' });
+      }
+    }
+
+    // Encrypt sensitive fields
+    let encryptedValue = value;
+    if (field === 'auth_token' || field === 'api_key') {
+      encryptedValue = encrypt(value);
+    }
+
+    await client.query(`UPDATE sms_settings SET ${field} = $1 WHERE id = $2`, [encryptedValue, id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('/api/sms-settings PUT error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// DELETE endpoint for SMS settings
+app.delete('/api/sms-settings/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const user = req.user;
+
+    const result = await client.query(
+      `SELECT category FROM companies WHERE id = $1 AND is_archived = false`,
+      [user.company_id]
+    );
+    const clientCategory = result.rows[0]?.category;
+
+    if (clientCategory !== 'platform' && clientCategory !== 'provider') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const smsResult = await client.query(
+      `SELECT company_id FROM sms_settings WHERE id = $1`,
+      [id]
+    );
+
+    if (!smsResult.rows.length) {
+      return res.status(404).json({ error: 'SMS settings not found' });
+    }
+
+    if (clientCategory === 'provider' && smsResult.rows[0].company_id !== user.company_id) {
+      return res.status(403).json({ error: 'Not allowed to delete other companies' });
+    }
+
+    await client.query('DELETE FROM sms_settings WHERE id = $1', [id]);
+    res.json({ message: 'SMS settings deleted successfully' });
+  } catch (err) {
+    console.error('/api/sms-settings DELETE error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Activate a specific SMS configuration
+app.post('/api/sms-settings/:id/activate', authenticateAdmin, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const configId = req.params.id;
+
+    // Get user's company info
+    const userResult = await client.query(
+      'SELECT company_id, category FROM users WHERE id = $1',
+      [userId]
+    );
+    
+    if (!userResult.rows.length) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const userCompanyId = userResult.rows[0].company_id;
+    const userCategory = userResult.rows[0].category;
+
+    // Determine target company ID
+    let targetCompanyId = userCompanyId;
+    if (userCategory === 'platform' && req.body.company_id) {
+      targetCompanyId = req.body.company_id;
+    }
+
+    // Get the configuration to activate
+    const configResult = await client.query(
+      'SELECT * FROM sms_settings WHERE id = $1 AND company_id = $2',
+      [configId, targetCompanyId]
+    );
+
+    if (!configResult.rows.length) {
+      return res.status(404).json({ error: 'SMS configuration not found' });
+    }
+
+    // Deactivate all other configurations for this company
+    await client.query(
+      'UPDATE sms_settings SET is_active = false WHERE company_id = $1',
+      [targetCompanyId]
+    );
+
+    // Activate the selected configuration
+    await client.query(
+      'UPDATE sms_settings SET is_active = true WHERE id = $1',
+      [configId]
+    );
+
+    res.json({ message: 'SMS configuration activated successfully' });
+  } catch (err) {
+    console.error('/api/sms-settings/:id/activate error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Test SMS endpoint
+app.post('/api/testSms', authenticateAdmin, async (req, res) => {
+  console.log('🚀 /api/testSms called with body:', req.body);
+  
+  const {
+    to,
+    company_id,
+    provider = 'azure',
+    account_sid,
+    auth_token,
+    phone_number,
+    api_key,
+    endpoint_url
+  } = req.body;
+
+  if (!to || !phone_number) {
+    return res.status(400).json({ error: 'Missing phone number or recipient' });
+  }
+
+  try {
+    // Create test configuration
+    const testConfig = {
+      provider,
+      account_sid,
+      auth_token,
+      phone_number,
+      api_key,
+      endpoint_url
+    };
+
+    // Validate phone number format
+    const formattedPhone = formatPhoneNumber(to);
+    if (!formattedPhone || !validatePhoneNumber(formattedPhone)) {
+      return res.status(400).json({ error: 'Invalid recipient phone number format' });
+    }
+
+    // Create test message
+    const testMessage = `Test SMS from ReadyMedGo - ${new Date().toLocaleString()}`;
+
+    // Send test SMS
+    const result = await sendSms(formattedPhone, testMessage, testConfig);
+
+    if (result.success) {
+      res.json({ 
+        success: true, 
+        message: 'Test SMS sent successfully',
+        messageId: result.messageId,
+        provider: result.provider
+      });
+    } else {
+      res.status(500).json({ 
+        success: false, 
+        error: result.error,
+        provider: result.provider
+      });
+    }
+  } catch (err) {
+    console.error('/api/testSms error:', err);
+    res.status(500).json({ error: 'Test SMS failed: ' + err.message });
   }
 });
 

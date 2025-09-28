@@ -25,15 +25,17 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
     if (userRes.rows.length > 0) {
       const user = userRes.rows[0];
       
-      // Get company name if user belongs to a company
+      // Get company name and category if user belongs to a company
       let companyName = null;
+      let companyCategory = null;
       if (user.company_id) {
         const companyRes = await client.query(
-          'SELECT company_name FROM companies WHERE id = $1',
+          'SELECT company_name, category FROM companies WHERE id = $1',
           [user.company_id]
         );
         if (companyRes.rows.length > 0) {
           companyName = companyRes.rows[0].company_name;
+          companyCategory = companyRes.rows[0].category;
         }
       }
       
@@ -45,6 +47,7 @@ export const load: LayoutServerLoad = async ({ url, locals }) => {
         isAdmin: user.is_admin,
         clientId: user.company_id,
         companyName,
+        companyCategory,
         isImpersonation: locals.user.isImpersonation || false,
         originalAdminId: locals.user.originalAdminId
       };

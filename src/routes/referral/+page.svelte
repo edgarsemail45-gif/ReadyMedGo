@@ -41,6 +41,9 @@
   let siteWasChosenFromSuggestions = false;
   let dateOfBirth = '';
   let emailReferral = true;
+  let smsReferral = false;
+  let communicationMethod = 'email';
+  let phoneNumber = '';
 
   let isAdmin = false;
   let clientName = '';
@@ -170,9 +173,14 @@
   }
 
   // Load referrer options for non-client users
-  async function loadReferrerOptions() {
+  async function loadReferrerOptions(companyName?: string) {
     try {
-      const res = await fetch(`${BASE_URL}/api/referrers`, { credentials: 'include' });
+      let url = `${BASE_URL}/api/referrers`;
+      if (companyName) {
+        url += `?company=${encodeURIComponent(companyName)}`;
+      }
+      
+      const res = await fetch(url, { credentials: 'include' });
       if (!res.ok) {
         console.error('Failed to fetch referrers');
         return;
@@ -225,8 +233,11 @@
       site = '';
       siteSearch = '';
       selectedSiteId = null;
-      // Load sites for the selected company
+      // Clear referrer selection when company changes
+      selectedReferrerId = '';
+      // Load sites and referrers for the selected company
       await loadSitesForCompany();
+      await loadReferrerOptions(name);
     }
   }
 
@@ -307,11 +318,70 @@
     }
   }
 
+  function updateCommunicationMethod() {
+    if (emailReferral && smsReferral) {
+      communicationMethod = 'both';
+    } else if (emailReferral) {
+      communicationMethod = 'email';
+    } else if (smsReferral) {
+      communicationMethod = 'sms';
+    } else {
+      communicationMethod = 'email'; // Default fallback
+    }
+  }
+
+  function validatePhoneNumber(phone: string): boolean {
+    if (!phone) return false;
+    // Basic E.164 validation
+    const e164Regex = /^\+[1-9]\d{1,14}$/;
+    return e164Regex.test(phone);
+  }
+
+  function formatPhoneNumber(phone: string): string {
+    if (!phone) return '';
+    
+    // Remove all non-digit characters
+    const digits = phone.replace(/\D/g, '');
+    
+    // If it already starts with +, return as is if valid
+    if (phone.startsWith('+')) {
+      return validatePhoneNumber(phone) ? phone : '';
+    }
+    
+    // Add US country code for 10-digit numbers
+    if (digits.length === 10) {
+      return `+1${digits}`;
+    } else if (digits.length === 11 && digits.startsWith('1')) {
+      return `+${digits}`;
+    } else if (digits.length >= 10) {
+      return `+${digits}`;
+    }
+    
+    return '';
+  }
+
   async function createReferral() {
     if (!email) {
       showAlert('Please enter an email.');
       return;
     }
+
+    // Validate phone number if SMS is selected
+    if (smsReferral || communicationMethod === 'sms' || communicationMethod === 'both') {
+      if (!phoneNumber) {
+        showAlert('Please enter a phone number for SMS.');
+        return;
+      }
+      
+      const formattedPhone = formatPhoneNumber(phoneNumber);
+      if (!formattedPhone || !validatePhoneNumber(formattedPhone)) {
+        showAlert('Please enter a valid phone number (e.g., +1234567890).');
+        return;
+      }
+    }
+
+    // Update communication method based on checkboxes
+    updateCommunicationMethod();
 
     // Site field is now optional - no validation required
 
@@ -322,10 +392,13 @@
       firstName,
       lastName,
       email,
+      phoneNumber: smsReferral || communicationMethod === 'sms' || communicationMethod === 'both' ? formatPhoneNumber(phoneNumber) : null,
       role,
       site,
       dateOfBirth,
-      emailReferral
+      emailReferral,
+      smsReferral,
+      communicationMethod
     };
 
     if (isAdmin) {
@@ -352,7 +425,20 @@
         return;
       }
 
-      showAlert(emailReferral ? 'Referral created and email sent.' : 'Referral created (no email sent).');
+      // Show appropriate success message based on communication method
+      let successMessage = 'Referral created';
+      if (resData.emailSent && resData.smsSent) {
+        successMessage = 'Referral created and sent via email and SMS';
+      } else if (resData.emailSent) {
+        successMessage = 'Referral created and sent via email';
+      } else if (resData.smsSent) {
+        successMessage = 'Referral created and sent via SMS';
+      } else if (emailReferral || smsReferral) {
+        successMessage = 'Referral created (communication not sent - check configuration)';
+      } else {
+        successMessage = 'Referral created (no communication sent)';
+      }
+      showAlert(successMessage);
       window.location.href = getDashboardLink();
     } catch (err) {
       console.error('Error creating referral:', err);
@@ -453,10 +539,27 @@
           {/if}
         </div>
 
-        <!-- Row 3: Email, Referrer (if shown) -->
+        <!-- Row 3: Email, Phone Number -->
         <div class="form-group">
           <label class="typo-body input-label" for="email">Email</label>
           <input id="email" class="input-base typo-body" type="email" bind:value={email} required />
+        </div>
+        <div class="form-group">
+          <label class="typo-body input-label optional" for="phoneNumber">Phone Number</label>
+          <input 
+            id="phoneNumber" 
+            class="input-base typo-body" 
+            type="tel" 
+            bind:value={phoneNumber} 
+            placeholder="+1234567890"
+            on:input={() => {
+              // Auto-format phone number as user types
+              const formatted = formatPhoneNumber(phoneNumber);
+              if (formatted && formatted !== phoneNumber) {
+                phoneNumber = formatted;
+              }
+            }}
+          />
         </div>
         {#if showReferrerField}
           <div class="form-group">
@@ -519,12 +622,34 @@
       </div>
 
       <div class="form-group">
+        <label class="input-label">Communication Options</label>
         <div class="checkbox-field">
           <label class="checkbox-label" for="emailReferral">
-            <input id="emailReferral" type="checkbox" bind:checked={emailReferral} />
+            <input 
+              id="emailReferral" 
+              type="checkbox" 
+              bind:checked={emailReferral}
+              on:change={updateCommunicationMethod}
+            />
             <span class="checkbox-text">Email tool to referral</span>
           </label>
         </div>
+        <div class="checkbox-field">
+          <label class="checkbox-label" for="smsReferral">
+            <input 
+              id="smsReferral" 
+              type="checkbox" 
+              bind:checked={smsReferral}
+              on:change={updateCommunicationMethod}
+            />
+            <span class="checkbox-text">SMS tool to referral</span>
+          </label>
+        </div>
+        {#if smsReferral && !phoneNumber}
+          <p class="typo-caption" style="color: #ff6b6b; margin-top: 8px;">
+            ⚠️ Phone number required for SMS
+          </p>
+        {/if}
       </div>
 
 

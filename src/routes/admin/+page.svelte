@@ -1330,6 +1330,11 @@ async function fetchCompanies() {
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/email-settings'; closeMoreMenu(); }}>
                 Email Settings
               </button>
+              {#if user.category === 'admin' && user.company_category === 'platform'}
+                <button class="dropdown-item" on:click={() => { window.location.href = '/admin/sms-settings'; closeMoreMenu(); }}>
+                  SMS Settings
+                </button>
+              {/if}
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/invoice-settings'; closeMoreMenu(); }}>
                 Invoice Settings
               </button>

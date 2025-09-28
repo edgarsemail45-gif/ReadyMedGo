@@ -282,7 +282,8 @@ async function loadAccessCode() {
       site: emp.site,
       email: emp.email,
       date_of_birth: emp.date_of_birth,
-      company: emp.company
+      company: emp.company,
+      referrerId: emp.referrer_id || ''
     };
   }
 
@@ -452,8 +453,11 @@ async function loadAccessCode() {
       companyModalSuggestions = [];
       showCompanyModal = false;
       editingReferralForCompany = null;
-      // Load sites for the selected company
+      // Clear referrer selection when company changes
+      editReferralBuffer.referrerId = '';
+      // Load sites and referrers for the selected company
       await loadSitesForCompany();
+      await loadReferrerOptions(name);
     }
   }
 
@@ -526,9 +530,14 @@ async function loadAccessCode() {
   }
 
   // Load referrer options for non-client users
-  async function loadReferrerOptions() {
+  async function loadReferrerOptions(companyName?: string) {
     try {
-      const res = await fetch(`${BASE_URL}/api/referrers`, { credentials: 'include' });
+      let url = `${BASE_URL}/api/referrers`;
+      if (companyName) {
+        url += `?company=${encodeURIComponent(companyName)}`;
+      }
+      
+      const res = await fetch(url, { credentials: 'include' });
       if (!res.ok) {
         console.error('Failed to fetch referrers');
         return;
@@ -676,26 +685,110 @@ async function loadAccessCode() {
     });
   }
 
-  async function sendReferralLink(emp: Employee) {
-  try {
-    const res = await fetch(`${BASE_URL}/api/resendReferralLink`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ referralId: emp.id })
-    });
+  // Resend link modal state
+  let showResendModal = false;
+  let resendEmployee: Employee | null = null;
+  let resendEmail = true;
+  let resendSms = false;
+  let resendPhoneNumber = '';
+  let isResending = false;
 
-    if (res.ok) {
-      showAlert(`Referral link sent to **${emp.first_name} ${emp.last_name}** (${emp.email})`);
-    } else {
-      const errorData = await res.json();
-      showAlert(errorData.error || 'Failed to send referral link');
-    }
-  } catch (err) {
-    console.error('Error sending referral link:', err);
-    showAlert('Server error while sending link');
+  function openResendModal(emp: Employee) {
+    resendEmployee = emp;
+    resendEmail = true; // Default to email
+    resendSms = false; // Default to no SMS
+    resendPhoneNumber = emp.phone_number || ''; // Use existing phone if available
+    showResendModal = true;
   }
-}
+
+  function updateResendMethod() {
+    // This function can be used to update communication method if needed
+  }
+
+  function validateResendPhoneNumber(phone: string): boolean {
+    if (!phone) return false;
+    const e164Regex = /^\+[1-9]\d{1,14}$/;
+    return e164Regex.test(phone);
+  }
+
+  function formatResendPhoneNumber(phone: string): string {
+    if (!phone) return '';
+    
+    const digits = phone.replace(/\D/g, '');
+    
+    if (phone.startsWith('+')) {
+      return validateResendPhoneNumber(phone) ? phone : '';
+    }
+    
+    if (digits.length === 10) {
+      return `+1${digits}`;
+    } else if (digits.length === 11 && digits.startsWith('1')) {
+      return `+${digits}`;
+    } else if (digits.length >= 10) {
+      return `+${digits}`;
+    }
+    
+    return '';
+  }
+
+  async function sendReferralLink() {
+    if (!resendEmployee) return;
+
+    // Validate phone number if SMS is selected
+    if (resendSms) {
+      if (!resendPhoneNumber) {
+        showAlert('Please enter a phone number for SMS.');
+        return;
+      }
+      
+      const formattedPhone = formatResendPhoneNumber(resendPhoneNumber);
+      if (!formattedPhone || !validateResendPhoneNumber(formattedPhone)) {
+        showAlert('Please enter a valid phone number (e.g., +1234567890).');
+        return;
+      }
+    }
+
+    isResending = true;
+
+    try {
+      const res = await fetch(`${BASE_URL}/api/resendReferralLink`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ 
+          referralId: resendEmployee.id,
+          emailReferral: resendEmail,
+          smsReferral: resendSms,
+          phoneNumber: resendSms ? formatResendPhoneNumber(resendPhoneNumber) : null
+        })
+      });
+
+      const resData = await res.json();
+
+      if (res.ok) {
+        // Show appropriate success message
+        let successMessage = 'Referral link sent';
+        if (resData.emailSent && resData.smsSent) {
+          successMessage = `Referral link sent via email and SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
+        } else if (resData.emailSent) {
+          successMessage = `Referral link sent via email to **${resendEmployee.first_name} ${resendEmployee.last_name}** (${resendEmployee.email})`;
+        } else if (resData.smsSent) {
+          successMessage = `Referral link sent via SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
+        } else {
+          successMessage = 'Referral link sent (communication not sent - check configuration)';
+        }
+        showAlert(successMessage);
+        showResendModal = false;
+      } else {
+        showAlert(resData.error || 'Failed to send referral link');
+      }
+    } catch (err) {
+      console.error('Error sending referral link:', err);
+      showAlert('Server error while sending link');
+    } finally {
+      isResending = false;
+    }
+  }
 
 async function fetchGeneratedReports() {
   try {
@@ -1734,7 +1827,7 @@ async function fetchReferralsWithAssessments() {
       <div class="modal-buttons" style="flex-direction: column; align-items: stretch;">
         <button class="button small" on:click={() => { openReferralEditModal(activeActionEmployee); activeActionEmployee = null; }}>Edit Referral</button>
         <button class="button small" on:click={() => resetUses(activeActionEmployee.token)}>Reset</button>
-        <button class="button small" on:click={() => { sendReferralLink(activeActionEmployee); activeActionEmployee = null; }}>Send Link</button>
+        <button class="button small" on:click={() => { openResendModal(activeActionEmployee); activeActionEmployee = null; }}>Resend Tool</button>
         <button class="button small" on:click={() => { activeReportsEmployee = activeActionEmployee; activeActionEmployee = null; }}>
           View Reports
         </button>
@@ -2130,6 +2223,83 @@ async function fetchReferralsWithAssessments() {
         {#if getStatusForMostRecentDate(activeCurrentStatusEmployee)?.cssClass === 'unfit-for-duty'}
           <div class="current-label">Current Status</div>
         {/if}
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Resend Tool Modal -->
+{#if showResendModal && resendEmployee}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" style="max-width: 500px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>Resend Tool</h3>
+      <p><strong>{resendEmployee.first_name} {resendEmployee.last_name}</strong></p>
+      
+      <div class="form-group">
+        <label class="input-label">Communication Options</label>
+        <div class="checkbox-field">
+          <label class="checkbox-label" for="resend-email">
+            <input 
+              id="resend-email" 
+              type="checkbox" 
+              bind:checked={resendEmail}
+              on:change={updateResendMethod}
+            />
+            <span class="checkbox-text">Email tool to referral</span>
+          </label>
+        </div>
+        <div class="checkbox-field">
+          <label class="checkbox-label" for="resend-sms">
+            <input 
+              id="resend-sms" 
+              type="checkbox" 
+              bind:checked={resendSms}
+              on:change={updateResendMethod}
+            />
+            <span class="checkbox-text">SMS tool to referral</span>
+          </label>
+        </div>
+        {#if resendSms && !resendPhoneNumber}
+          <p class="typo-caption" style="color: #ff6b6b; margin-top: 8px;">
+            ⚠️ Phone number required for SMS
+          </p>
+        {/if}
+      </div>
+
+      {#if resendSms}
+        <div class="form-group">
+          <label class="input-label" for="resend-phone">Phone Number</label>
+          <input 
+            id="resend-phone" 
+            class="input-base typo-body" 
+            type="tel" 
+            bind:value={resendPhoneNumber} 
+            placeholder="+1234567890"
+            on:input={() => {
+              const formatted = formatResendPhoneNumber(resendPhoneNumber);
+              if (formatted && formatted !== resendPhoneNumber) {
+                resendPhoneNumber = formatted;
+              }
+            }}
+          />
+        </div>
+      {/if}
+
+      <div class="modal-buttons">
+        <button 
+          class="button small" 
+          disabled={isResending || (resendSms && !resendPhoneNumber)}
+          on:click={sendReferralLink}
+        >
+          {isResending ? 'Sending...' : 'Send'}
+        </button>
+        <button 
+          class="button small" 
+          disabled={isResending}
+          on:click={() => { showResendModal = false; resendEmployee = null; }}
+        >
+          Cancel
+        </button>
       </div>
     </div>
   </div>

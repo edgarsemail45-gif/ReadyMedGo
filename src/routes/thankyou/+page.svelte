@@ -37,8 +37,8 @@
   /* Mobile Responsiveness */
   @media (max-width: 768px) {
     .form-screen {
-      padding: 3rem 0.5rem 1rem;
-      min-height: calc(100vh - 60px);
+      padding: 2rem 0.5rem 2rem;
+      min-height: 100vh;
     }
 
     .form-card {

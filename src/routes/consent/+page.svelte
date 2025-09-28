@@ -128,16 +128,6 @@
     {#if isClient}
       <ReferralBranding accessCode={sessionStorage.getItem('pendingAccessCode') || sessionStorage.getItem('pendingReferralToken')} baseUrl={BASE_URL} />
     {/if}
-    
-    <div class="top-bar">
-      <div class="top-bar-left">
-        <button class="button" on:click={goToHome}>← Home</button>
-      </div>
-
-      <div class="logo">
-        <span>Ready</span>Med<span>Go</span>
-      </div>
-    </div>
 
   <div class="card form-card" in:fade={{ duration: 300 }}>
     <h1 class="typo-title">CONSENT FORM</h1>
@@ -353,9 +343,9 @@
   }
 
   .action-buttons .button {
-    font-size: 1rem;
-    padding: 1rem 2rem;
-    min-width: 260px;
+    font-size: 1.2rem;
+    padding: 1.25rem 2.5rem;
+    min-width: 300px;
     border-radius: 8px;
     font-weight: 600;
     background: var(--color-primary, #007bff);
@@ -380,8 +370,8 @@
   /* Mobile responsiveness */
   @media (max-width: 768px) {
     .form-screen {
-      padding: 1.5rem 0.5rem 1rem;
-      min-height: calc(100vh - 60px);
+      padding: 2rem 0.5rem 2rem;
+      min-height: 100vh;
     }
 
     .consent-content {

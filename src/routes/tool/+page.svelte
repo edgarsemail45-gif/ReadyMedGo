@@ -598,7 +598,7 @@
     position: sticky;
     bottom: 0;
     background: var(--color-background, white);
-    padding: 1rem 0;
+    padding: 1.5rem 0;
     margin-top: 2rem;
     border-top: 1px solid var(--color-border, #e5e7eb);
     z-index: 10;
@@ -608,13 +608,13 @@
   .container {
     overflow-y: auto;
     max-height: 100vh;
-    padding-bottom: 120px; /* Space for sticky submit section */
+    padding-bottom: 150px; /* More space for sticky submit section */
   }
 
   /* Drug tool container scrolling */
   .drug-tool-container {
     overflow-y: auto;
-    max-height: calc(100vh - 300px); /* Leave space for header and submit section */
+    max-height: calc(100vh - 350px); /* More space for header and submit section */
   }
   
   .company-logo {
@@ -720,9 +720,10 @@
 
     .buttons .button {
       width: 100%;
-      padding: 0.75rem 1rem;
-      font-size: 1rem;
+      padding: 1rem 1.5rem;
+      font-size: 1.1rem;
       border-radius: 8px;
+      font-weight: 600;
     }
 
     .modal-window {

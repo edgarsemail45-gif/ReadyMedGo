@@ -160,8 +160,8 @@
   /* Mobile Responsiveness */
   @media (max-width: 768px) {
     .form-screen {
-      padding: 3rem 0.5rem 1rem;
-      min-height: calc(100vh - 60px);
+      padding: 2rem 0.5rem 2rem;
+      min-height: 100vh;
     }
 
     .form-card {
@@ -231,10 +231,12 @@
 
     .center-button {
       width: 100%;
-      padding: 1rem;
-      font-size: 1.1rem;
+      padding: 1.25rem 1.5rem;
+      font-size: 1.2rem;
       border-radius: 8px;
-      margin-top: 1.5rem;
+      margin-top: 2rem;
+      margin-bottom: 2rem;
+      font-weight: 600;
     }
 
     .submitting-note {
@@ -284,8 +286,9 @@
     }
 
     .center-button {
-      padding: 0.875rem;
-      font-size: 1rem;
+      padding: 1rem 1.25rem;
+      font-size: 1.1rem;
+      margin-bottom: 1.5rem;
     }
   }
 </style>

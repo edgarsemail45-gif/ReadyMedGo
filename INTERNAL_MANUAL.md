@@ -135,3 +135,46 @@
 - **Issue**: Timestamps showing 10 hours ahead (11am AEST displaying as 9pm)
 - **Root Cause**: Double timezone conversion due to `timestamp without time zone` columns
 - **Solution**: Convert to `timestamptz`, store UTC explicitly, prevent frontend double conversion
+
+## Clinical Cases Definition
+
+### Clinical Case Assessment Criteria
+- **Definition**: Assessments requiring clinical consultation based on drug interaction severity
+- **Report Types**: 1, 4, 7, 10, 13 (defined by `CONSULT_REPORTS` constant)
+- **Source**: `extra_json.reportType` field in assessments table
+- **Purpose**: Identifies cases that need clinical review beyond standard assessment
+
+### Clinical Cases Page
+- **Location**: `/admin/clinical-cases`
+- **Data Source**: `/api/assessments` endpoint filtered by report types 1, 4, 7, 10, 13
+- **Display**: Shows assessments requiring clinical consultation with timestamp, referral details, and status
+
+## SMS Integration
+
+### SMS Provider Configuration
+- **Supported Providers**: Azure Communication Services (recommended) or Twilio
+- **Configuration**: Set via admin panel in `sms_settings` table per company
+- **Required Fields**: Provider credentials (API key/connection string or Account SID/Auth Token)
+- **Phone Number**: Sender phone number for SMS delivery
+
+### SMS Communication Options
+- **Email Only**: Traditional email delivery (default)
+- **SMS Only**: SMS delivery to phone number
+- **Both**: Send via email and SMS simultaneously
+- **Configuration**: Set during referral creation or resend operations
+
+### SMS Database Schema
+- **`sms_settings` table**: Stores SMS provider configuration per company
+- **`referrals.phone_number`**: Stores recipient phone number for SMS
+- **`referrals.communication_method`**: Tracks delivery method (email/sms/both)
+
+### SMS Costs
+- **Azure Communication Services**: ~$0.0075 per SMS (US)
+- **Twilio**: ~$0.0075 per SMS (US)
+- **Billing**: Only charged when SMS is actually sent, not for configuration
+
+### SMS Implementation
+- **Backend**: SMS utility functions in `utils/sms.js`
+- **API Endpoints**: Updated referral creation and resend endpoints support SMS
+- **Frontend**: Phone number field and SMS checkboxes in referral forms
+- **Validation**: E.164 phone number format validation
