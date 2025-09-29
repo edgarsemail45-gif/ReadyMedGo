@@ -6,7 +6,7 @@
 - **category**: `admin`
 - **is_admin**: `true`
 - **belongs to**: platform company (ReadyMedGo)
-- **can see**: **ALL RECORDS** (companies, users, sites, referrals, assessments, approvals)
+- **can see**: **ALL RECORDS** (companies, users, sites, workers, assessments, approvals)
 - **can create users for**: any company
 - **note**: Platform users can only be admins
 
@@ -34,7 +34,7 @@
 ## Access Hierarchy
 
 ### Platform Users (ReadyMedGo)
-- **Can see**: ALL companies, users, sites, referrals, assessments, approvals
+- **Can see**: ALL companies, users, sites, workers, assessments, approvals
 - **Cannot see**: Nothing is hidden from platform users
 - **Purpose**: System administrators with full access
 
@@ -42,7 +42,7 @@
 - **Can see**: 
   - Their own provider company (Resile)
   - All client companies linked via `provider_clients` table
-  - All users, sites, referrals, assessments, approvals for these companies
+  - All users, sites, workers, assessments, approvals for these companies
 - **Cannot see**: 
   - Platform companies (ReadyMedGo)
   - Platform users (ReadyMedGo users)
@@ -52,7 +52,7 @@
 ### Referrer Users (Client Companies)
 - **Can see**: 
   - Only their own client company
-  - Only users, sites, referrals, assessments, approvals for their own company
+  - Only users, sites, workers, assessments, approvals for their own company
 - **Cannot see**: 
   - Other client companies
   - Provider companies (Resile)
@@ -89,11 +89,11 @@
 - **Calculation**: `COUNT(DISTINCT users.id) WHERE users.company_id = company.id AND users.is_archived IS NOT TRUE`
 - **Note**: Includes all user types (admin, provider, referrer) for accurate company size tracking
 
-#### Referral Count
-- **Definition**: Total number of referrals created for the company
-- **Purpose**: Tracks referral activity for each company
+#### Worker Count
+- **Definition**: Total number of workers created for the company
+- **Purpose**: Tracks worker activity for each company
 - **Calculation**: `COUNT(DISTINCT referrals.id) WHERE referrals.company_id = company.id AND referrals.is_archived IS NOT TRUE`
-- **Note**: Counts all referrals regardless of who created them (admin or non-admin users)
+- **Note**: Counts all workers regardless of who created them (admin or non-admin users)
 
 ### Parent Company Validation Rules
 
@@ -175,6 +175,6 @@
 
 ### SMS Implementation
 - **Backend**: SMS utility functions in `utils/sms.js`
-- **API Endpoints**: Updated referral creation and resend endpoints support SMS
-- **Frontend**: Phone number field and SMS checkboxes in referral forms
+- **API Endpoints**: Updated worker creation and resend endpoints support SMS
+- **Frontend**: Phone number field and SMS checkboxes in worker forms
 - **Validation**: E.164 phone number format validation

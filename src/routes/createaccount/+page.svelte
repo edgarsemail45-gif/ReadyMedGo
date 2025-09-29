@@ -307,7 +307,11 @@
       const data = await res.json();
 
       if (!res.ok) {
-        showAlert(data.error || 'Error creating account');
+        if (data.error === 'BRANDING_REQUIRED') {
+          showAlert(data.message || 'This company does not have custom branding configured yet. Please contact an administrator to set up branding first.');
+        } else {
+          showAlert(data.error || 'Error creating account');
+        }
         return;
       }
 

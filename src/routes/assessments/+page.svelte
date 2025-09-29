@@ -26,8 +26,8 @@
     status?: string; // New fitness status field
     is_active?: boolean;
     previous_assessment_id?: number;
-    referral_id?: number;
-    referral_name?: string;
+    worker_id?: number;
+    worker_name?: string;
     company?: string;
     role?: string;
     site?: string;
@@ -47,7 +47,7 @@
     severity: string;
     stage: string; // Renamed from case_status
     case_type: string;
-    referral_name: string;
+    worker_name: string;
     company: string;
     role: string;
     site: string;
@@ -67,7 +67,7 @@
     severity: '',
     stage: '',
     case_type: '',
-    referral_name: '',
+    worker_name: '',
     company: '',
     role: '',
     site: '',
@@ -85,12 +85,12 @@
   let searchTerm = '';
 
   // Pre-filter from URL params
-  let preFilterReferralId: string | null = null;
+  let preFilterWorkerId: string | null = null;
 
   onMount(async () => {
-    // Check if we have a referral filter from URL
+    // Check if we have a worker filter from URL
     const urlParams = new URLSearchParams(window.location.search);
-    preFilterReferralId = urlParams.get('referral');
+    preFilterWorkerId = urlParams.get('worker');
     
     await fetchAssessmentRecords();
   });
@@ -112,8 +112,8 @@
       assessmentRecords = data;
       
       // Apply pre-filter if specified
-      if (preFilterReferralId) {
-        filterCriteria.referral_name = preFilterReferralId;
+      if (preFilterWorkerId) {
+        filterCriteria.worker_name = preFilterWorkerId;
         applyFilters();
       } else {
         filteredAssessmentRecords = [...assessmentRecords];
@@ -134,7 +134,7 @@
         (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
         (!filterCriteria.stage || record.stage?.toLowerCase().includes(filterCriteria.stage.toLowerCase())) &&
         (!filterCriteria.case_type || record.case_type?.toLowerCase().includes(filterCriteria.case_type.toLowerCase())) &&
-        (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
+        (!filterCriteria.worker_name || record.worker_name?.toLowerCase().includes(filterCriteria.worker_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
         (!filterCriteria.role || record.role?.toLowerCase().includes(filterCriteria.role.toLowerCase())) &&
         (!filterCriteria.site || record.site?.toLowerCase().includes(filterCriteria.site.toLowerCase())) &&
@@ -152,7 +152,7 @@
       severity: '',
       stage: '',
       case_type: '',
-      referral_name: '',
+      worker_name: '',
       company: '',
       role: '',
       site: '',
@@ -215,13 +215,13 @@
     console.log('First few records:', filteredAssessmentRecords.slice(0, 3));
   }
 
-  function filterReferrals() {
+  function filterWorkers() {
     if (!searchTerm.trim()) {
       filteredAssessmentRecords = [...assessmentRecords];
     } else {
       const term = searchTerm.toLowerCase();
       filteredAssessmentRecords = assessmentRecords.filter(record => 
-        record.referral_name?.toLowerCase().includes(term) ||
+        record.worker_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
         record.role?.toLowerCase().includes(term) ||
         record.site?.toLowerCase().includes(term) ||
@@ -413,7 +413,7 @@
               placeholder="Search assessment records..."
               class="input-base search-input typo-body"
               bind:value={searchTerm}
-              on:input={filterReferrals}
+              on:input={filterWorkers}
             />
                     <button
           class="button small"
@@ -457,8 +457,8 @@
                   Submitted Date
                 </th>
 
-                <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
-                  Referral Name
+                <th on:click={() => sortBy('worker_name')} class="sortable typo-body" data-sort={sortColumn === 'worker_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                  Worker Name
                 </th>
                 <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Company
@@ -496,10 +496,10 @@
                     {record.submitted_date ? formatDateTime(record.submitted_date) : '—'}
                   </td>
 
-                  <td class="typo-body" title={record.referral_name || '—'}>
-                    {#if record.referral_name && record.referral_id}
-                      <a href="/worker?referralId={record.referral_id}" class="referral-link">
-                        {record.referral_name}
+                  <td class="typo-body" title={record.worker_name || '—'}>
+                    {#if record.worker_name && record.worker_id}
+                      <a href="/worker?workerId={record.worker_id}" class="worker-link">
+                        {record.worker_name}
                       </a>
                     {:else}
                       —
@@ -602,13 +602,13 @@
             </div>
 
             <div class="form-group compact">
-              <label class="filter-label compact">Referral Name</label>
+              <label class="filter-label compact">Worker Name</label>
               <input
-                id="filter-referral"
+                id="filter-worker"
                 type="text"
                 class="input-base compact"
-                bind:value={filterCriteria.referral_name}
-                placeholder="Referral name..."
+                bind:value={filterCriteria.worker_name}
+                placeholder="Worker name..."
               />
             </div>
 
@@ -1216,15 +1216,15 @@
     color: #6c757d;
   }
 
-  /* Referral link styling */
-  .referral-link {
+  /* Worker link styling */
+  .worker-link {
     color: var(--primary-color, #007bff);
     text-decoration: none;
     font-weight: 500;
     transition: color 0.2s ease;
   }
 
-  .referral-link:hover {
+  .worker-link:hover {
     color: var(--primary-hover-color, #0056b3);
     text-decoration: underline;
   }

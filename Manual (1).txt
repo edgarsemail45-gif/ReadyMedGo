@@ -25,22 +25,22 @@ A physical location or worksite where employees work. Sites are linked to specif
 
 Referrer
 
-A user (e.g. site manager, safety officer) who creates referrals for employees to complete the screening tool. Referrers see the dashboard for their own company and can view referral history, resend links, or download reports.
+A user (e.g. site manager, safety officer) who creates workers for employees to complete the screening tool. Referrers see the dashboard for their own company and can view worker history, resend links, or download reports.
 
 
-Referral 
+Worker 
 
-A record that links an employee to a screening event. Referrals can be created manually by a referrer or triggered via reusable access codes. Each referral includes the employee’s name, site, and a one-time access link or code.
+A record that links an employee to a screening event. Workers can be created manually by a referrer or triggered via reusable access codes. Each worker includes the employee's name, site, and a one-time access link or code.
 
 
 Employee
 
-The person being screened. They receive a referral link or code, complete the medication declaration tool, and may have a report generated based on their answers. Employees do not have login accounts.
+The person being screened. They receive a worker link or code, complete the medication declaration tool, and may have a report generated based on their answers. Employees do not have login accounts.
 
 
 Clinician
 
-A user who reviews submitted referrals requiring clinical judgement. Clinicians may access flagged reports or high-severity results, and may follow up with additional action.
+A user who reviews submitted workers requiring clinical judgement. Clinicians may access flagged reports or high-severity results, and may follow up with additional action.
 
 
 Drug
@@ -65,12 +65,12 @@ A relationship between two or more drugs that may increase medical risk. These a
 
 Report
 
-A generated document (PDF or DOCX) that summarises the employee’s responses and assesses their fitness for work. The report is emailed and stored in the referral record.
+A generated document (PDF or DOCX) that summarises the employee's responses and assesses their fitness for work. The report is emailed and stored in the worker record.
 
 
 Access Code
 
- A 6-digit code given to an employee to open their screening tool. It may be generated automatically when a referral is created or tied to a reusable client code. There are two types of access codes: Individual Referral Codes and Company-Wide Access Codes. Individual Referral Codes are Unique 6-digit codes generates for each referral. Company-Wide Access Codes are reusable codes that allow employees to self-register and complete assessments.
+ A 6-digit code given to an employee to open their screening tool. It may be generated automatically when a worker is created or tied to a reusable client code. There are two types of access codes: Individual Worker Codes and Company-Wide Access Codes. Individual Worker Codes are Unique 6-digit codes generates for each worker. Company-Wide Access Codes are reusable codes that allow employees to self-register and complete assessments.
 
 
 Admin
@@ -117,7 +117,7 @@ Dashboard Page
 
 1.1.3.	Accessing Tool via Company-Wide Access Code
 1.1.3.1.	Purpose
-This section describes how referrals can access the medication assessment tool using a company-wide access code without needing a user account.
+This section describes how workers can access the medication assessment tool using a company-wide access code without needing a user account.
 
 1.1.3.2.	Prerequisites
 - You must have a valid company-wide access code from your employer
@@ -152,16 +152,16 @@ Step 4 — Consent and Assessment
 4.	Complete the medication assessment form
 5.	Submit your response
 
-**Note:** Company-wide access codes are reusable and allow multiple employees to complete assessments. Each employee creates their own referral record when they submit the form.
+**Note:** Company-wide access codes are reusable and allow multiple employees to complete assessments. Each employee creates their own worker record when they submit the form.
 
-**Important Caveat - Multiple Access by Same Person:** If the same person needs to access the tool multiple times (e.g., for follow-up assessments months later), they can use the company-wide access code again. The system will automatically detect if they already have a referral record by matching their first name, last name, and date of birth. If a match is found, the system will reuse their existing referral record and create a new history entry instead of creating a duplicate referral. This ensures data consistency while allowing legitimate repeat access for ongoing medical assessments.
+**Important Caveat - Multiple Access by Same Person:** If the same person needs to access the tool multiple times (e.g., for follow-up assessments months later), they can use the company-wide access code again. The system will automatically detect if they already have a worker record by matching their first name, last name, and date of birth. If a match is found, the system will reuse their existing worker record and create a new history entry instead of creating a duplicate worker. This ensures data consistency while allowing legitimate repeat access for ongoing medical assessments.
 
-1.1.4 Accessing Tool via Individual Referral Code
+1.1.4 Accessing Tool via Individual Worker Code
 1.1.4.1.	Purpose
-This section describes how referrals can access the medication assessment tool using an individual referral code
+This section describes how workers can access the medication assessment tool using an individual worker code
 
 1.1.4.2.	Prerequisites
-- You must have a valid referral created on your behalf
+- You must have a valid worker created on your behalf
 - The code should be provided to you either by email or directly by company contact
 
 1.1.4.3.	Steps
@@ -182,20 +182,20 @@ Step 4 — Consent and Assessment
 4.	Complete the medication assessment form
 5.	Submit your response
 
-**Note:** Individual referral access codes are reusable only reusable if a referral's tool access is reset from the Dashboard page. They are also subject to change should the referrer resend the referral the email containing their access link and access code -- this can cause both of them to regenerate.
+**Note:** Individual worker access codes are reusable only reusable if a worker's tool access is reset from the Dashboard page. They are also subject to change should the referrer resend the worker the email containing their access link and access code -- this can cause both of them to regenerate.
 
-1.1.5. Accessing Tool via Individual Referral Link
+1.1.5. Accessing Tool via Individual Worker Link
 1.1.5.1.	Purpose
-This section describes how referrals can access the medication assessment tool using an individual referral link
+This section describes how workers can access the medication assessment tool using an individual worker link
 
 1.1.5.2.	Prerequisites
-- You must have a valid referral created on your behalf
+- You must have a valid worker created on your behalf
 - The link should be provided to you by email
 
 1.1.5.3.	Steps
 Step 1 — Access the Public Home Page
 1.	Open a supported web browser
-2.	Open your personal email inbox (ensure this is the one registered with your referral record.)
+2.	Open your personal email inbox (ensure this is the one registered with your worker record.)
 3.	Navigate to recent email with subject "Your Medication Assessment Tool Link"
 4.	Open email and click directly on access link
 
@@ -217,30 +217,30 @@ This section outlines the available user roles in ReadyMedGo and the system perm
 Access Scope: 
 -	Limited to companies assigned to the provider via the system’s provider-client mapping.
 Capabilities:
--	View, create, edit, and archive referrals related to all client companies.
+-	View, create, edit, and archive workers related to all client companies.
 -	View and archive history records related to all client companies.
--	View reports related to all referrals
+-	View reports related to all workers
 -	View clinical cases
 
 1.2.2.2.	Administrator
 Access Scope:
 -	All records
 Capabilities:
--	View, create, edit, and archive referrals related to all client companies.
+-	View, create, edit, and archive workers related to all client companies.
 -	View, create, edit, and archive sites related to all client companies.
 -	View, create, edit, and archive all client companies.
 -	View, create, edit and archive users related to all client companies.
 -	View and archive history records related to all client companies.
 -	Access and search the audit log
 -	Configure branding and email (SMTP) settings
--	View reports related to all referrals
+-	View reports related to all workers
 -	View clinical cases
 
 1.2.2.3.	Referrer
 Access Scope: 
 -	Limited to their assigned company only.
 Capabilities:
--	View, create, edit, and archive referrals belonging to assigned company.
+-	View, create, edit, and archive workers belonging to assigned company.
 -	View and archive history records belonging to assigned company
 -	Access generated reports for their employees
 -	Cannot access users, companies, sites, email settings, xero settings or branding settings
@@ -696,21 +696,21 @@ While impersonating another user:
 -	Investigating reported issues from a user's perspective
 
 
-3.	Creating and Managing Referrals
-3.1.	Creating a New Referral
+3.	Creating and Managing Workers
+3.1.	Creating a New Worker
 3.1.1.	Purpose
-To guide Referrers and Admins through submitting a new referral for an employee to complete a medication declaration form.
+To guide Referrers and Admins through submitting a new worker for an employee to complete a medication declaration form.
 3.1.2.	Prerequisites
 -	You must be logged in as a Referrer or Admin.
 -	Your user must be linked to a client company.
 -	If using reusable codes (e.g. for client-managed access), the code must be pre-configured.
 
 3.1.3.	Steps
-Step 1 — Open the Referral Form
-1.	From the Dashboard, click the "New Referral" button (located at the top right of the referrals table).
-2.	A referral form will appear with the title "Generate Referral".
+Step 1 — Open the Worker Form
+1.	From the Dashboard, click the "New Worker" button (located at the top right of the workers table).
+2.	A worker form will appear with the title "Generate Worker".
 
-Step 2 — Complete Referral Details
+Step 2 — Complete Worker Details
 -	Fill in the following fields:
 -	**Email** (required - employee's email address)
 -	First Name (optional - employee's first name)
@@ -732,33 +732,33 @@ Step 3 — Enable Optional Email Delivery
 1.	Below the form, check the box labelled “Send access code to employee via email” if you wish to notify the employee automatically.
 2.	Enter the employee’s email address if prompted.
 
-Step 4 — Submit the Referral
-1.	Click "Create Referral".
-2.	A confirmation message will appear. The referral will be added to the referrals dashboard.
+Step 4 — Submit the Worker
+1.	Click "Create Worker".
+2.	A confirmation message will appear. The worker will be added to the workers dashboard.
 
 **Company-Wide Access Codes (Reusable Client Codes)**
-Some organisations use reusable access codes (e.g., "THIESS-2043") instead of creating individual referrals for each employee. This approach allows for streamlined employee access and self-registration.
+Some organisations use reusable access codes (e.g., "THIESS-2043") instead of creating individual workers for each employee. This approach allows for streamlined employee access and self-registration.
 
 **How It Works:**
 1. **Admin Setup**: Administrators configure a company with a reusable access code
 2. **Employee Access**: Employees enter the code on the public home page
 3. **Self-Registration**: Employees fill out their own details (name, DOB, role, email)
-4. **Automatic Referral Creation**: System creates a referral record when the form is submitted
+4. **Automatic Worker Creation**: System creates a worker record when the form is submitted
 5. **Assessment Completion**: Employee completes the medication assessment and consent process
 6. **Report Generation**: Report is automatically generated and sent to company referrers
 
 **Benefits:**
-- No need to create individual referrals for each employee
+- No need to create individual workers for each employee
 - Employees can access the tool at their convenience
 - Streamlined onboarding process for large workforces
-- Automatic referral record creation and tracking
+- Automatic worker record creation and tracking
 - Site information can be added later by administrators if needed
 
-3.2.	Viewing and Managing Referrals
+3.2.	Viewing and Managing Workers
 3.2.1.	Purpose
-To explain how users can monitor, search, and take action on referrals via the dashboard.
+To explain how users can monitor, search, and take action on workers via the dashboard.
 3.2.2.	Dashboard Overview
-After logging in, the Dashboard displays a table of all referrals associated with your client/company.
+After logging in, the Dashboard displays a table of all workers associated with your client/company.
 
 **Core Columns:**
 -	Employee Name
@@ -796,34 +796,34 @@ This dual display allows referrers to quickly understand both the employee's fit
 2.	Results will update in real-time.
 
 
-3.2.4.	Referral Status Definitions
--	Pending: The referral has been created but not yet used.
+3.2.4.	Worker Status Definitions
+-	Pending: The worker has been created but not yet used.
 -	Submitted: The employee has completed the form.
--	Locked: The referral has been submitted and access is now disabled.
+-	Locked: The worker has been submitted and access is now disabled.
 -	Requires Review: The report was escalated for clinician review.
--	Archived: Referral is no longer active or has been soft-deleted.
+-	Archived: Worker is no longer active or has been soft-deleted.
 
 Resending or Refilling Access
 -	To resend the access email:
-1.	Locate the referral row.
+1.	Locate the worker row.
 2.	Click the Resend or Envelope icon.
 3.	A new email will be sent to the stored address.
 
--	To reset a used referral (if allowed):
+-	To reset a used worker (if allowed):
 4.	Click the Reset Use or Unlock button.
 5.	Confirm in the popup modal.
 
-The referral can now be used again.
+The worker can now be used again.
 
-3.2.5.	Referral Deletion and Data Management
+3.2.5.	Worker Deletion and Data Management
 3.2.5.1.	Purpose
-To explain how referrals are removed from the system and what happens to associated data when a referral is deleted.
+To explain how workers are removed from the system and what happens to associated data when a worker is deleted.
 
 3.2.5.2.	Deletion Process
-When a referral is deleted from the system:
--	The referral is removed from your active dashboard and search results
--	The referral's access code is permanently disabled and cannot be used again
--	The referral is archived in the system for compliance and audit purposes
+When a worker is deleted from the system:
+-	The worker is removed from your active dashboard and search results
+-	The worker's access code is permanently disabled and cannot be used again
+-	The worker is archived in the system for compliance and audit purposes
 -	All associated data (assessments, reports, approvals) remains intact but hidden
 
 3.2.5.3.	What Happens to Associated Data
@@ -850,29 +850,29 @@ The system preserves data even after referral deletion to:
 -	Preserve the complete case history for legal or medical review
 
 3.2.5.5.	Deletion Confirmation
-Before a referral is deleted, the system displays a confirmation dialog:
--	Shows the referral details (employee name, company, creation date)
--	Warns that the action will remove the referral from active view
+Before a worker is deleted, the system displays a confirmation dialog:
+-	Shows the worker details (employee name, company, creation date)
+-	Warns that the action will remove the worker from active view
 -	Explains that associated data will be preserved but hidden
 -	Requires explicit confirmation to proceed
 
 3.2.5.6.	Recovery and Access
 After deletion:
--	The referral cannot be restored to active status
+-	The worker cannot be restored to active status
 -	Associated assessment data remains accessible through the History page
 -	Generated reports can still be downloaded if needed
 -	All data is preserved for compliance and audit purposes
 
-**Note:** Deletion is designed to remove referrals from active management while preserving all associated data for compliance, audit, and potential future reference. This ensures data integrity while maintaining regulatory compliance.
+**Note:** Deletion is designed to remove workers from active management while preserving all associated data for compliance, audit, and potential future reference. This ensures data integrity while maintaining regulatory compliance.
 
 4.	Employee Self-Submission
 4.1.	Purpose
-To guide employees through accessing and completing their medication declaration form after receiving a referral.
+To guide employees through accessing and completing their medication declaration form after receiving a worker.
 4.2.	Accessing the Tool
 4.2.1.	Access Method A — Via Emailed Link
 1.	Open your email inbox.
 2.	Find the message with the subject “Your ReadyMedGo Tool Link”.
-3.	Click the referral link provided in the email.
+3.	Click the worker link provided in the email.
 4.	The link will open in your web browser and take you directly to your declaration form.
 
 4.2.2.	Access Method B — Via Access Code
@@ -880,7 +880,7 @@ To guide employees through accessing and completing their medication declaration
 2.	Enter the access code provided by your site contact or employer.
 3.	Click "Submit Access Code".
 
-**For Individual Referral Codes (6-digit):**
+**For Individual Worker Codes (6-digit):**
 - Enter the 6-digit code and click "Submit Access Code"
 - You will be taken directly to your medication assessment form
 

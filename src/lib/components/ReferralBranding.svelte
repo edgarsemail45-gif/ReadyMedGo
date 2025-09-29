@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { referralBrandingStore } from '$lib/stores/brandingStore';
+  import { workerBrandingStore } from '$lib/stores/brandingStore';
   
   export let accessCode: string | null = null;
   export let baseUrl: string = '';
@@ -10,11 +10,11 @@
   
   onMount(() => {
     // Subscribe to branding store changes
-    unsubscribe = referralBrandingStore.subscribe((state) => {
+    unsubscribe = workerBrandingStore.subscribe((state) => {
       if (state.css && !styleElement) {
         // Create style element and inject CSS
         styleElement = document.createElement('style');
-        styleElement.id = 'referral-branding-css';
+        styleElement.id = 'worker-branding-css';
         styleElement.textContent = state.css;
         document.head.appendChild(styleElement);
       } else if (!state.css && styleElement) {
@@ -26,7 +26,7 @@
     
     // Fetch branding if we have an access code
     if (accessCode && baseUrl) {
-      referralBrandingStore.fetchReferralBranding(accessCode, baseUrl);
+      workerBrandingStore.fetchWorkerBranding(accessCode, baseUrl);
     }
   });
   
@@ -36,10 +36,10 @@
   });
   
   // Watch for access code changes
-  $: if (accessCode && baseUrl) {
-    referralBrandingStore.fetchReferralBranding(accessCode, baseUrl);
-  } else if (!accessCode) {
-    referralBrandingStore.clear();
+  $:     if (accessCode && baseUrl) {
+      workerBrandingStore.fetchWorkerBranding(accessCode, baseUrl);
+    } else if (!accessCode) {
+    workerBrandingStore.clear();
   }
 </script>
 

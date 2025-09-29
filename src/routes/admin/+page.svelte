@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fade, fly } from 'svelte/transition';
+  import { fade, fly, scale } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
 
@@ -48,6 +49,10 @@ let editingUserForCompany: any = null;
   let showAlertModal = false;
   let alertMessage = '';
 
+  // Branding confirmation modal state
+  let showBrandingConfirmModal = false;
+  let pendingUserData: any = null;
+
   // Loading states for buttons
   let isSavingUser = false;
   let isUpdatingCompany = false;
@@ -68,7 +73,7 @@ let editingUserForCompany: any = null;
     company_id: number; 
     usage: number; 
     user_count: number; 
-    referral_count: number; 
+    worker_count: number; 
     created_at: string | null; 
     parent_company_id: number | null; 
     parent_company_name: string | null;
@@ -76,7 +81,7 @@ let editingUserForCompany: any = null;
     category: string;
     approval_required_for_retest: boolean;
     approval_required_for_consult: boolean;
-    send_report_to_referral: boolean;
+    send_report_to_worker: boolean;
   }
   let companies: CompanyRow[] = [];
   let providerClients: string[] = [];
@@ -90,7 +95,7 @@ let editingUserForCompany: any = null;
   let editCompanyParentSuggestions: string[] = [];
   let editCompanyApprovalRequired = false;
   let editCompanyConsultApprovalRequired = false;
-  let editCompanySendReportToReferral = false;
+  let editCompanySendReportToWorker = false;
 
   // Filter state
   let showCompanyFilterModal = false;
@@ -106,8 +111,8 @@ let editingUserForCompany: any = null;
     usage_max: '',
     user_count_min: '',
     user_count_max: '',
-    referral_count_min: '',
-    referral_count_max: '',
+    worker_count_min: '',
+    worker_count_max: '',
     created_at_from: '',
     created_at_to: '',
     parent_company: ''
@@ -296,9 +301,9 @@ function sortCompaniesBy(column: string) {
     companies = [...companies].sort((a, b) => {
       return companySortAscending ? a.user_count - b.user_count : b.user_count - a.user_count;
     });
-  } else if (column === 'referral_count') {
+  } else if (column === 'worker_count') {
     companies = [...companies].sort((a, b) => {
-      return companySortAscending ? a.referral_count - b.referral_count : b.referral_count - a.referral_count;
+      return companySortAscending ? a.worker_count - b.worker_count : b.worker_count - a.worker_count;
     });
   } else if (column === 'created_at') {
     companies = [...companies].sort((a, b) => {
@@ -527,7 +532,7 @@ async function fetchCompanies() {
       company_id: row.id,
       usage: row.usage,
       user_count: row.user_count,
-      referral_count: row.referral_count,
+      worker_count: row.worker_count,
       created_at: row.created_at,
       parent_company_id: row.parent_company_id,
       parent_company_name: row.parent_company_name,
@@ -535,7 +540,7 @@ async function fetchCompanies() {
       category: row.category,
       approval_required_for_retest: row.approval_required_for_retest,
       approval_required_for_consult: row.approval_required_for_consult,
-      send_report_to_referral: row.send_report_to_referral
+      send_report_to_worker: row.send_report_to_worker
     }));
   } catch (err) {
     console.error('Error fetching companies:', err);
@@ -746,6 +751,22 @@ async function fetchCompanies() {
         return;
       }
 
+      // Check if this is a new user (no id) and if company has branding
+      if (!editBuffer.id && editBuffer.company) {
+        const hasBranding = await checkCompanyBranding(editBuffer.company);
+        if (!hasBranding) {
+          // Store the user data and show confirmation modal
+          pendingUserData = { ...editBuffer };
+          showBrandingConfirmModal = true;
+          return;
+        }
+      }
+
+      // Proceed with saving
+      await proceedWithUserSave();
+    }
+
+    async function proceedWithUserSave() {
       // Set loading state
       isSavingUser = true;
 
@@ -1189,8 +1210,8 @@ async function fetchCompanies() {
       if (companyFilters.usage_max && comp.usage > parseInt(companyFilters.usage_max)) return false;
       if (companyFilters.user_count_min && comp.user_count < parseInt(companyFilters.user_count_min)) return false;
       if (companyFilters.user_count_max && comp.user_count > parseInt(companyFilters.user_count_max)) return false;
-      if (companyFilters.referral_count_min && comp.referral_count < parseInt(companyFilters.referral_count_min)) return false;
-      if (companyFilters.referral_count_max && comp.referral_count > parseInt(companyFilters.referral_count_max)) return false;
+      if (companyFilters.worker_count_min && comp.worker_count < parseInt(companyFilters.worker_count_min)) return false;
+      if (companyFilters.worker_count_max && comp.worker_count > parseInt(companyFilters.worker_count_max)) return false;
       if (companyFilters.created_at_from && comp.created_at && new Date(comp.created_at) < new Date(companyFilters.created_at_from)) return false;
       if (companyFilters.created_at_to && comp.created_at && new Date(comp.created_at) > new Date(companyFilters.created_at_to)) return false;
       if (companyFilters.parent_company && !comp.parent_company_name?.toLowerCase().includes(companyFilters.parent_company.toLowerCase())) return false;
@@ -1241,8 +1262,8 @@ async function fetchCompanies() {
       usage_max: '',
       user_count_min: '',
       user_count_max: '',
-      referral_count_min: '',
-      referral_count_max: '',
+      worker_count_min: '',
+      worker_count_max: '',
       created_at_from: '',
       created_at_to: '',
       parent_company: ''
@@ -1255,6 +1276,21 @@ async function fetchCompanies() {
   function showAlert(message: string) {
     alertMessage = message;
     showAlertModal = true;
+  }
+
+  // Check if company has branding settings
+  async function checkCompanyBranding(companyName: string): Promise<boolean> {
+    try {
+      const res = await fetch(`${BASE_URL}/api/checkCompanyBranding?company=${encodeURIComponent(companyName)}`, { 
+        credentials: 'include' 
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      return data.hasBranding || false;
+    } catch (err) {
+      console.error('Error checking company branding:', err);
+      return false;
+    }
   }
 
   function clearSiteFilters() {
@@ -1288,6 +1324,27 @@ async function fetchCompanies() {
     filteredUsers = [...allUsers];
     showUserFilterModal = false;
   }
+
+  // Branding confirmation modal functions
+  function confirmCreateUserWithoutBranding() {
+    if (pendingUserData) {
+      editBuffer = { ...pendingUserData };
+      pendingUserData = null;
+      showBrandingConfirmModal = false;
+      proceedWithUserSave();
+    }
+  }
+
+  function cancelCreateUserWithoutBranding() {
+    pendingUserData = null;
+    showBrandingConfirmModal = false;
+  }
+
+  function goToBrandingSettings() {
+    if (pendingUserData) {
+      window.location.href = '/admin/branding-settings';
+    }
+  }
 </script>
 
 <!-- TOP BAR -->
@@ -1307,7 +1364,7 @@ async function fetchCompanies() {
           More ▼
         </button>
         {#if showMoreMenu}
-          <div class="more-dropdown">
+          <div class="more-dropdown" in:fly={{ y: -20, duration: 250, easing: cubicOut }} out:fly={{ y: -20, duration: 200, easing: cubicOut }}>
             {#if user.category === 'admin' && user.company_category === 'platform'}
               <button class="dropdown-item" on:click={() => { window.location.href = '/admin/drugs-not-found'; closeMoreMenu(); }}>
                 Drugs Not Found
@@ -1556,7 +1613,7 @@ async function fetchCompanies() {
                 </span>
               </td>
               <td class="button-cell">
-                <button class="button small" on:click={() => activeSite = site}>Actions</button>
+                <button class="button small" on:click={() => activeSite = site}>⋯</button>
               </td>
             </tr>
           {/each}
@@ -1647,7 +1704,7 @@ async function fetchCompanies() {
                <td><input type="checkbox" disabled checked={u.two_factor_enabled} /></td>
                <td><input type="checkbox" disabled checked={u.is_approver} /></td>
                <td><input type="checkbox" disabled checked={u.notify_of_approvals} /></td>
-               <td class="button-cell"><button class="button small" on:click={() => activeActionUser = u}>Actions</button></td>
+               <td class="button-cell"><button class="button small" on:click={() => activeActionUser = u}>⋯</button></td>
              </tr>
            {/each}
          </tbody>
@@ -1706,8 +1763,8 @@ async function fetchCompanies() {
             <th on:click={() => sortCompaniesBy('user_count')} class="sortable typo-body" data-sort={companySortColumn === 'user_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
               Users
             </th>
-            <th on:click={() => sortCompaniesBy('referral_count')} class="sortable typo-body" data-sort={companySortColumn === 'referral_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
-              Referrals
+            <th on:click={() => sortCompaniesBy('worker_count')} class="sortable typo-body" data-sort={companySortColumn === 'worker_count' ? (companySortAscending ? 'asc' : 'desc') : ''}>
+              Workers
             </th>
             <th on:click={() => sortCompaniesBy('created_at')} class="sortable typo-body" data-sort={companySortColumn === 'created_at' ? (companySortAscending ? 'asc' : 'desc') : ''}>
               Created
@@ -1717,7 +1774,7 @@ async function fetchCompanies() {
             </th>
             <th class="typo-body">Retest Approval</th>
             <th class="typo-body">Consult Approval</th>
-            <th class="typo-body">Send Report to Referral</th>
+            <th class="typo-body">Send Report to Worker</th>
             <th class="typo-body button-cell"></th>
           </tr>
         </thead>
@@ -1729,7 +1786,7 @@ async function fetchCompanies() {
               <td class="typo-body">{comp.category || '-'}</td>
               <td class="typo-body">{comp.usage}</td>
               <td class="typo-body">{comp.user_count}</td>
-              <td class="typo-body">{comp.referral_count}</td>
+              <td class="typo-body">{comp.worker_count}</td>
               <td class="typo-body">
                 {comp.created_at ? new Date(comp.created_at).toLocaleDateString() : '-'}
               </td>
@@ -1743,10 +1800,10 @@ async function fetchCompanies() {
                 {comp.approval_required_for_consult ? 'Yes' : 'No'}
               </td>
               <td class="typo-body">
-                {comp.send_report_to_referral ? 'Yes' : 'No'}
+                {comp.send_report_to_worker ? 'Yes' : 'No'}
               </td>
               <td class="button-cell">
-                <button class="button small" on:click={() => activeCompany = comp}>Actions</button>
+                <button class="button small" on:click={() => activeCompany = comp}>⋯</button>
               </td>
              </tr>
            {/each}
@@ -1839,8 +1896,8 @@ async function fetchCompanies() {
 {/if}
 
 {#if activeActionUser}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+  <div class="modal-backdrop" in:fade out:fade on:click={() => activeActionUser = null}>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
       <h3>User Actions</h3>
       <p><strong>{activeActionUser.first_name} {activeActionUser.last_name}</strong></p>
 
@@ -1870,8 +1927,8 @@ async function fetchCompanies() {
 {/if}
 
 {#if activeCompany}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+  <div class="modal-backdrop" in:fade out:fade on:click={() => activeCompany = null}>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
       <h3>Company Actions</h3>
       <p><strong>{activeCompany.company}</strong></p>
       <div class="modal-buttons" style="flex-direction: column; align-items: stretch;">
@@ -1883,7 +1940,7 @@ async function fetchCompanies() {
           editCompanyParentSearch = activeCompany.parent_company_name || '';
           editCompanyApprovalRequired = activeCompany.approval_required_for_retest || false;
           editCompanyConsultApprovalRequired = activeCompany.approval_required_for_consult || false;
-          editCompanySendReportToReferral = activeCompany.send_report_to_referral === true; // Default to false if not set
+          editCompanySendReportToWorker = activeCompany.send_report_to_worker === true; // Default to false if not set
           showEditCompanyModal = true; 
         }}>Edit Company</button>
         <button class="button small danger" on:click={() => { if (!activeCompany) return; confirmDeleteCompany(activeCompany.company); activeCompany = null; }}>Delete Company</button>
@@ -1969,10 +2026,10 @@ async function fetchCompanies() {
        </div>
        
        <div class="form-group">
-         <label class="input-label" for="edit-company-send-report">Send Report to Referral</label>
+         <label class="input-label" for="edit-company-send-report">Send Report to Worker</label>
          <div class="checkbox-field">
            <label class="checkbox-label">
-             <input id="edit-company-send-report" type="checkbox" bind:checked={editCompanySendReportToReferral} />
+             <input id="edit-company-send-report" type="checkbox" bind:checked={editCompanySendReportToWorker} />
              <span class="checkbox-text">Send assessment report to the person who took the test</span>
            </label>
          </div>
@@ -1995,7 +2052,7 @@ async function fetchCompanies() {
                  parentCompanyId: editCompanyParentId,
                  approvalRequiredForRetest: editCompanyApprovalRequired,
                  approvalRequiredForConsult: editCompanyConsultApprovalRequired,
-                 sendReportToReferral: editCompanySendReportToReferral
+                 sendReportToWorker: editCompanySendReportToWorker
                })
              });
              if (!res.ok) {
@@ -2011,7 +2068,7 @@ async function fetchCompanies() {
                parent_company_id: editCompanyParentId,
                approval_required_for_retest: editCompanyApprovalRequired,
                approval_required_for_consult: editCompanyConsultApprovalRequired,
-               send_report_to_referral: editCompanySendReportToReferral
+               send_report_to_worker: editCompanySendReportToWorker
              } : c);
              
              // Also update filteredCompanies if it exists
@@ -2021,7 +2078,7 @@ async function fetchCompanies() {
                parent_company_id: editCompanyParentId,
                approval_required_for_retest: editCompanyApprovalRequired,
                approval_required_for_consult: editCompanyConsultApprovalRequired,
-               send_report_to_referral: editCompanySendReportToReferral
+               send_report_to_worker: editCompanySendReportToWorker
              } : c);
              
              showEditCompanyModal = false;
@@ -2091,8 +2148,8 @@ async function fetchCompanies() {
 {/if}
 
 {#if activeSite}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+  <div class="modal-backdrop" in:fade out:fade on:click={() => activeSite = null}>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
       <h3>Site Actions</h3>
       <p><strong>{activeSite.name}</strong></p>
       <div class="modal-buttons" style="flex-direction: column; align-items: stretch;">
@@ -2205,12 +2262,12 @@ async function fetchCompanies() {
           <input class="input-base typo-body" type="number" bind:value={companyFilters.user_count_max} placeholder="Max users" />
         </div>
         <div class="form-group">
-          <label class="filter-label">Referrals Min</label>
-          <input class="input-base typo-body" type="number" bind:value={companyFilters.referral_count_min} placeholder="Min referrals" />
+          <label class="filter-label">Workers Min</label>
+          <input class="input-base typo-body" type="number" bind:value={companyFilters.worker_count_min} placeholder="Min workers" />
         </div>
         <div class="form-group">
-          <label class="filter-label">Referrals Max</label>
-          <input class="input-base typo-body" type="number" bind:value={companyFilters.referral_count_max} placeholder="Max referrals" />
+          <label class="filter-label">Workers Max</label>
+          <input class="input-base typo-body" type="number" bind:value={companyFilters.worker_count_max} placeholder="Max workers" />
         </div>
         <div class="form-group">
           <label class="filter-label">Created From</label>
@@ -2362,6 +2419,35 @@ async function fetchCompanies() {
       <p>{alertMessage}</p>
       <div class="modal-buttons">
         <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- BRANDING CONFIRMATION MODAL -->
+{#if showBrandingConfirmModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>⚠️ Company Branding Not Set</h3>
+      <p>
+        The company <strong>{pendingUserData?.company}</strong> does not have custom branding configured yet.
+      </p>
+      <p>
+        Users created for this company will see the default ReadyMedGo branding instead of the company's custom colors and logo.
+      </p>
+      <p>
+        Would you like to:
+      </p>
+      <div class="modal-buttons" style="flex-direction: column; align-items: stretch; gap: 0.5rem;">
+        <button class="button small" on:click={goToBrandingSettings}>
+          Set Up Branding First
+        </button>
+        <button class="button small" on:click={confirmCreateUserWithoutBranding}>
+          Create User Anyway
+        </button>
+        <button class="button small" on:click={cancelCreateUserWithoutBranding}>
+          Cancel
+        </button>
       </div>
     </div>
   </div>
@@ -2758,7 +2844,7 @@ async function fetchCompanies() {
      text-align: center;
    }
 
-   .companies-table-section .employer-table th:nth-child(6), /* Referrals */
+   .companies-table-section .employer-table th:nth-child(6), /* Workers */
    .companies-table-section .employer-table td:nth-child(6) {
      width: 100px;
      text-align: center;
@@ -2786,7 +2872,7 @@ async function fetchCompanies() {
      text-align: center;
    }
 
-   .companies-table-section .employer-table th:nth-child(11), /* Send Report to Referral */
+   .companies-table-section .employer-table th:nth-child(11), /* Send Report to Worker */
    .companies-table-section .employer-table td:nth-child(11) {
      width: 150px;
      text-align: center;
@@ -2847,6 +2933,40 @@ async function fetchCompanies() {
     background: #f5f5f5 !important;
   }
 
+  /* Compact modal styling for all modals */
+  .modal-window .form-group {
+    margin-bottom: 0.8rem;
+  }
+
+  .modal-window .input-base {
+    height: 28px;
+    padding: 4px 6px;
+    font-size: 0.8rem;
+  }
+
+  .modal-window .input-label {
+    font-size: 0.75rem;
+    margin-bottom: 0.2rem;
+  }
+
+  .modal-window .checkbox-field {
+    margin-top: 0.3rem;
+    gap: 0.4rem;
+  }
+
+  .modal-window .checkbox-text {
+    font-size: 0.8rem;
+  }
+
+  .modal-buttons {
+    margin-top: 0.8rem;
+  }
+
+  .modal-buttons .button {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
   /* User edit modal 2-column layout */
   .user-edit-modal {
     max-width: 800px !important;
@@ -2855,8 +2975,8 @@ async function fetchCompanies() {
   .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1rem 1.5rem;
-    margin-bottom: 1.5rem;
+    gap: 0.8rem 1rem;
+    margin-bottom: 1rem;
   }
 
   .form-group-full {
@@ -2870,6 +2990,11 @@ async function fetchCompanies() {
   .user-edit-modal .checkbox-text {
     font-size: 0.8rem;
     line-height: 1.3;
+  }
+
+  /* Site and company modal compact styling */
+  .modal-window .form-group:last-child {
+    margin-bottom: 0;
   }
 
 </style>

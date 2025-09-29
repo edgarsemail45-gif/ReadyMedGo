@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 
-export interface ReferralBranding {
+export interface WorkerBranding {
   primary_colour?: string;
   primary_colour_hover?: string;
   primary_colour_dark?: string;
@@ -20,7 +20,7 @@ export interface ReferralBranding {
 }
 
 export interface BrandingStore {
-  branding: ReferralBranding | null;
+  branding: WorkerBranding | null;
   css: string | null;
   isLoading: boolean;
   error: string | null;
@@ -38,7 +38,7 @@ function createBrandingStore() {
     subscribe,
     
     // Set branding data
-    setBranding: (branding: ReferralBranding, css: string) => {
+    setBranding: (branding: WorkerBranding, css: string) => {
       set({ branding, css, isLoading: false, error: null });
     },
     
@@ -57,23 +57,23 @@ function createBrandingStore() {
       set({ branding: null, css: null, isLoading: false, error: null });
     },
     
-    // Fetch branding for a referral based on company context
-    fetchReferralBranding: async (accessCode: string, baseUrl: string) => {
+    // Fetch branding for a worker based on company context
+    fetchWorkerBranding: async (accessCode: string, baseUrl: string) => {
       update(state => ({ ...state, isLoading: true, error: null }));
       
       try {
-        // Determine if this is an access code or referral token
-        // Access codes are typically numeric, referral tokens are UUIDs
-        const isReferralToken = accessCode.includes('-') && accessCode.length > 20;
+        // Determine if this is an access code or worker token
+        // Access codes are typically numeric, worker tokens are UUIDs
+        const isWorkerToken = accessCode.includes('-') && accessCode.length > 20;
         
         let apiUrl;
-        if (isReferralToken) {
-          apiUrl = `${baseUrl}/api/referralCompany?ref=${accessCode}`;
+        if (isWorkerToken) {
+          apiUrl = `${baseUrl}/api/workerCompany?ref=${accessCode}`;
         } else {
-          apiUrl = `${baseUrl}/api/referralCompany?accessCode=${accessCode}`;
+          apiUrl = `${baseUrl}/api/workerCompany?accessCode=${accessCode}`;
         }
         
-        // Get the company context directly from the access code or referral token
+        // Get the company context directly from the access code or worker token
         const companyRes = await fetch(apiUrl);
         
         if (!companyRes.ok) {
@@ -83,7 +83,7 @@ function createBrandingStore() {
         const companyData = await companyRes.json();
         
         // Now fetch the branding for this company
-        const brandingRes = await fetch(`${baseUrl}/api/referralBranding?clientId=${companyData.clientId}`);
+        const brandingRes = await fetch(`${baseUrl}/api/workerBranding?clientId=${companyData.clientId}`);
         
         if (!brandingRes.ok) {
           throw new Error('Failed to fetch branding');
@@ -119,7 +119,7 @@ function createBrandingStore() {
         }
         
       } catch (error) {
-        console.error('Error fetching referral branding:', error);
+        console.error('Error fetching worker branding:', error);
         set({ 
           branding: null, 
           css: null, 
@@ -131,4 +131,4 @@ function createBrandingStore() {
   };
 }
 
-export const referralBrandingStore = createBrandingStore();
+export const workerBrandingStore = createBrandingStore();

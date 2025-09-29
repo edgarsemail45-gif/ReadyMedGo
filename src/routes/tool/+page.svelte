@@ -5,15 +5,15 @@
   import { getSeveritySummary } from '$lib/severityLogic';
   import { goto } from '$app/navigation';
   import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
-  import ReferralBranding from '$lib/components/ReferralBranding.svelte';
-  import { referralBrandingStore } from '$lib/stores/brandingStore';
+  import WorkerBranding from '$lib/components/WorkerBranding.svelte';
+  import { workerBrandingStore } from '$lib/stores/brandingStore';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
   let accessCode = '';
   let showCodeEntry = false;
-  let referralToken = '';
-  let referralContext: any = null;
+  let workerToken = '';
+  let workerContext: any = null;
   let isSubmitting = false;
   let showLoadingOverlay = false;
   let idToLevel: Record<number, number> = {};
@@ -26,7 +26,7 @@
     if (isSubmitting) return;
     isSubmitting = true;
     try {
-      await submitReferral();
+      await submitWorker();
     } finally {
       isSubmitting = false;
     }
@@ -95,7 +95,7 @@
 
   async function submitNewDrug() {
     try {
-      const payload = { name: newDrugName, submitted_by: referralContext?.referralId || null };
+      const payload = { name: newDrugName, submitted_by: workerContext?.workerId || null };
       const res = await fetch(`${BASE_URL}/api/drugsNotFound`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
       });
@@ -114,7 +114,7 @@
 
   async function tryAccessByCode() {
     if (!accessCode.trim()) { showAlert('Enter your access code.'); return; }
-    const res = await fetch(`${BASE_URL}/api/referralLoginByCode`, {
+    const res = await fetch(`${BASE_URL}/api/workerLoginByCode`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: accessCode.trim() })
     });
     if (!res.ok) { 
@@ -127,10 +127,10 @@
       showAlert(err.error || 'Error validating code'); 
       return; 
     }
-    referralContext = await res.json();
-    if (typeof referralContext.token === 'string') {
-      referralToken = referralContext.token;
-      sessionStorage.setItem('referralToken', referralToken);
+    workerContext = await res.json();
+    if (typeof workerContext.token === 'string') {
+      workerToken = workerContext.token;
+      sessionStorage.setItem('workerToken', workerToken);
       // Also store the access code for branding purposes
       sessionStorage.setItem('accessCode', accessCode.trim());
       await fetchAllDrugs();
@@ -158,8 +158,8 @@
     }
   }
 
-  async function submitReferral() {
-    if (!referralToken) { showAlert('No referral token.'); return; }
+  async function submitWorker() {
+    if (!workerToken) { showAlert('No worker token.'); return; }
     const anyUnset = selectedDrugs.some(d => d.recentUse == null);
     if (anyUnset) { showAlert('Please answer recent use for all drugs.'); return; }
 
@@ -187,14 +187,14 @@
       }));
 
       const payload = {
-        referralToken,
+        workerToken,
         pickedDrugs,
         responses: {} // no symptoms for level 0
       };
 
       console.log('🔍 Tool submission debug:', {
-        referralToken: referralToken,
-        hasReferralToken: !!referralToken,
+        workerToken: workerToken,
+        hasWorkerToken: !!workerToken,
         pickedDrugsLength: pickedDrugs.length
       });
 
@@ -207,7 +207,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-          credentials: 'omit' // <-- because referral submissions don't use cookies
+          credentials: 'omit' // <-- because worker submissions don't use cookies
         });
 
         if (!res.ok) {
@@ -226,7 +226,7 @@
     }
 
     sessionStorage.setItem('severityScore', String(level));
-    sessionStorage.setItem('referralToken', referralToken);
+    sessionStorage.setItem('workerToken', workerToken);
     sessionStorage.setItem('pickedDrugs', JSON.stringify(pickedDrugs));
     // Mark that user has completed the tool phase and is proceeding to questionnaire
     sessionStorage.setItem('toolCompleted', 'true');
@@ -312,19 +312,19 @@
     const accessCodeParam = p.get('accessCode');
 
     if (ref) {
-      referralToken = ref;
-      sessionStorage.setItem('referralToken', referralToken);
-      const r = await fetch(`${BASE_URL}/api/referralAuth?token=${referralToken}`);
+      workerToken = ref;
+      sessionStorage.setItem('workerToken', workerToken);
+      const r = await fetch(`${BASE_URL}/api/workerAuth?token=${workerToken}`);
       if (!r.ok) {
         if (r.status === 403) {
-          showAlert('This referral link has already been used or is expired.');
+          showAlert('This worker link has already been used or is expired.');
         } else {
           showAlert('Invalid link');
         }
         goto('/thankyou');
         return;
       }
-      referralContext = await r.json();
+      workerContext = await r.json();
       await fetchAllDrugs();
     } else if (accessCodeParam) {
       // Handle access code from consent page
@@ -333,23 +333,23 @@
       // Automatically try to authenticate with the access code
       await tryAccessByCode();
     } else {
-      // Check if there's a stored referral token from a previous session
-      const storedToken = sessionStorage.getItem('referralToken');
+      // Check if there's a stored worker token from a previous session
+      const storedToken = sessionStorage.getItem('workerToken');
       if (storedToken) {
         // Verify the stored token is still valid
-        const r = await fetch(`${BASE_URL}/api/referralAuth?token=${storedToken}`);
+        const r = await fetch(`${BASE_URL}/api/workerAuth?token=${storedToken}`);
         if (r.ok) {
-          referralToken = storedToken;
-          referralContext = await r.json();
+          workerToken = storedToken;
+          workerContext = await r.json();
           await fetchAllDrugs();
         } else {
           // Clear invalid stored token
-          sessionStorage.removeItem('referralToken');
+          sessionStorage.removeItem('workerToken');
           goto('/thankyou');
           return;
         }
       } else {
-        // No referral token and no access code - this shouldn't happen if coming from consent
+        // No worker token and no access code - this shouldn't happen if coming from consent
         // But let's redirect to home instead of thankyou for better UX
         goto('/');
         return;
@@ -365,11 +365,11 @@
 </script>
 
 
-  <!-- Apply referral branding if available -->
-  <ReferralBranding accessCode={accessCode} baseUrl={BASE_URL} />
+  <!-- Apply worker branding if available -->
+  <WorkerBranding accessCode={accessCode} baseUrl={BASE_URL} />
   
   <div class="container">
-    {#if !referralToken && showCodeEntry}
+    {#if !workerToken && showCodeEntry}
       <div class="code-entry">
         <input
         class="input-base access-input typo-body"
@@ -379,17 +379,17 @@
       />
         <button on:click={tryAccessByCode}>Access</button>
       </div>
-    {:else if !referralToken}
+    {:else if !workerToken}
       <button on:click={() => showCodeEntry = true}>Have an access code?</button>
     {/if}
 
     <button class="button absolute-top-left" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
     {#if showSuccessMessage}<div class="success-message"><p>Success!</p></div>{/if}
     
-    <!-- Dynamic header based on referral branding -->
-    {#if $referralBrandingStore.branding?.logoUrl}
+    <!-- Dynamic header based on worker branding -->
+    {#if $workerBrandingStore.branding?.logoUrl}
       <div class="tool-header">
-        <img src={$referralBrandingStore.branding.logoUrl} alt="Company Logo" class="company-logo" />
+        <img src={$workerBrandingStore.branding.logoUrl} alt="Company Logo" class="company-logo" />
       </div>
     {:else}
       <div class="tool-header">
@@ -397,11 +397,11 @@
       </div>
     {/if}
     
-    {#if referralToken}
-      <p class="typo-body referral-mode-message" style="color: var(--color-black);">
-        Referral mode active for {referralContext?.firstName || 'Employee'}.
-        {#if $referralBrandingStore.branding?.companyName}
-          <br><small>Company: {$referralBrandingStore.branding.companyName}</small>
+    {#if workerToken}
+      <p class="typo-body worker-mode-message" style="color: var(--color-black);">
+        Worker mode active for {workerContext?.firstName || 'Employee'}.
+        {#if $workerBrandingStore.branding?.companyName}
+          <br><small>Company: {$workerBrandingStore.branding.companyName}</small>
         {/if}
       </p>
     {/if}
@@ -474,7 +474,7 @@
 <div class="submit-section">
   <div class="buttons">
     <button on:click={() => {selectedDrugs = []; interactionResults = []; hasFetchedInteractions = false;}}>Clear</button>
-    {#if referralToken}<button on:click={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>{/if}
+    {#if workerToken}<button on:click={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>{/if}
   </div>
   
   {#if isSubmitting}

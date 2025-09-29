@@ -18,22 +18,23 @@
   let companySearchTerm = '';
   let activeActionEmployee: any = null;
   let activeReportsEmployee: Employee | null = null;
-  let editingReferralId: number | null = null;
-  let editReferralBuffer: any = {};
+  let editingWorkerId: number | null = null;
+  let editWorkerBuffer: any = {};
   let companySearch = '';
   let companySuggestions: string[] = [];
   let editingCompanyField: number | null = null;
   
   // Referrer selection variables
   let referrerOptions: any[] = [];
+  let referrerSuggestions: any[] = [];
   let showReferrerField = false;
 
   // Modal state for company editing
   let showCompanyModal = false;
   let companyModalSearch = '';
   let companyModalSuggestions: string[] = [];
-  let editingReferralForCompany: Employee | null = null;
-  let showReferralEditModal = false;
+  let editingWorkerForCompany: Employee | null = null;
+  let showWorkerEditModal = false;
   let showCreateSiteModal = false;
   let createSiteData = { name: '', company: '', address: '', city: '', state: '', postal_code: '' };
 
@@ -41,8 +42,8 @@
 
   let userData: any = null;
   
-  // Loading state for referral editing
-  let isSavingReferral = false;
+  // Loading state for worker editing
+  let isSavingWorker = false;
 
   interface AssessmentRow {
     id: number;
@@ -113,7 +114,7 @@
   let searchTerm = '';
   //let isAdminProvider = false;
   let showConfirmDelete = false;
-  let referralToDeleteToken: string | null = null;
+  let workerToDeleteToken: string | null = null;
   
   // Modal states
   let showAlertModal = false;
@@ -155,7 +156,7 @@
 onMount(async () => {
   try {
     await fetchAssessments();
-    await fetchReferralsWithAssessments();
+    await fetchWorkersWithAssessments();
     await fetchGeneratedReports();
 
     // Add click outside listener to hide suggestions
@@ -163,8 +164,8 @@ onMount(async () => {
       const target = e.target as HTMLElement;
       if (!target.closest('.company-input-wrapper') && !target.closest('.site-input-wrapper') && !target.closest('.suggestions')) {
         hideCompanySuggestions();
-        if (editReferralBuffer.site_suggestions) {
-          editReferralBuffer.site_suggestions = [];
+        if (editWorkerBuffer.site_suggestions) {
+          editWorkerBuffer.site_suggestions = [];
         }
       }
     });
@@ -175,50 +176,50 @@ onMount(async () => {
 
 
 
-function confirmDeleteReferral(token: string) {
-  referralToDeleteToken = token;
+function confirmDeleteWorker(token: string) {
+  workerToDeleteToken = token;
   showConfirmDelete = true;
 }
 
 
 
-async function deleteReferral() {
-  if (!referralToDeleteToken) return;
+async function deleteWorker() {
+  if (!workerToDeleteToken) return;
 
   try {
-    const res = await fetch(`${BASE_URL}/api/archiveReferral`, {
+    const res = await fetch(`${BASE_URL}/api/archiveWorker`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ token: referralToDeleteToken })
+      body: JSON.stringify({ token: workerToDeleteToken })
     });
 
     if (!res.ok) {
       const err = await res.json();
-      showAlert(err.error || 'Failed to delete referral');
+      showAlert(err.error || 'Failed to delete worker');
     } else {
       // Remove from both arrays and refresh data from server
-      employees = employees.filter(e => e.token !== referralToDeleteToken);
-      filteredEmployees = filteredEmployees.filter(e => e.token !== referralToDeleteToken);
+      employees = employees.filter(e => e.token !== workerToDeleteToken);
+      filteredEmployees = filteredEmployees.filter(e => e.token !== workerToDeleteToken);
       
       // Refresh data from server to ensure consistency
-      await fetchReferralsWithAssessments();
+      await fetchWorkersWithAssessments();
     }
   } catch (err) {
     console.error(err);
-    showAlert('Server error deleting referral');
+    showAlert('Server error deleting worker');
   } finally {
     showConfirmDelete = false;
-    referralToDeleteToken = null;
+    workerToDeleteToken = null;
   }
 }
 
 async function resetUses(token: string) {
   console.log('Reset button clicked for token:', token);
-  showConfirm('Are you sure you want to reset this referral\'s submission limit?', async () => {
+  showConfirm('Are you sure you want to reset this worker\'s submission limit?', async () => {
     console.log('Confirm dialog accepted, making API call...');
     try {
-      const res = await fetch(`${BASE_URL}/api/reactivateReferral`, {
+      const res = await fetch(`${BASE_URL}/api/reactivateWorker`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token })
@@ -235,7 +236,7 @@ async function resetUses(token: string) {
 
       console.log('Reset successful, refreshing data...');
       showAlert('Submission access has been reset.');
-      await fetchReferralsWithAssessments();
+      await fetchWorkersWithAssessments();
     } catch (error) {
       console.error('Error in resetUses:', error);
       showAlert('Network error occurred while resetting.');
@@ -273,9 +274,9 @@ async function loadAccessCode() {
     }, 2000);
   }
 
-  function startEditReferral(emp: Employee) {
-    editingReferralId = emp.id;
-    editReferralBuffer = { 
+  function startEditWorker(emp: Employee) {
+    editingWorkerId = emp.id;
+    editWorkerBuffer = { 
       first_name: emp.first_name,
       last_name: emp.last_name,
       role: emp.role,
@@ -287,92 +288,93 @@ async function loadAccessCode() {
     };
   }
 
-  function cancelEditReferral() {
-    editingReferralId = null;
-    editReferralBuffer = {};
-    showReferralEditModal = false;
-    editingReferralForCompany = null;
+  function cancelEditWorker() {
+    editingWorkerId = null;
+    editWorkerBuffer = {};
+    showWorkerEditModal = false;
+    editingWorkerForCompany = null;
   }
 
-  async function saveReferral() {
+  async function saveWorker() {
     // Prevent double-clicking
-    if (isSavingReferral) return;
+    if (isSavingWorker) return;
     
     // Validate required fields
-    if (!editReferralBuffer.first_name?.trim()) {
+    if (!editWorkerBuffer.first_name?.trim()) {
       showAlert('First name is required');
       return;
     }
-    if (!editReferralBuffer.last_name?.trim()) {
+    if (!editWorkerBuffer.last_name?.trim()) {
       showAlert('Last name is required');
       return;
     }
-    if (!editReferralBuffer.company?.trim()) {
+    if (!editWorkerBuffer.company?.trim()) {
       showAlert('Company is required');
       return;
     }
 
-    if (!editReferralBuffer.email?.trim()) {
+    if (!editWorkerBuffer.email?.trim()) {
       showAlert('Email is required');
       return;
     }
-    if (!editReferralBuffer.date_of_birth) {
+    if (!editWorkerBuffer.date_of_birth) {
       showAlert('Date of birth is required');
       return;
     }
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(editReferralBuffer.email.trim())) {
+    if (!emailRegex.test(editWorkerBuffer.email.trim())) {
       showAlert('Please enter a valid email address');
       return;
     }
 
     // Set loading state
-    isSavingReferral = true;
+    isSavingWorker = true;
 
     try {
-      const res = await fetch(`${BASE_URL}/api/updateReferral`, {
+      const res = await fetch(`${BASE_URL}/api/updateWorker`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          referralId: editingReferralId,
-          ...editReferralBuffer,
-          referrerId: editReferralBuffer.referrerId || null
+          workerId: editingWorkerId,
+          ...editWorkerBuffer,
+          referrerId: editWorkerBuffer.referrerId || null,
+          phone_number: editWorkerBuffer.phone_number || null
         })
       });
 
       if (!res.ok) {
         const errorData = await res.json();
-        showAlert(errorData.error || 'Failed to update referral');
+        showAlert(errorData.error || 'Failed to update worker');
         return;
       }
 
       // Update the employee in the local array
-      const idx = employees.findIndex(e => e.id === editingReferralId);
+      const idx = employees.findIndex(e => e.id === editingWorkerId);
       if (idx !== -1) {
-        employees[idx] = { ...employees[idx], ...editReferralBuffer };
+        employees[idx] = { ...employees[idx], ...editWorkerBuffer };
         // Also update filteredEmployees if it exists
-        const filteredIdx = filteredEmployees.findIndex(e => e.id === editingReferralId);
+        const filteredIdx = filteredEmployees.findIndex(e => e.id === editingWorkerId);
         if (filteredIdx !== -1) {
-          filteredEmployees[filteredIdx] = { ...filteredEmployees[filteredIdx], ...editReferralBuffer };
+          filteredEmployees[filteredIdx] = { ...filteredEmployees[filteredIdx], ...editWorkerBuffer };
         }
         // Trigger reactivity for both arrays
         employees = [...employees];
         filteredEmployees = [...filteredEmployees];
       }
 
-      editingReferralId = null;
-      editReferralBuffer = {};
+      editingWorkerId = null;
+      editWorkerBuffer = {};
       editingCompanyField = null;
-      showReferralEditModal = false;
-      showAlert('Referral updated successfully');
+      showWorkerEditModal = false;
+      showAlert('Worker updated successfully');
     } catch (err) {
-      console.error('Error updating referral:', err);
-      showAlert('Server error updating referral');
+      console.error('Error updating worker:', err);
+      showAlert('Server error updating worker');
     } finally {
-      isSavingReferral = false;
+      isSavingWorker = false;
     }
   }
 
@@ -407,7 +409,7 @@ async function loadAccessCode() {
       const raw = companySearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
     } else {
-      editReferralBuffer.company = name;
+      editWorkerBuffer.company = name;
       companySearch = '';
       companySuggestions = [];
     }
@@ -419,9 +421,9 @@ async function loadAccessCode() {
     
     if (raw.length < 1) {
       companyModalSuggestions = [];
-      // If company field is cleared, also clear the editReferralBuffer.company
-      if (editReferralBuffer.company !== raw) {
-        editReferralBuffer.company = raw;
+      // If company field is cleared, also clear the editWorkerBuffer.company
+      if (editWorkerBuffer.company !== raw) {
+        editWorkerBuffer.company = raw;
       }
       return;
     }
@@ -448,13 +450,13 @@ async function loadAccessCode() {
       const raw = companyModalSearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
     } else {
-      editReferralBuffer.company = name;
+      editWorkerBuffer.company = name;
       companyModalSearch = name; // Keep the selected company visible
       companyModalSuggestions = [];
       showCompanyModal = false;
-      editingReferralForCompany = null;
+      editingWorkerForCompany = null;
       // Clear referrer selection when company changes
-      editReferralBuffer.referrerId = '';
+      editWorkerBuffer.referrerId = '';
       // Load sites and referrers for the selected company
       await loadSitesForCompany();
       await loadReferrerOptions(name);
@@ -462,14 +464,14 @@ async function loadAccessCode() {
   }
 
   function openCompanyModal(emp: Employee) {
-    editingReferralForCompany = emp;
+    editingWorkerForCompany = emp;
     companyModalSearch = emp.company || '';
     companyModalSuggestions = [];
     showCompanyModal = true;
   }
 
-  async function openReferralEditModal(emp: Employee) {
-    editingReferralId = emp.id;
+  async function openWorkerEditModal(emp: Employee) {
+    editingWorkerId = emp.id;
     
     // Format date for HTML date input (YYYY-MM-DD)
     let formattedDate = '';
@@ -480,7 +482,7 @@ async function loadAccessCode() {
       }
     }
     
-    editReferralBuffer = {
+    editWorkerBuffer = {
       first_name: emp.first_name,
       last_name: emp.last_name,
       role: emp.role,
@@ -488,12 +490,14 @@ async function loadAccessCode() {
       site_search: emp.site,
       site_suggestions: [],
       email: emp.email,
+      phone_number: emp.phone_number || '',
       date_of_birth: formattedDate,
       company: emp.company,
-      referrerId: emp.referrer_id || ''
+      referrerId: emp.referrer_id || '',
+      referrerName: emp.referrer || ''
     };
     companyModalSearch = emp.company || ''; // Initialize search with current company
-    editingReferralForCompany = emp;
+    editingWorkerForCompany = emp;
     
     // Load referrer options if needed
     if (showReferrerField) {
@@ -505,7 +509,7 @@ async function loadAccessCode() {
       await loadSitesForCompany();
     }
     
-    showReferralEditModal = true;
+    showWorkerEditModal = true;
   }
 
   async function selectCompanyInline(name: string) {
@@ -513,13 +517,13 @@ async function loadAccessCode() {
       const raw = companyModalSearch.trim();
       window.location.href = `/create-company?name=${encodeURIComponent(raw)}&from=${encodeURIComponent(window.location.pathname)}`;
     } else {
-      editReferralBuffer.company = name;
+      editWorkerBuffer.company = name;
       companyModalSearch = name; // Set the selected company name in the input field
       companyModalSuggestions = [];
       // Clear site when company changes
-      editReferralBuffer.site = '';
-      editReferralBuffer.site_search = '';
-      editReferralBuffer.site_suggestions = [];
+      editWorkerBuffer.site = '';
+      editWorkerBuffer.site_search = '';
+      editWorkerBuffer.site_suggestions = [];
       // Load sites for the selected company
       await loadSitesForCompany();
     }
@@ -527,6 +531,48 @@ async function loadAccessCode() {
 
   function hideCompanySuggestions() {
     companyModalSuggestions = [];
+  }
+
+  // Referrer suggestion functions
+  async function fetchReferrerSuggestions() {
+    const searchTerm = editWorkerBuffer.referrerName?.trim();
+    if (!searchTerm || searchTerm.length < 1) {
+      referrerSuggestions = [];
+      return;
+    }
+
+    try {
+      let url = `${BASE_URL}/api/referrers`;
+      if (editWorkerBuffer.company) {
+        url += `?company=${encodeURIComponent(editWorkerBuffer.company)}`;
+      }
+      
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) {
+        console.error('Failed to fetch referrers');
+        return;
+      }
+      const data = await res.json();
+      
+      // Filter referrers based on search term
+      referrerSuggestions = data.filter((referrer: any) => 
+        `${referrer.first_name} ${referrer.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        referrer.company_name.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+    } catch (err) {
+      console.error('Error fetching referrers:', err);
+      referrerSuggestions = [];
+    }
+  }
+
+  function selectReferrer(referrer: any) {
+    editWorkerBuffer.referrerId = referrer.id;
+    editWorkerBuffer.referrerName = `${referrer.first_name} ${referrer.last_name} - ${referrer.company_name}`;
+    referrerSuggestions = [];
+  }
+
+  function hideReferrerSuggestions() {
+    referrerSuggestions = [];
   }
 
   // Load referrer options for non-client users
@@ -589,9 +635,9 @@ async function loadAccessCode() {
       const result = await response.json();
       showAlert('Site created successfully!');
       
-      // Auto-populate the site field in the edit referral modal
-      editReferralBuffer.site = result.name;
-      editReferralBuffer.site_search = result.name;
+      // Auto-populate the site field in the edit worker modal
+      editWorkerBuffer.site = result.name;
+      editWorkerBuffer.site_search = result.name;
       
       // Close the create site modal
       showCreateSiteModal = false;
@@ -600,7 +646,7 @@ async function loadAccessCode() {
       createSiteData = { name: '', company: '', address: '', city: '', state: '', postal_code: '' };
       
       // Clear site suggestions
-      editReferralBuffer.site_suggestions = [];
+      editWorkerBuffer.site_suggestions = [];
     } catch (err) {
       console.error('Error creating site:', err);
       showAlert('Server error creating site');
@@ -608,24 +654,24 @@ async function loadAccessCode() {
   }
 
   function openCreateSiteModal() {
-    createSiteData.company = editReferralBuffer.company || '';
+    createSiteData.company = editWorkerBuffer.company || '';
     showCreateSiteModal = true;
   }
 
   async function loadSitesForCompany() {
-    if (!editReferralBuffer.company) {
-      editReferralBuffer.site_suggestions = [];
+    if (!editWorkerBuffer.company) {
+      editWorkerBuffer.site_suggestions = [];
       return;
     }
 
     try {
       // Get company ID first
-      const companyRes = await fetch(`${BASE_URL}/api/clients?category=client&query=${encodeURIComponent(editReferralBuffer.company)}`, { credentials: 'include' });
+      const companyRes = await fetch(`${BASE_URL}/api/clients?category=client&query=${encodeURIComponent(editWorkerBuffer.company)}`, { credentials: 'include' });
       const companyData = await companyRes.json();
-      const companyId = companyData.find((c: any) => c.company_name === editReferralBuffer.company)?.id;
+      const companyId = companyData.find((c: any) => c.company_name === editWorkerBuffer.company)?.id;
 
       if (!companyId) {
-        editReferralBuffer.site_suggestions = [];
+        editWorkerBuffer.site_suggestions = [];
         return;
       }
 
@@ -634,10 +680,10 @@ async function loadAccessCode() {
       const sitesData = await sitesRes.json();
 
       const siteNames = sitesData.map((s: any) => s.name);
-      editReferralBuffer.site_suggestions = siteNames;
+      editWorkerBuffer.site_suggestions = siteNames;
     } catch (err) {
       console.error('Site lookup failed:', err);
-      editReferralBuffer.site_suggestions = [];
+      editWorkerBuffer.site_suggestions = [];
     }
   }
 
@@ -651,9 +697,9 @@ async function loadAccessCode() {
     if (name.startsWith('+ Create Site')) {
       openCreateSiteModal();
     } else {
-      editReferralBuffer.site = name;
-      editReferralBuffer.site_search = ''; // Clear search after selection
-      editReferralBuffer.site_suggestions = [];
+      editWorkerBuffer.site = name;
+      editWorkerBuffer.site_search = ''; // Clear search after selection
+      editWorkerBuffer.site_suggestions = [];
     }
   }
 
@@ -731,7 +777,7 @@ async function loadAccessCode() {
     return '';
   }
 
-  async function sendReferralLink() {
+  async function sendWorkerLink() {
     if (!resendEmployee) return;
 
     // Validate phone number if SMS is selected
@@ -751,14 +797,14 @@ async function loadAccessCode() {
     isResending = true;
 
     try {
-      const res = await fetch(`${BASE_URL}/api/resendReferralLink`, {
+      const res = await fetch(`${BASE_URL}/api/resendWorkerLink`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ 
-          referralId: resendEmployee.id,
-          emailReferral: resendEmail,
-          smsReferral: resendSms,
+          workerId: resendEmployee.id,
+          emailWorker: resendEmail,
+          smsWorker: resendSms,
           phoneNumber: resendSms ? formatResendPhoneNumber(resendPhoneNumber) : null
         })
       });
@@ -767,23 +813,23 @@ async function loadAccessCode() {
 
       if (res.ok) {
         // Show appropriate success message
-        let successMessage = 'Referral link sent';
+        let successMessage = 'Worker link sent';
         if (resData.emailSent && resData.smsSent) {
-          successMessage = `Referral link sent via email and SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
+          successMessage = `Worker link sent via email and SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
         } else if (resData.emailSent) {
-          successMessage = `Referral link sent via email to **${resendEmployee.first_name} ${resendEmployee.last_name}** (${resendEmployee.email})`;
+          successMessage = `Worker link sent via email to **${resendEmployee.first_name} ${resendEmployee.last_name}** (${resendEmployee.email})`;
         } else if (resData.smsSent) {
-          successMessage = `Referral link sent via SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
+          successMessage = `Worker link sent via SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
         } else {
-          successMessage = 'Referral link sent (communication not sent - check configuration)';
+          successMessage = 'Worker link sent (communication not sent - check configuration)';
         }
         showAlert(successMessage);
         showResendModal = false;
       } else {
-        showAlert(resData.error || 'Failed to send referral link');
+        showAlert(resData.error || 'Failed to send worker link');
       }
     } catch (err) {
-      console.error('Error sending referral link:', err);
+      console.error('Error sending worker link:', err);
       showAlert('Server error while sending link');
     } finally {
       isResending = false;
@@ -795,7 +841,7 @@ async function fetchGeneratedReports() {
     await Promise.all(
       employees.map(async (emp) => {
         const res = await fetch(
-          `${BASE_URL}/api/referralReports?referralId=${emp.id}`,
+          `${BASE_URL}/api/workerReports?workerId=${emp.id}`,
           { credentials: 'include' }
         );
         if (res.ok) {
@@ -806,20 +852,20 @@ async function fetchGeneratedReports() {
     );
     employees = [...employees];
   } catch (err) {
-    console.error('Error fetching referral reports:', err);
+    console.error('Error fetching worker reports:', err);
   }
 }
 
 /**
- * Fetch referrals with their most recent assessment data
+ * Fetch workers with their most recent assessment data
  */
-async function fetchReferralsWithAssessments() {
+async function fetchWorkersWithAssessments() {
   try {
-    // Fetch the referrals list with all data included
-    const res = await fetch(`${BASE_URL}/api/referrals`, { credentials: 'include' });
+    // Fetch the workers list with all data included
+    const res = await fetch(`${BASE_URL}/api/workers`, { credentials: 'include' });
     if (!res.ok) {
       const errorData = await res.json();
-      showAlert(errorData.error || 'Failed to load referrals');
+      showAlert(errorData.error || 'Failed to load workers');
       return;
     }
     const data: Employee[] = await res.json();
@@ -829,8 +875,8 @@ async function fetchReferralsWithAssessments() {
     employees = data;
     filteredEmployees = [...employees]; // Initialize filtered employees
   } catch (err) {
-    console.error('Error fetching referrals', err);
-    showAlert('Server error fetching referrals');
+    console.error('Error fetching workers', err);
+    showAlert('Server error fetching workers');
   }
 }
 
@@ -1225,7 +1271,7 @@ async function fetchReferralsWithAssessments() {
     return { x, y };
   }
 
-  // Get journey steps for a referral
+  // Get journey steps for a worker
   function getJourneySteps(emp: Employee) {
     // Determine the current status and build appropriate journey steps
     // Use stage from assessments (most recent record, regardless of active status)
@@ -1241,10 +1287,10 @@ async function fetchReferralsWithAssessments() {
     let steps = [
       { 
         id: 'created', 
-        label: 'Referral Created', 
+        label: 'Worker Created', 
         status: 'completed', 
         date: emp.created_at,
-        description: 'Referral has been created and is ready for use'
+        description: 'Worker has been created and is ready for use'
       },
       { 
         id: 'awaiting', 
@@ -1253,7 +1299,7 @@ async function fetchReferralsWithAssessments() {
         date: emp.created_at,
         description: isRetest 
           ? 'Retest case is waiting for user to submit the medication assessment tool'
-          : 'Referral is waiting for user to submit the medication assessment tool'
+          : 'Worker is waiting for user to submit the medication assessment tool'
       },
       { 
         id: 'submitted', 
@@ -1488,7 +1534,7 @@ async function fetchReferralsWithAssessments() {
     return steps;
   }
 
-  // Get the current active stage for a referral
+  // Get the current active stage for a worker
   function getCurrentStage(emp: Employee) {
     const steps = getJourneySteps(emp);
     return steps.find(step => step.status === 'current');
@@ -1500,7 +1546,7 @@ async function fetchReferralsWithAssessments() {
     
     switch (status) {
       case 'awaiting-submission':
-        return 'Referral is waiting for user to submit the medication assessment tool';
+        return 'Worker is waiting for user to submit the medication assessment tool';
       case 'report-sent':
         return 'Standard report has been generated and sent to the user';
       case 'consult-sent':
@@ -1579,7 +1625,7 @@ async function fetchReferralsWithAssessments() {
 
 <div class="content-container">
   <div class="employer-panel">
-    <h2 class="typo-subtitle">Referrals</h2>
+    <h2 class="typo-subtitle">Workers</h2>
     
 
     
@@ -1619,9 +1665,9 @@ async function fetchReferralsWithAssessments() {
             </button>
               <button
                 class="button small"
-                on:click={() => (window.location.href = '/referral')}
+                on:click={() => (window.location.href = '/create-worker')}
               >
-                New Referral
+                New Worker
               </button>
             </div>
           </div>
@@ -1676,7 +1722,7 @@ async function fetchReferralsWithAssessments() {
               {/if}
             </td>
                           <td class="typo-body" title="{emp.first_name} {emp.last_name}">
-                            <a href="/worker?referralId={emp.id}" class="referral-link">
+                            <a href="/worker?workerId={emp.id}" class="worker-link">
                               {emp.first_name} {emp.last_name}
                             </a>
                           </td>
@@ -1706,7 +1752,7 @@ async function fetchReferralsWithAssessments() {
               <td class="typo-body" title="{emp.referrer || '—'}">{emp.referrer || '—'}</td>
               <td class="button-cell">
                 <button class="button small" on:click={() => activeActionEmployee = emp}>
-                  Actions
+                  ⋯
                 </button>
               </td>
 
@@ -1781,7 +1827,7 @@ async function fetchReferralsWithAssessments() {
       {#if showCompanyModal}
         <div class="modal-backdrop" in:fade out:fade>
           <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-            <p><strong>{editingReferralForCompany?.first_name} {editingReferralForCompany?.last_name}</strong></p>
+            <p><strong>{editingWorkerForCompany?.first_name} {editingWorkerForCompany?.last_name}</strong></p>
             
             <div class="form-group">
               <label class="input-label" for="company-modal-input">Company *</label>
@@ -1813,19 +1859,19 @@ async function fetchReferralsWithAssessments() {
       </div>
 
       <div class="modal-buttons">
-        <button class="button small" on:click={() => { showCompanyModal = false; editingReferralForCompany = null; }}>Cancel</button>
+        <button class="button small" on:click={() => { showCompanyModal = false; editingWorkerForCompany = null; }}>Cancel</button>
       </div>
     </div>
   </div>
 {/if}
 
 {#if activeActionEmployee}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <h3>Referral Actions</h3>
+  <div class="modal-backdrop" in:fade out:fade on:click={() => activeActionEmployee = null}>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
+      <h3>Worker Actions</h3>
       <p><strong>{activeActionEmployee.first_name} {activeActionEmployee.last_name}</strong></p>
       <div class="modal-buttons" style="flex-direction: column; align-items: stretch;">
-        <button class="button small" on:click={() => { openReferralEditModal(activeActionEmployee); activeActionEmployee = null; }}>Edit Referral</button>
+        <button class="button small" on:click={() => { openWorkerEditModal(activeActionEmployee); activeActionEmployee = null; }}>Edit Worker</button>
         <button class="button small" on:click={() => resetUses(activeActionEmployee.token)}>Reset</button>
         <button class="button small" on:click={() => { openResendModal(activeActionEmployee); activeActionEmployee = null; }}>Resend Tool</button>
         <button class="button small" on:click={() => { activeReportsEmployee = activeActionEmployee; activeActionEmployee = null; }}>
@@ -1833,7 +1879,7 @@ async function fetchReferralsWithAssessments() {
         </button>
 
         {#if userCategory === 'provider' && isAdmin}
-          <button class="button small danger" on:click={() => { confirmDeleteReferral(activeActionEmployee.token); activeActionEmployee = null; }}>Delete Referral</button>
+          <button class="button small danger" on:click={() => { confirmDeleteWorker(activeActionEmployee.token); activeActionEmployee = null; }}>Delete Worker</button>
         {/if}
         <button class="button small" on:click={() => activeActionEmployee = null}>Cancel</button>
       </div>
@@ -1842,8 +1888,8 @@ async function fetchReferralsWithAssessments() {
 {/if}
 
 {#if activeReportsEmployee}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" style="max-width: 480px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+  <div class="modal-backdrop" in:fade out:fade on:click={() => activeReportsEmployee = null}>
+    <div class="card modal-window typo-body" style="max-width: 480px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
       <h3>Report Records</h3>
       <p><strong>{activeReportsEmployee.first_name} {activeReportsEmployee.last_name}</strong></p>
 
@@ -1866,7 +1912,7 @@ async function fetchReferralsWithAssessments() {
   </div>
 {/if}
 
-{#if showReferralEditModal}
+{#if showWorkerEditModal}
   <div class="modal-backdrop" in:fade out:fade>
     <div class="card modal-window typo-body" style="max-width: 900px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }} on:click|stopPropagation>
       
@@ -1874,22 +1920,27 @@ async function fetchReferralsWithAssessments() {
         <div class="modal-form-column">
           <div class="form-group">
             <label class="input-label" for="r-first">First Name</label>
-            <input id="r-first" class="input-base typo-body" bind:value={editReferralBuffer.first_name} required />
+            <input id="r-first" class="input-base typo-body" bind:value={editWorkerBuffer.first_name} required />
           </div>
 
           <div class="form-group">
             <label class="input-label" for="r-last">Last Name</label>
-            <input id="r-last" class="input-base typo-body" bind:value={editReferralBuffer.last_name} required />
+            <input id="r-last" class="input-base typo-body" bind:value={editWorkerBuffer.last_name} required />
           </div>
 
           <div class="form-group">
             <label class="input-label" for="r-email">Email</label>
-            <input id="r-email" class="input-base typo-body" type="email" bind:value={editReferralBuffer.email} required />
+            <input id="r-email" class="input-base typo-body" type="email" bind:value={editWorkerBuffer.email} required />
+          </div>
+
+          <div class="form-group">
+            <label class="input-label" for="r-phone">Phone Number</label>
+            <input id="r-phone" class="input-base typo-body" type="tel" bind:value={editWorkerBuffer.phone_number} placeholder="+1234567890" />
           </div>
 
           <div class="form-group">
             <label class="input-label" for="r-dob">Date of Birth</label>
-            <input id="r-dob" class="input-base typo-body" type="date" bind:value={editReferralBuffer.date_of_birth} required />
+            <input id="r-dob" class="input-base typo-body" type="date" bind:value={editWorkerBuffer.date_of_birth} required />
           </div>
         </div>
 
@@ -1907,17 +1958,17 @@ async function fetchReferralsWithAssessments() {
                 on:focus={fetchCompanyModalSuggestions}
                 on:blur={() => {
                   setTimeout(hideCompanySuggestions, 150);
-                  // Ensure editReferralBuffer.company is synchronized with companyModalSearch
-                  if (companyModalSearch.trim() !== editReferralBuffer.company) {
-                    editReferralBuffer.company = companyModalSearch.trim();
+                  // Ensure editWorkerBuffer.company is synchronized with companyModalSearch
+                  if (companyModalSearch.trim() !== editWorkerBuffer.company) {
+                    editWorkerBuffer.company = companyModalSearch.trim();
                   }
                 }}
                 required
               />
-              {#if editReferralBuffer.company}
+              {#if editWorkerBuffer.company}
                 <span 
                   class="remove-company-btn" 
-                  on:click={() => { editReferralBuffer.company = ''; companyModalSearch = ''; }}
+                  on:click={() => { editWorkerBuffer.company = ''; companyModalSearch = ''; }}
                   title="Remove selected company"
                 >
                   ×
@@ -1947,25 +1998,61 @@ async function fetchReferralsWithAssessments() {
           {#if showReferrerField}
             <div class="form-group">
               <label class="input-label" for="r-referrer">Referrer</label>
-              <select id="r-referrer" class="input-base typo-body" bind:value={editReferralBuffer.referrerId}>
-                <option value="">Select a referrer</option>
-                {#each referrerOptions as referrer}
-                  <option value={referrer.id}>
-                    {referrer.first_name} {referrer.last_name} - {referrer.company_name}
-                  </option>
-                {/each}
-              </select>
+              
+              <div class="referrer-input-wrapper">
+                <input 
+                  id="r-referrer"
+                  class="input-base typo-body" 
+                  placeholder="Type to search referrer"
+                  bind:value={editWorkerBuffer.referrerName}
+                  on:input={fetchReferrerSuggestions}
+                  on:focus={fetchReferrerSuggestions}
+                  on:blur={() => {
+                    setTimeout(hideReferrerSuggestions, 150);
+                    // Ensure editWorkerBuffer.referrerId is synchronized
+                    if (editWorkerBuffer.referrerName.trim() !== editWorkerBuffer.referrerName) {
+                      // Clear referrer if name doesn't match
+                      editWorkerBuffer.referrerId = '';
+                    }
+                  }}
+                />
+                {#if editWorkerBuffer.referrerName}
+                  <span 
+                    class="remove-referrer-btn" 
+                    on:click={() => { editWorkerBuffer.referrerName = ''; editWorkerBuffer.referrerId = ''; }}
+                    title="Remove selected referrer"
+                  >
+                    ×
+                  </span>
+                {/if}
+              </div>
+              
+              {#if referrerSuggestions.length > 0}
+                <div class="suggestions">
+                  {#each referrerSuggestions as suggestion}
+                    <div 
+                      class="suggestion-item typo-body" 
+                      on:click={() => selectReferrer(suggestion)}
+                      on:keydown={(e) => e.key === 'Enter' && selectReferrer(suggestion)}
+                      tabindex="0"
+                      role="button"
+                    >
+                      {suggestion.first_name} {suggestion.last_name} - {suggestion.company_name}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
             </div>
           {/if}
 
           <div class="form-group">
             <label class="input-label" for="r-role">Role</label>
-            <input id="r-role" class="input-base typo-body" bind:value={editReferralBuffer.role} />
+            <input id="r-role" class="input-base typo-body" bind:value={editWorkerBuffer.role} />
           </div>
 
           <div class="form-group">
             <label class="input-label site-optional" for="r-site">Site</label>
-            {#if !editReferralBuffer.company}
+            {#if !editWorkerBuffer.company}
               <small class="typo-caption" style="color: #666; margin-top: 0.25rem; display: block;">
                 Select a company first to choose a site
               </small>
@@ -1974,12 +2061,12 @@ async function fetchReferralsWithAssessments() {
             <select 
               id="r-site"
               class="input-base typo-body" 
-              bind:value={editReferralBuffer.site}
-              disabled={!editReferralBuffer.company}
-              style={!editReferralBuffer.company ? "background-color: #f5f5f5; color: #666;" : ""}
+              bind:value={editWorkerBuffer.site}
+              disabled={!editWorkerBuffer.company}
+              style={!editWorkerBuffer.company ? "background-color: #f5f5f5; color: #666;" : ""}
             >
               <option value="">Select a site</option>
-              {#each editReferralBuffer.site_suggestions || [] as suggestion}
+              {#each editWorkerBuffer.site_suggestions || [] as suggestion}
                 <option value={suggestion}>{suggestion}</option>
               {/each}
             </select>
@@ -1988,10 +2075,10 @@ async function fetchReferralsWithAssessments() {
       </div>
 
       <div class="modal-buttons">
-        <button class="button small" disabled={isSavingReferral} on:click={saveReferral}>
-          {isSavingReferral ? 'Saving...' : 'Save'}
+        <button class="button small" disabled={isSavingWorker} on:click={saveWorker}>
+          {isSavingWorker ? 'Saving...' : 'Save'}
         </button>
-        <button class="button small" disabled={isSavingReferral} on:click={cancelEditReferral}>Cancel</button>
+        <button class="button small" disabled={isSavingWorker} on:click={cancelEditWorker}>Cancel</button>
       </div>
     </div>
   </div>
@@ -2046,15 +2133,15 @@ async function fetchReferralsWithAssessments() {
       out:fly={{ x: 100, duration: 300 }}
     >
       <h3>Confirm Deletion</h3>
-      <p>Are you sure you want to delete this referral?</p>
+      <p>Are you sure you want to delete this worker?</p>
 
       <div class="modal-buttons">
-        <button class="button small danger" on:click={deleteReferral}>Yes, Delete</button>
+        <button class="button small danger" on:click={deleteWorker}>Yes, Delete</button>
         <button
           class="button small"
           on:click={() => {
             showConfirmDelete = false;
-            referralToDeleteToken = null;
+            workerToDeleteToken = null;
           }}
         >
           Cancel
@@ -2098,7 +2185,7 @@ async function fetchReferralsWithAssessments() {
        in:fly={{ y: -10, duration: 200 }} 
        out:fly={{ y: -10, duration: 200 }}>
     <div class="journey-header">
-      <h4>Referral Journey</h4>
+      <h4>Worker Journey</h4>
       <p class="journey-subtitle">{activeJourneyEmployee.first_name} {activeJourneyEmployee.last_name}</p>
       
       <!-- Current Stage Indicator -->
@@ -2245,7 +2332,7 @@ async function fetchReferralsWithAssessments() {
               bind:checked={resendEmail}
               on:change={updateResendMethod}
             />
-            <span class="checkbox-text">Email tool to referral</span>
+            <span class="checkbox-text">Email tool to worker</span>
           </label>
         </div>
         <div class="checkbox-field">
@@ -2256,7 +2343,7 @@ async function fetchReferralsWithAssessments() {
               bind:checked={resendSms}
               on:change={updateResendMethod}
             />
-            <span class="checkbox-text">SMS tool to referral</span>
+            <span class="checkbox-text">SMS tool to worker</span>
           </label>
         </div>
         {#if resendSms && !resendPhoneNumber}
@@ -2289,7 +2376,7 @@ async function fetchReferralsWithAssessments() {
         <button 
           class="button small" 
           disabled={isResending || (resendSms && !resendPhoneNumber)}
-          on:click={sendReferralLink}
+          on:click={sendWorkerLink}
         >
           {isResending ? 'Sending...' : 'Send'}
         </button>
@@ -2309,7 +2396,7 @@ async function fetchReferralsWithAssessments() {
 {#if showFilterModal}
   <div class="modal-backdrop" in:fade out:fade>
     <div class="card modal-window typo-body" style="max-width: 800px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <h3>Filter Referrals</h3>
+      <h3>Filter Workers</h3>
       <div class="filter-grid">
         <div class="filter-column">
           <div class="form-group">
@@ -2519,7 +2606,7 @@ async function fetchReferralsWithAssessments() {
     width: 100%;
   }
 
-  /* Two-column layout for referral edit modal */
+  /* Two-column layout for worker edit modal */
   .modal-form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -3261,15 +3348,15 @@ async function fetchReferralsWithAssessments() {
     color: #721c24;
   }
 
-  /* Referral link styling */
-  .referral-link {
+  /* Worker link styling */
+  .worker-link {
     color: #007bff;
     text-decoration: none;
     cursor: pointer;
     transition: color 0.2s;
   }
 
-  .referral-link:hover {
+  .worker-link:hover {
     color: #0056b3;
     text-decoration: underline;
   }
@@ -3317,6 +3404,63 @@ async function fetchReferralsWithAssessments() {
   .severity-pill.Unknown {
     background: #e2e3e5;
     color: #6c757d;
+  }
+
+  /* Referrer input wrapper */
+  .referrer-input-wrapper {
+    position: relative;
+  }
+
+  .remove-referrer-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    color: #666;
+    z-index: 1;
+    padding: 0;
+    margin: 0;
+  }
+
+  .remove-referrer-btn:hover {
+    color: #333;
+  }
+
+  /* Smaller modal form styling */
+  .modal-window .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .modal-window .input-base {
+    height: 32px;
+    padding: 6px 8px;
+    font-size: 0.85rem;
+  }
+
+  .modal-window .input-label {
+    font-size: 0.8rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .modal-form-grid {
+    gap: 1.5rem;
+  }
+
+  .modal-form-column .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .modal-buttons {
+    margin-top: 1rem;
+  }
+
+  .modal-buttons .button {
+    padding: 8px 16px;
+    font-size: 0.85rem;
   }
 
 </style>

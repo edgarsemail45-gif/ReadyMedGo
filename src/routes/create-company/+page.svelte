@@ -29,7 +29,7 @@
   // Company settings state
   let approvalRequiredForRetest = false;
   let approvalRequiredForConsult = false;
-  let sendReportToReferral = false;
+  let sendReportToWorker = false;
 
   onMount(async () => {
     try {
@@ -102,7 +102,7 @@
         category: selectedCategory,
         approvalRequiredForRetest,
         approvalRequiredForConsult,
-        sendReportToReferral
+        sendReportToWorker
       })
     });
     const data = await res.json();
@@ -263,7 +263,7 @@
         </div>
         <div class="checkbox-field">
           <label class="checkbox-label">
-            <input type="checkbox" bind:checked={sendReportToReferral} />
+            <input type="checkbox" bind:checked={sendReportToWorker} />
             <span class="checkbox-text">Send assessment report to the person who took the test</span>
           </label>
         </div>

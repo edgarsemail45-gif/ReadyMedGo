@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
 
   // userData prop is available for future use if needed
   // export let userData: any = null;
@@ -90,7 +91,7 @@
   </button>
 
   {#if showProfileDropdown}
-    <div class="profile-dropdown">
+    <div class="profile-dropdown" in:fly={{ y: -20, duration: 250, easing: cubicOut }} out:fly={{ y: -20, duration: 200, easing: cubicOut }}>
       <button class="dropdown-item" on:click={goToPasswordReset}>
         Reset Password
       </button>

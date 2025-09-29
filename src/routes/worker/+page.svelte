@@ -2,18 +2,18 @@
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
-  import { referralBrandingStore } from '$lib/stores/brandingStore';
+  import { workerBrandingStore } from '$lib/stores/brandingStore';
 
   export let data;
   let user = data.user;
-  let referralId = data.referralId;
+  let workerId = data.workerId;
   let branding = data.branding;
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
   // State
   let loading = true;
-  let referral: any = null;
+  let worker: any = null;
   let assessments: any[] = [];
   let error = '';
 
@@ -23,7 +23,7 @@
 
   // Initialize branding store
   $: if (branding) {
-    referralBrandingStore.setBranding(branding.branding, branding.css);
+    workerBrandingStore.setBranding(branding.branding, branding.css);
   }
 
   onMount(async () => {
@@ -34,18 +34,18 @@
     try {
       loading = true;
       
-      // Load referral information
-      const referralRes = await fetch(`${BASE_URL}/api/referral/${referralId}`, {
+      // Load worker information
+      const workerRes = await fetch(`${BASE_URL}/api/worker/${workerId}`, {
         credentials: 'include'
       });
       
-      if (!referralRes.ok) {
-        throw new Error('Failed to load referral information');
+      if (!workerRes.ok) {
+        throw new Error('Failed to load worker information');
       }
       
-      referral = await referralRes.json();
+      worker = await workerRes.json();
 
-      // Load all assessments and filter for this referral
+      // Load all assessments and filter for this worker
       const assessmentsRes = await fetch(`${BASE_URL}/api/assessments`, {
         credentials: 'include'
       });
@@ -55,8 +55,8 @@
       }
       
       const allAssessments = await assessmentsRes.json();
-      // Filter assessments for this specific referral
-      assessments = allAssessments.filter(assessment => assessment.referral_id === parseInt(referralId));
+      // Filter assessments for this specific worker
+      assessments = allAssessments.filter(assessment => assessment.referral_id === parseInt(workerId));
       
     } catch (err) {
       console.error('Error loading worker data:', err);
@@ -223,7 +223,7 @@
 </script>
 
 <svelte:head>
-  <title>{referral ? `${referral.first_name} ${referral.last_name} - Worker Profile` : 'Worker Profile'}</title>
+  <title>{worker ? `${worker.first_name} ${worker.last_name} - Worker Profile` : 'Worker Profile'}</title>
 </svelte:head>
 
 <!-- TOP BAR -->
@@ -251,53 +251,53 @@
         <p>Error: {error}</p>
         <button class="button" on:click={loadWorkerData}>Retry</button>
       </div>
-    {:else if referral}
+    {:else if worker}
       <!-- Worker Information Section -->
       <div class="worker-info-section">
-        <h1 class="worker-name">{referral.first_name} {referral.last_name}</h1>
+        <h1 class="worker-name">{worker.first_name} {worker.last_name}</h1>
         
         <div class="worker-details-grid">
           <div class="detail-group">
             <label class="detail-label">Company</label>
-            <span class="detail-value">{referral.company || '-'}</span>
+            <span class="detail-value">{worker.company || '-'}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Role</label>
-            <span class="detail-value">{referral.role || '-'}</span>
+            <span class="detail-value">{worker.role || '-'}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Site</label>
-            <span class="detail-value">{referral.site || '-'}</span>
+            <span class="detail-value">{worker.site || '-'}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Date of Birth</label>
-            <span class="detail-value">{formatDateOnly(referral.date_of_birth)}</span>
+            <span class="detail-value">{formatDateOnly(worker.date_of_birth)}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Email</label>
-            <span class="detail-value">{referral.email || '-'}</span>
+            <span class="detail-value">{worker.email || '-'}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Referrer</label>
-            <span class="detail-value">{referral.referrer || '-'}</span>
+            <span class="detail-value">{worker.referrer || '-'}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Access Code</label>
-            <span class="detail-value">{referral.access_code || '-'}</span>
+            <span class="detail-value">{worker.access_code || '-'}</span>
           </div>
           
           <div class="detail-group">
             <label class="detail-label">Status</label>
             <span class="detail-value">
-              <span class="status-badge {getStatusClass(referral.fitness_status)}">
-                <span class="status-icon">{getStatusIcon(referral.fitness_status)}</span>
-                {referral.fitness_status || 'Assessment Not Submitted'}
+              <span class="status-badge {getStatusClass(worker.fitness_status)}">
+                <span class="status-icon">{getStatusIcon(worker.fitness_status)}</span>
+                {worker.fitness_status || 'Assessment Not Submitted'}
               </span>
             </span>
           </div>

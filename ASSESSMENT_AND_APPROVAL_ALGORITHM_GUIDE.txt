@@ -19,8 +19,8 @@ DATABASE SCHEMA REFERENCE
 KEY TABLES:
 -----------
 - **referrals**: Individual assessment subjects (employees/patients)
-  - id, referral_name, referrer_id, can_submit, submission_count
-  - referrer_id → users.id (the referrer who created this referral)
+  - id, worker_name, referrer_id, can_submit, submission_count
+  - referrer_id → users.id (the referrer who created this worker)
 
 - **users**: System users (referrers, admins, providers)
   - id, company_id, is_admin, is_approver
@@ -32,13 +32,13 @@ KEY TABLES:
   - approval_required_for_consult: boolean - requires approval for consult cases
 
 - **assessments**: Assessment records (the core assessment data)
-  - id, referral_id, stage, status, case_type, is_active, retest_date, submitted_date
+  - id, worker_id, stage, status, case_type, is_active, retest_date, submitted_date
   - stage: 'awaiting-submission', 'awaiting-employer-ok', 'retest-approved', 'consult-approved', 'consult-complete', 'report-sent', 'rejected'
   - case_type: 'initial', 'retest', 'consult'
   - status: 'Fit for Duty', 'Fit with Precautions', 'Unfit for Duty'
 
 - **approvals**: Approval requests for retests and consults
-  - id, referral_id, assessment_id, approval_type, status, created_date
+  - id, worker_id, assessment_id, approval_type, status, created_date
   - approval_type: 'retest' or 'consult'
   - status: 'open', 'approved', 'rejected'
 
@@ -78,7 +78,7 @@ ASSESSMENT SUBMISSION ALGORITHM
 
 STEP 1: INITIAL ASSESSMENT CREATION
 -----------------------------------
-When a referral is created, an assessment record is automatically created via trigger:
+When a worker is created, an assessment record is automatically created via trigger:
 - stage = 'awaiting-submission'
 - case_type = NULL (defaults to NULL)
 - is_active = true
@@ -90,7 +90,7 @@ STEP 2: ASSESSMENT SUBMISSION (/api/sendReport)
 -----------------------------------------------
 When user submits assessment (typically from /questionnaire page, or directly from /tool page if only generic drugs with no severity are selected):
 
-1. **Update Referral Submission Count**:
+1. **Update Worker Submission Count**:
    ```sql
    UPDATE referrals SET submission_count = submission_count + 1, can_submit = false WHERE id = $1
    ```
@@ -147,7 +147,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
      submitted_date = NOW()
    WHERE id = (
      SELECT id FROM assessments 
-     WHERE referral_id = $7 AND stage = 'awaiting-submission' AND is_active = true
+     WHERE worker_id = $7 AND stage = 'awaiting-submission' AND is_active = true
      ORDER BY created_date DESC LIMIT 1
    )
    ```
@@ -156,14 +156,14 @@ When user submits assessment (typically from /questionnaire page, or directly fr
    Only if shouldCreateRetestRecord = true (no approval required):
    ```sql
    INSERT INTO assessments (
-     user_id, referral_id, selected_drugs, created_date, submitted_date, 
+     user_id, worker_id, selected_drugs, created_date, submitted_date, 
      is_active, stage, case_type, retest_date, status
    ) VALUES (
      null, $1, '[]', NOW(), NOW(), true, 'awaiting-submission', 'retest', $2, $3
    )
    ```
    - retest_date = NOW() + 14 days
-   - Reset can_submit = true for the referral
+   - Reset can_submit = true for the worker
 
    **Note**: Consult cases do NOT create new assessment records - they use the existing record with updated status.
 
@@ -171,7 +171,7 @@ When user submits assessment (typically from /questionnaire page, or directly fr
    Only if newStatus = 'awaiting-employer-ok':
    ```sql
    INSERT INTO approvals (
-     referral_id, assessment_id, approval_type, status, created_date
+     worker_id, assessment_id, approval_type, status, created_date
    ) VALUES ($1, $2, $3, 'open', NOW())
    ```
    - approval_type = 'consult' for CONSULT_REPORTS, 'retest' for others
@@ -202,14 +202,14 @@ When an approval is processed (/api/processApproval):
    **Then Create New Retest Record**:
    ```sql
    INSERT INTO assessments (
-     user_id, referral_id, selected_drugs, created_date, submitted_date, 
+     user_id, worker_id, selected_drugs, created_date, submitted_date, 
      is_active, stage, case_type, retest_date
    ) VALUES (
      null, $1, '[]', NOW(), NOW(), true, 'awaiting-submission', 'retest', $2
    )
    ```
    - retest_date = NOW() + 14 days (calculated from approval date, not original submission)
-   - Reset can_submit = true for the referral
+   - Reset can_submit = true for the worker
 
 3. **If Approval is REJECTED**:
    ```sql
@@ -287,7 +287,7 @@ BUG 2: Approval Not Created
 
 BUG 3: Submission Limit Not Reset
 ---------------------------------
-**Symptoms**: Referral still shows red dot (can_submit = false) after retest approved
+**Symptoms**: Worker still shows red dot (can_submit = false) after retest approved
 **Cause**: can_submit not reset when retest record created
 **Fix**: Ensure can_submit = true when retest record is created
 
@@ -358,14 +358,14 @@ When troubleshooting assessment/approval issues:
    FROM referrals r 
    JOIN users u ON r.referrer_id = u.id 
    JOIN companies c ON u.company_id = c.id 
-   WHERE r.id = [referral_id]
+   WHERE r.id = [worker_id]
    ```
 
 2. **Check Assessment Records**:
    ```sql
    SELECT id, stage, status, case_type, is_active, retest_date, submitted_date
    FROM assessments 
-   WHERE referral_id = [referral_id] 
+   WHERE worker_id = [worker_id] 
    ORDER BY created_date DESC
    ```
 
@@ -373,15 +373,15 @@ When troubleshooting assessment/approval issues:
    ```sql
    SELECT id, approval_type, status, created_date, processed_date
    FROM approvals 
-   WHERE referral_id = [referral_id] 
+   WHERE worker_id = [worker_id] 
    ORDER BY created_date DESC
    ```
 
-4. **Check Referral Status**:
+4. **Check Worker Status**:
    ```sql
-   SELECT referral_name, can_submit, submission_count
+   SELECT worker_name, can_submit, submission_count
    FROM referrals 
-   WHERE id = [referral_id]
+   WHERE id = [worker_id]
    ```
 
 5. **Verify Report Type Logic**:

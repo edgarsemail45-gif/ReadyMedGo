@@ -45,7 +45,7 @@
 
   const rows = filteredLogs.map(log => [
     new Date(log.timestamp).toLocaleString(),
-    log.username ?? '(referral)',
+    log.username ?? '(worker)',
     log.user_company ?? '-',
     log.user_category ?? '-',
     log.action,
@@ -236,7 +236,7 @@
               {#each filteredLogs as log}
                 <tr>
                   <td class="typo-body">{new Date(log.timestamp).toLocaleString()}</td>
-                  <td class="typo-body">{log.username ?? '(referral)'}</td>
+                  <td class="typo-body">{log.username ?? '(worker)'}</td>
                   <td class="typo-body">{log.user_company ?? '-'}</td>
                   <td class="typo-body">{log.user_category ?? '-'}</td>
                   <td class="typo-body font-semibold">{log.action}</td>

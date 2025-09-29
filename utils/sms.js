@@ -46,18 +46,31 @@ export async function sendSmsAzure(phoneNumber, message, config) {
   try {
     console.log(`📱 [sendSmsAzure] Sending SMS to ${phoneNumber}`);
     
-    const apiKey = decrypt(config.api_key);
-    const endpoint = config.endpoint_url;
+    const connectionString = decrypt(config.api_key);
     
-    if (!apiKey || !endpoint) {
-      throw new Error('Azure SMS configuration incomplete');
+    if (!connectionString) {
+      throw new Error('Azure SMS configuration incomplete - missing connection string');
     }
 
+    // Extract endpoint from connection string
+    // Format: endpoint=https://xxx.communication.azure.com/;accesskey=xxx
+    const endpointMatch = connectionString.match(/endpoint=(https:\/\/[^;]+)/);
+    if (!endpointMatch) {
+      throw new Error('Invalid Azure connection string format');
+    }
+    
+    const endpoint = endpointMatch[1];
+    const accessKey = connectionString.match(/accesskey=([^;]+)/)?.[1];
+    
+    if (!accessKey) {
+      throw new Error('Invalid Azure connection string - missing access key');
+    }
+    
     const response = await fetch(`${endpoint}/sms/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
+        'Authorization': `Bearer ${accessKey}`,
         'X-Microsoft-Communication-Client-Info': 'ReadyMedGo/1.0'
       },
       body: JSON.stringify({
@@ -213,14 +226,14 @@ export function formatPhoneNumber(phoneNumber, countryCode = 'US') {
 }
 
 /**
- * Create SMS message for referral
+ * Create SMS message for worker
  * @param {string} firstName - Recipient's first name
- * @param {string} link - Referral link
+ * @param {string} link - Worker link
  * @param {string} accessCode - Access code
  * @param {string} companyName - Company name
  * @returns {string} Formatted SMS message
  */
-export function createReferralSmsMessage(firstName, link, accessCode, companyName = 'ReadyMedGo') {
+export function createWorkerSmsMessage(firstName, link, accessCode, companyName = 'ReadyMedGo') {
   const greeting = firstName ? `Hi ${firstName},` : 'Hi,';
   const shortLink = link.length > 30 ? link.substring(0, 30) + '...' : link;
   

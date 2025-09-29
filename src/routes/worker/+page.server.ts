@@ -8,9 +8,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     throw redirect(302, '/login');
   }
 
-  // Get referral ID from URL params
-  const referralId = url.searchParams.get('referralId');
-  if (!referralId) {
+  // Get worker ID from URL params
+  const workerId = url.searchParams.get('workerId');
+  if (!workerId) {
     throw redirect(302, '/dashboard');
   }
 
@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
   return {
     user,
-    referralId,
+    workerId,
     branding
   };
 };

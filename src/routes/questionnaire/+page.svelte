@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
-  import ReferralBranding from '$lib/components/ReferralBranding.svelte';
+  import WorkerBranding from '$lib/components/WorkerBranding.svelte';
 
   const BASE_URL = import.meta.env.VITE_API_URL?.trim() || 'http://localhost:3000';
 
@@ -16,7 +16,7 @@
     "Any other impairment which may affect your work or daily activities?",
   ];
 
-  let referralToken = '';
+  let workerToken = '';
   let severityScore = 0;
   let answers: (boolean|null)[] = Array(screeningQuestions.length).fill(null);
   let isClient = false;
@@ -53,10 +53,10 @@
       // Check if user has proper session data - if not, redirect to home
       const toolCompleted = sessionStorage.getItem('toolCompleted');
       const severityScoreStored = sessionStorage.getItem('severityScore');
-      const referralTokenStored = sessionStorage.getItem('referralToken');
+      const workerTokenStored = sessionStorage.getItem('workerToken');
       const pickedDrugsStored = sessionStorage.getItem('pickedDrugs');
       
-      if (toolCompleted !== 'true' || !severityScoreStored || !referralTokenStored || !pickedDrugsStored) {
+      if (toolCompleted !== 'true' || !severityScoreStored || !workerTokenStored || !pickedDrugsStored) {
         // Missing required session data - redirect to home
         window.location.href = '/';
         return;
@@ -71,7 +71,7 @@
       }
 
       severityScore = Number(severityScoreStored);
-      referralToken = referralTokenStored;
+      workerToken = workerTokenStored;
 
       try {
         pickedDrugs = JSON.parse(pickedDrugsStored);
@@ -105,7 +105,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           reportType: determineReportNumber(),
-          referralToken,
+          workerToken,
           responses: buildAnswerObj(),
           pickedDrugs,
           recentUse
@@ -295,8 +295,8 @@
 
 {#if isClient}
   <div class="form-screen">
-    <!-- Apply referral branding if available -->
-    <ReferralBranding accessCode={sessionStorage.getItem('accessCode')} baseUrl={BASE_URL} />
+    <!-- Apply worker branding if available -->
+    <WorkerBranding accessCode={sessionStorage.getItem('accessCode')} baseUrl={BASE_URL} />
     
     <div class="card form-card">
       <h2 class="typo-title">Questionnaire</h2>

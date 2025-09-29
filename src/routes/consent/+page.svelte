@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
-  import { referralBrandingStore } from '$lib/stores/brandingStore';
-  import ReferralBranding from '$lib/components/ReferralBranding.svelte';
+  import { workerBrandingStore } from '$lib/stores/brandingStore';
+  import WorkerBranding from '$lib/components/WorkerBranding.svelte';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -17,21 +17,21 @@
     
     isClient = true;
     
-    // Check URL parameters for referral token
+    // Check URL parameters for worker token
     const urlParams = new URLSearchParams(window.location.search);
     const refToken = urlParams.get('ref');
     
-    // If we have a referral token in the URL, set it in session storage
-    if (refToken && !sessionStorage.getItem('pendingReferralToken')) {
-      sessionStorage.setItem('pendingReferralToken', refToken);
+    // If we have a worker token in the URL, set it in session storage
+    if (refToken && !sessionStorage.getItem('pendingWorkerToken')) {
+      sessionStorage.setItem('pendingWorkerToken', refToken);
     }
     
     // Check if we have any pending session data - if not, redirect to home
     const pendingToken = sessionStorage.getItem('pendingToken');
-    const pendingReferralToken = sessionStorage.getItem('pendingReferralToken');
+    const pendingWorkerToken = sessionStorage.getItem('pendingWorkerToken');
     const pendingAccessCode = sessionStorage.getItem('pendingAccessCode');
     
-    if (!pendingToken && !pendingReferralToken && !pendingAccessCode) {
+    if (!pendingToken && !pendingWorkerToken && !pendingAccessCode) {
       // No valid session data - redirect to home
       window.location.href = '/';
       return;
@@ -75,7 +75,7 @@
       
       // Check if we have pending tokens from the home page
       const currentPendingToken = sessionStorage.getItem('pendingToken');
-      const currentPendingReferralToken = sessionStorage.getItem('pendingReferralToken');
+      const currentPendingWorkerToken = sessionStorage.getItem('pendingWorkerToken');
       const currentPendingAccessCode = sessionStorage.getItem('pendingAccessCode');
       const pendingCompanyId = sessionStorage.getItem('pendingCompanyId');
       const pendingCompanyName = sessionStorage.getItem('pendingCompanyName');
@@ -98,10 +98,10 @@
           sessionStorage.setItem('companyName', pendingCompanyName);
         }
         redirectUrl = `/tool?token=${encodeURIComponent(currentPendingToken)}&consent=${encodeURIComponent(consentToken)}`;
-      } else if (currentPendingReferralToken) {
-        // Clear the pending referral token and redirect with it
-        sessionStorage.removeItem('pendingReferralToken');
-        redirectUrl = `/tool?ref=${encodeURIComponent(currentPendingReferralToken)}&consent=${encodeURIComponent(consentToken)}`;
+      } else if (currentPendingWorkerToken) {
+        // Clear the pending worker token and redirect with it
+        sessionStorage.removeItem('pendingWorkerToken');
+        redirectUrl = `/tool?ref=${encodeURIComponent(currentPendingWorkerToken)}&consent=${encodeURIComponent(consentToken)}`;
       } else if (currentPendingAccessCode) {
         // Clear the pending access code and redirect to tool with access code
         sessionStorage.removeItem('pendingAccessCode');
@@ -124,9 +124,9 @@
 </script>
 
   <div class="form-screen">
-    <!-- Apply referral branding if available -->
+    <!-- Apply worker branding if available -->
     {#if isClient}
-      <ReferralBranding accessCode={sessionStorage.getItem('pendingAccessCode') || sessionStorage.getItem('pendingReferralToken')} baseUrl={BASE_URL} />
+      <WorkerBranding accessCode={sessionStorage.getItem('pendingAccessCode') || sessionStorage.getItem('pendingWorkerToken')} baseUrl={BASE_URL} />
     {/if}
 
   <div class="card form-card" in:fade={{ duration: 300 }}>
@@ -136,7 +136,7 @@
       <div class="consent-intro">
         <p class="typo-body">
           Your employer has identified a need to assess the impact of medications on workplace safety and has engaged 
-          <strong>{#if isClient && $referralBrandingStore.branding?.providerInfo?.providerName}{$referralBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> 
+          <strong>{#if isClient && $workerBrandingStore.branding?.providerInfo?.providerName}{$workerBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> 
           to evaluate potential drug interactions and their effects on fitness for duty.
         </p>
       </div>
@@ -158,10 +158,10 @@
         <h3 class="typo-subtitle">Declaration & Authority to Release Medical Information</h3>
         <div class="consent-paragraphs">
           <p class="typo-body">
-            I authorise <strong>{#if isClient && $referralBrandingStore.branding?.providerInfo?.providerName}{$referralBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> to collect and process my medication information for this assessment.
+            I authorise <strong>{#if isClient && $workerBrandingStore.branding?.providerInfo?.providerName}{$workerBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> to collect and process my medication information for this assessment.
           </p>
           <p class="typo-body">
-            I understand that <strong>{#if isClient && $referralBrandingStore.branding?.providerInfo?.providerName}{$referralBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> may contact my treating doctor(s) or healthcare providers to obtain additional information and that assessment results may be shared with my employer and/or relevant personnel for workplace safety purposes.
+            I understand that <strong>{#if isClient && $workerBrandingStore.branding?.providerInfo?.providerName}{$workerBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> may contact my treating doctor(s) or healthcare providers to obtain additional information and that assessment results may be shared with my employer and/or relevant personnel for workplace safety purposes.
           </p>
           <p class="typo-body">
             I understand that my information will be treated with respect for privacy and confidentiality in accordance with applicable privacy laws.

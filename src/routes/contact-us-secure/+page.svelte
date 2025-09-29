@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
+  import { fade, fly } from 'svelte/transition';
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
   
@@ -13,6 +14,23 @@
   let message = '';
   let userData: any = null;
   let loading = true;
+
+  // Modal state
+  let showAlertModal = false;
+  let alertMessage = '';
+  let alertTitle = 'Alert';
+
+  function showAlert(title: string, message: string) {
+    alertTitle = title;
+    alertMessage = message;
+    showAlertModal = true;
+  }
+
+  function closeAlert() {
+    showAlertModal = false;
+    alertMessage = '';
+    alertTitle = 'Alert';
+  }
 
   onMount(async () => {
     try {
@@ -37,7 +55,7 @@
 
   async function submitEnquiry() {
     if (!email) {
-      alert('Please enter an email.');
+      showAlert('Validation Error', 'Please enter an email.');
       return;
     }
     
@@ -60,15 +78,17 @@
       
       if (!res.ok) {
         const errData = await res.json();
-        alert(errData.error || 'Error submitting enquiry');
+        showAlert('Error', errData.error || 'Error submitting enquiry');
         return;
       }
       
-      alert('Enquiry submitted. Thank you!');
-      window.location.href = '/dashboard';
+      showAlert('Success', 'Enquiry submitted. Thank you!');
+      setTimeout(() => {
+        window.location.href = '/dashboard';
+      }, 2000);
     } catch (err) {
       console.error('Error submitting enquiry:', err);
-      alert('Server error submitting enquiry');
+      showAlert('Error', 'Server error submitting enquiry');
     }
   }
 
@@ -162,6 +182,19 @@
   </div>
 </div>
 
+<!-- Alert Modal -->
+{#if showAlertModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <h3>{alertTitle}</h3>
+      <p>{alertMessage}</p>
+      <div class="modal-buttons">
+        <button class="button small" on:click={closeAlert}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .compact-form {
     max-width: 600px;
@@ -208,5 +241,40 @@
     background-color: #f5f5f5 !important;
     color: #666 !important;
     border-color: #ddd !important;
+  }
+
+  /* Modal Styles */
+  .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+
+  .modal-window {
+    background: white;
+    padding: 30px;
+    border-radius: 8px;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  }
+
+  .modal-window h3 {
+    margin: 0 0 20px 0;
+    color: #2c3e50;
+  }
+
+  .modal-buttons {
+    display: flex;
+    gap: 15px;
+    justify-content: flex-end;
+    margin-top: 25px;
   }
 </style>

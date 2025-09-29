@@ -26,7 +26,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { Parser } from 'json2csv';
 import dayjs from 'dayjs';
 import { getSmtpTransporter } from './utils/email.js';
-import { getSmsConfig, sendSms, validatePhoneNumber, formatPhoneNumber, createReferralSmsMessage } from './utils/sms.js';
+import { getSmsConfig, sendSms, validatePhoneNumber, formatPhoneNumber, createWorkerSmsMessage } from './utils/sms.js';
 import pkg from 'pg';
 import mime from 'mime-types';
 import { logAudit } from './utils/auditLogger.js';
@@ -735,6 +735,29 @@ app.post('/api/register', async (req, res) => {
       return res.status(400).json({ error: 'Username already taken' });
     }
 
+    // Check if company has branding settings (only for client companies)
+    if (category === 'referrer' || category === 'employee') {
+      const companyRes = await client.query(
+        'SELECT id FROM companies WHERE company_name = $1 AND is_archived = false',
+        [company.trim()]
+      );
+      
+      if (companyRes.rows.length > 0) {
+        const companyId = companyRes.rows[0].id;
+        const brandingRes = await client.query(
+          'SELECT company_id FROM branding_settings WHERE company_id = $1',
+          [companyId]
+        );
+        
+        if (brandingRes.rows.length === 0) {
+          return res.status(400).json({ 
+            error: 'BRANDING_REQUIRED',
+            message: `The company "${company}" does not have custom branding configured yet. Please set up branding first or contact an administrator.`
+          });
+        }
+      }
+    }
+
     let company_id = null;
 
     // All users need a company_id, but only client companies get access codes
@@ -800,14 +823,13 @@ app.post('/api/register', async (req, res) => {
          last_name,
          category,
          timezone,
-         is_employee,
          two_factor_enabled,
          login_notifications,
          is_approver,
          notify_of_approvals,
          is_admin
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING id`,
       [
         username,
@@ -822,7 +844,6 @@ app.post('/api/register', async (req, res) => {
         lastName || null,
         category || null,
         timezone || 'UTC',
-        true, // is_employee - always true
         twoFactorEnabled || false,
         loginNotifications || false,
         is_approver || false,
@@ -1641,17 +1662,17 @@ app.get('/api/user', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/referralAssessments
- * Return list of assessment rows for a referral
+ * /api/workerAssessments
+ * Return list of assessment rows for a worker
  * (dummyUserId = -referralId)
  **************************************************************************************************************************************************************************/
-app.get('/api/referralAssessments', async (req, res) => {
+app.get('/api/workerAssessments', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
 
   const empId = req.query.empId;
   if (!empId) {
-    return res.status(400).json({ error: 'Missing employee (referral) ID (empId)' });
+    return res.status(400).json({ error: 'Missing employee (worker) ID (empId)' });
   }
 
   try {
@@ -1661,7 +1682,7 @@ app.get('/api/referralAssessments', async (req, res) => {
     );
 
     if (referralRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
     const referrerId = referralRes.rows[0].referrer_id;
@@ -1671,7 +1692,7 @@ app.get('/api/referralAssessments', async (req, res) => {
       // proceed
     } else if (user.category === 'referrer') {
       if (employerId !== user.userId) {
-        return res.status(403).json({ error: 'Not authorised for this referral' });
+        return res.status(403).json({ error: 'Not authorised for this worker' });
       }
     } else if (user.category === 'provider') {
       const clientsResult = await pool.query(
@@ -1687,7 +1708,7 @@ app.get('/api/referralAssessments', async (req, res) => {
       const referralClientId = referrerResult.rows[0]?.company_id;
 
       if (!clientIds.includes(referralClientId)) {
-        return res.status(403).json({ error: 'Not authorised for this referral' });
+        return res.status(403).json({ error: 'Not authorised for this worker' });
       }
     } else {
       return res.status(403).json({ error: 'Access Denied' });
@@ -1712,8 +1733,8 @@ app.get('/api/referralAssessments', async (req, res) => {
 
     res.json(result.rows);
   } catch (err) {
-    console.error('/api/referralAssessments error:', err);
-    res.status(500).json({ error: 'Server error fetching referral assessments' });
+    console.error('/api/workerAssessments error:', err);
+    res.status(500).json({ error: 'Server error fetching worker assessments' });
   }
 });
 
@@ -1729,8 +1750,8 @@ app.get('/api/referralAssessments', async (req, res) => {
 /**************************************************************************************************************************************************************************
  * New Referral Endpoints
  **************************************************************************************************************************************************************************/
-app.post('/api/createReferral', async (req, res) => {
-  console.log('✅ /api/createReferral called');
+app.post('/api/createWorker', async (req, res) => {
+  console.log('✅ /api/createWorker called');
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
@@ -1742,8 +1763,8 @@ app.post('/api/createReferral', async (req, res) => {
     role,
     site,
     dateOfBirth,
-    emailReferral,
-    smsReferral,
+    emailWorker,
+    smsWorker,
     communicationMethod,
     companyName,
     clientName,
@@ -1754,7 +1775,7 @@ app.post('/api/createReferral', async (req, res) => {
   
   // Validate communication method
   const validMethods = ['email', 'sms', 'both'];
-  const method = communicationMethod || (emailReferral ? 'email' : 'sms');
+  const method = communicationMethod || (emailWorker && smsWorker ? 'both' : (emailWorker ? 'email' : 'sms'));
   if (!validMethods.includes(method)) {
     return res.status(400).json({ error: 'Invalid communication method' });
   }
@@ -1817,8 +1838,8 @@ app.post('/api/createReferral', async (req, res) => {
         employerId = referrerId;
         clientId = referrerResult.rows[0].company_id;
         referrerCompanyName = referrerResult.rows[0].company_name; // Capture referrer's company name
-        console.log(`🔍 [createReferral] Using selected referrer: ${referrerResult.rows[0].company_name} (ID: ${referrerId})`);
-        console.log(`🔍 [createReferral] Set clientId to: ${clientId} for company: ${referrerResult.rows[0].company_name}`);
+        console.log(`🔍 [createWorker] Using selected referrer: ${referrerResult.rows[0].company_name} (ID: ${referrerId})`);
+        console.log(`🔍 [createWorker] Set clientId to: ${clientId} for company: ${referrerResult.rows[0].company_name}`);
       }
     }
 
@@ -1826,7 +1847,7 @@ app.post('/api/createReferral', async (req, res) => {
     if (!clientId) {
       if (decoded.is_admin && (clientName || companyName)) {
         const companyToUse = clientName || companyName;
-        console.log(`🔍 [createReferral] Admin user creating referral for company: ${companyToUse}`);
+        console.log(`🔍 [createWorker] Admin user creating worker for company: ${companyToUse}`);
         const clientResult = await client.query(
           'SELECT id FROM companies WHERE company_name ILIKE $1 AND is_archived = false LIMIT 1',
           [companyToUse]
@@ -1951,9 +1972,9 @@ app.post('/api/createReferral', async (req, res) => {
       });
     }
 
-    if (method === 'email' && !emailReferral) {
+    if (method === 'email' && !emailWorker) {
       return res.json({ 
-        message: 'Referral created (no communication sent)', 
+        message: 'Worker created (no communication sent)', 
         token, 
         accessCode
       });
@@ -2010,12 +2031,12 @@ app.post('/api/createReferral', async (req, res) => {
             `
           });
           emailSent = true;
-          console.log(`✅ [createReferral] Email sent successfully`);
+          console.log(`✅ [createWorker] Email sent successfully`);
         } else {
-          console.log(`⚠️ [createReferral] Email not configured for this provider`);
+          console.log(`⚠️ [createWorker] Email not configured for this provider`);
         }
       } catch (emailError) {
-        console.error(`❌ [createReferral] Email sending failed:`, emailError.message);
+        console.error(`❌ [createWorker] Email sending failed:`, emailError.message);
       }
     }
 
@@ -2025,7 +2046,7 @@ app.post('/api/createReferral', async (req, res) => {
       try {
         const smsConfig = await getSmsConfig(clientId, client);
         if (smsConfig) {
-          const smsMessage = createReferralSmsMessage(
+          const smsMessage = createWorkerSmsMessage(
             firstName, 
             link, 
             accessCode, 
@@ -2035,28 +2056,28 @@ app.post('/api/createReferral', async (req, res) => {
           const smsResult = await sendSms(formatPhoneNumber(phoneNumber), smsMessage, smsConfig);
           if (smsResult.success) {
             smsSent = true;
-            console.log(`✅ [createReferral] SMS sent successfully: ${smsResult.messageId}`);
+            console.log(`✅ [createWorker] SMS sent successfully: ${smsResult.messageId}`);
           } else {
-            console.error(`❌ [createReferral] SMS sending failed:`, smsResult.error);
+            console.error(`❌ [createWorker] SMS sending failed:`, smsResult.error);
           }
         } else {
-          console.log(`⚠️ [createReferral] SMS not configured for this company`);
+          console.log(`⚠️ [createWorker] SMS not configured for this company`);
         }
       } catch (smsError) {
-        console.error(`❌ [createReferral] SMS sending failed:`, smsError.message);
+        console.error(`❌ [createWorker] SMS sending failed:`, smsError.message);
       }
     }
 
     // Determine response message based on what was sent
-    let responseMessage = 'Referral created';
+    let responseMessage = 'Worker created';
     if (emailSent && smsSent) {
-      responseMessage = 'Referral created and sent via email and SMS';
+      responseMessage = 'Worker created and sent via email and SMS';
     } else if (emailSent) {
-      responseMessage = 'Referral created and sent via email';
+      responseMessage = 'Worker created and sent via email';
     } else if (smsSent) {
-      responseMessage = 'Referral created and sent via SMS';
+      responseMessage = 'Worker created and sent via SMS';
     } else {
-      responseMessage = 'Referral created (communication not sent - check configuration)';
+      responseMessage = 'Worker created (communication not sent - check configuration)';
     }
 
     res.json({ 
@@ -2067,8 +2088,8 @@ app.post('/api/createReferral', async (req, res) => {
       smsSent
     });
   } catch (err) {
-    console.error('/api/createReferral error:', err);
-    res.status(500).json({ error: 'Server error creating/refetching referral' });
+    console.error('/api/createWorker error:', err);
+    res.status(500).json({ error: 'Server error creating/refetching worker' });
   }
 });
 
@@ -2081,23 +2102,23 @@ app.post('/api/createReferral', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * resendReferralLink
+ * resendWorkerLink
  **************************************************************************************************************************************************************************/
-app.post('/api/resendReferralLink', async (req, res) => {
+app.post('/api/resendWorkerLink', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
   const { 
-    referralId, 
-    emailReferral = true, 
-    smsReferral = false, 
+    workerId, 
+    emailWorker = true, 
+    smsWorker = false, 
     phoneNumber 
   } = req.body;
-  if (!referralId) return res.status(400).json({ error: 'Missing referral ID' });
+  if (!workerId) return res.status(400).json({ error: 'Missing worker ID' });
 
   // Validate communication method
   const validMethods = ['email', 'sms', 'both'];
-  const method = emailReferral && smsReferral ? 'both' : (emailReferral ? 'email' : 'sms');
+  const method = emailWorker && smsWorker ? 'both' : (emailWorker ? 'email' : 'sms');
   if (!validMethods.includes(method)) {
     return res.status(400).json({ error: 'Invalid communication method' });
   }
@@ -2124,13 +2145,13 @@ app.post('/api/resendReferralLink', async (req, res) => {
         FROM referrals r
         JOIN users u ON r.referrer_id = u.id
         WHERE r.id = $1
-      `, [referralId]);
+      `, [workerId]);
 
-      if (!result.rows.length) return res.status(404).json({ error: 'Referral not found' });
+      if (!result.rows.length) return res.status(404).json({ error: 'Worker not found' });
       referral = result.rows[0];
 
     } else if (decoded.category === 'provider' && decoded.is_admin) {
-      // Provider admins can resend referrals from any company they're linked to
+      // Provider admins can resend workers from any company they're linked to
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
@@ -2139,13 +2160,13 @@ app.post('/api/resendReferralLink', async (req, res) => {
         WHERE r.id = $1 AND pc.provider_id = (
           SELECT company_id FROM users WHERE id = $2
         )
-      `, [referralId, decoded.userId]);
+      `, [workerId, decoded.userId]);
 
-      if (!result.rows.length) return res.status(404).json({ error: 'Referral not found or not under your clients' });
+      if (!result.rows.length) return res.status(404).json({ error: 'Worker not found or not under your clients' });
       referral = result.rows[0];
 
     } else {
-      // Regular referrers can resend referrals they created OR referrals from their company
+      // Regular referrers can resend workers they created OR workers from their company
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
@@ -2154,9 +2175,9 @@ app.post('/api/resendReferralLink', async (req, res) => {
           r.referrer_id = $2 OR 
           u.company_id = (SELECT company_id FROM users WHERE id = $2)
         )
-      `, [referralId, decoded.userId]);
+      `, [workerId, decoded.userId]);
 
-      if (!result.rows.length) return res.status(404).json({ error: 'Referral not found' });
+      if (!result.rows.length) return res.status(404).json({ error: 'Worker not found' });
       referral = result.rows[0];
     }
 
@@ -2164,7 +2185,7 @@ app.post('/api/resendReferralLink', async (req, res) => {
 
     await client.query(`
       UPDATE referrals SET access_code = $1, can_submit = true WHERE id = $2
-    `, [accessCode, referralId]);
+    `, [accessCode, workerId]);
 
     const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
     const link = `${FRONTEND}/consent?ref=${referral.token}`;
@@ -2193,7 +2214,7 @@ app.post('/api/resendReferralLink', async (req, res) => {
         const transporter = await getSmtpTransporter(providerId, client, true);
         if (transporter) {
           const fromAddress = await getFromEmailAddress(providerId, client);
-          console.log(`📧 [resendReferralLink] Using from address: ${fromAddress}`);
+          console.log(`📧 [resendWorkerLink] Using from address: ${fromAddress}`);
 
           await transporter.sendMail({
             from: fromAddress,
@@ -2212,12 +2233,12 @@ app.post('/api/resendReferralLink', async (req, res) => {
             `
           });
           emailSent = true;
-          console.log(`✅ [resendReferralLink] Email sent successfully`);
+          console.log(`✅ [resendWorkerLink] Email sent successfully`);
         } else {
-          console.log(`⚠️ [resendReferralLink] Email not configured for this provider`);
+          console.log(`⚠️ [resendWorkerLink] Email not configured for this provider`);
         }
       } catch (emailError) {
-        console.error(`❌ [resendReferralLink] Email sending failed:`, emailError.message);
+        console.error(`❌ [resendWorkerLink] Email sending failed:`, emailError.message);
       }
     }
 
@@ -2227,7 +2248,7 @@ app.post('/api/resendReferralLink', async (req, res) => {
       try {
         const smsConfig = await getSmsConfig(referral.company_id, client);
         if (smsConfig) {
-          const smsMessage = createReferralSmsMessage(
+          const smsMessage = createWorkerSmsMessage(
             referral.first_name, 
             link, 
             accessCode, 
@@ -2237,21 +2258,21 @@ app.post('/api/resendReferralLink', async (req, res) => {
           const smsResult = await sendSms(formatPhoneNumber(phoneNumber), smsMessage, smsConfig);
           if (smsResult.success) {
             smsSent = true;
-            console.log(`✅ [resendReferralLink] SMS sent successfully: ${smsResult.messageId}`);
+            console.log(`✅ [resendWorkerLink] SMS sent successfully: ${smsResult.messageId}`);
           } else {
-            console.error(`❌ [resendReferralLink] SMS sending failed:`, smsResult.error);
+            console.error(`❌ [resendWorkerLink] SMS sending failed:`, smsResult.error);
           }
         } else {
-          console.log(`⚠️ [resendReferralLink] SMS not configured for this company`);
+          console.log(`⚠️ [resendWorkerLink] SMS not configured for this company`);
         }
       } catch (smsError) {
-        console.error(`❌ [resendReferralLink] SMS sending failed:`, smsError.message);
+        console.error(`❌ [resendWorkerLink] SMS sending failed:`, smsError.message);
       }
     }
 
     await logAudit(client, {
       userId: decoded.userId,
-      action: 'resend_referral_link',
+      action: 'resend_worker_link',
       targetTable: 'referrals',
       targetId: referralId,
       metadata: {
@@ -2268,15 +2289,15 @@ app.post('/api/resendReferralLink', async (req, res) => {
     });
 
     // Determine response message based on what was sent
-    let responseMessage = 'Referral link resent';
+    let responseMessage = 'Worker link resent';
     if (emailSent && smsSent) {
-      responseMessage = 'Referral link resent via email and SMS';
+      responseMessage = 'Worker link resent via email and SMS';
     } else if (emailSent) {
-      responseMessage = 'Referral link resent via email';
+      responseMessage = 'Worker link resent via email';
     } else if (smsSent) {
-      responseMessage = 'Referral link resent via SMS';
+      responseMessage = 'Worker link resent via SMS';
     } else {
-      responseMessage = 'Referral link resent (communication not sent - check configuration)';
+      responseMessage = 'Worker link resent (communication not sent - check configuration)';
     }
 
     res.json({ 
@@ -2287,8 +2308,8 @@ app.post('/api/resendReferralLink', async (req, res) => {
     });
 
   } catch (err) {
-    console.error('/api/resendReferralLink error:', err);
-    res.status(500).json({ error: 'Server error resending referral link' });
+    console.error('/api/resendWorkerLink error:', err);
+    res.status(500).json({ error: 'Server error resending worker link' });
   }
 });
 
@@ -2304,13 +2325,13 @@ app.post('/api/resendReferralLink', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/referrerralSubmit
+ * /api/workerSubmit
  ***************************************************
-   – Called by the Tool page's "Submit" button when a referral link is in use
+   – Called by the Tool page's "Submit" button when a worker link is in use
    – We now get ONE "submission" object that already contains the
      final severity level (None/Minor/Moderate/Major).  No more array.
 */
-app.post('/api/referralSubmit', async (req, res) => {
+app.post('/api/workerSubmit', async (req, res) => {
   const { token, submission } = req.body;
   if (!token || !submission) {
     return res.status(400).json({ error: 'Missing token or submission' });
@@ -2321,11 +2342,11 @@ app.post('/api/referralSubmit', async (req, res) => {
       `SELECT id, can_submit FROM referrals WHERE token = $1`,
       [token]
     );
-    if (!rows.length) return res.status(404).json({ error: 'Invalid referral token' });
+    if (!rows.length) return res.status(404).json({ error: 'Invalid worker token' });
 
     const referral = rows[0];
     if (!referral.can_submit) {
-      return res.status(403).json({ error: 'This referral has already been used' });
+      return res.status(403).json({ error: 'This worker has already been used' });
     }
 
     // Get the current active assessment record for this referral
@@ -2335,7 +2356,7 @@ app.post('/api/referralSubmit', async (req, res) => {
     );
 
     if (assessmentResult.rows.length === 0) {
-      return res.status(400).json({ error: 'No active case found for this referral' });
+      return res.status(400).json({ error: 'No active case found for this worker' });
     }
 
     const assessmentId = assessmentResult.rows[0].id;
@@ -2370,7 +2391,7 @@ app.post('/api/referralSubmit', async (req, res) => {
 
     res.json({ message: 'Referral submission accepted' });
   } catch (err) {
-    console.error('/api/referralSubmit error:', err);
+    console.error('/api/workerSubmit error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -2985,12 +3006,14 @@ function registerSendReportRoute(app) {
       responses = {},
       pickedDrugs = [],
       referralToken,
+      workerToken,
       referralId: rawReferralId
     } = req.body;
     
     console.log('🔍 sendReport authentication debug:', {
       hasToken: !!token,
       hasReferralToken: !!referralToken,
+      hasWorkerToken: !!workerToken,
       hasRawReferralId: !!rawReferralId
     });
 
@@ -3038,12 +3061,12 @@ function registerSendReportRoute(app) {
            LEFT JOIN sites s ON r.site_id = s.id 
            WHERE r.token = $1`, [referralToken]
         );
-        if (!r.rows.length) return res.status(404).json({ error: 'Referral not found' });
+        if (!r.rows.length) return res.status(404).json({ error: 'Worker not found' });
 
         referralId = r.rows[0].id;
         
         // Debug: log what we got from the database
-        console.log('🔍 Referral data from DB:', r.rows[0]);
+        console.log('🔍 Worker data from DB:', r.rows[0]);
         
         // Destructure with fallbacks to prevent errors
         first_name = r.rows[0].first_name;
@@ -3053,9 +3076,9 @@ function registerSendReportRoute(app) {
         site = r.rows[0].site_name || r.rows[0].site_id; // Use site name if available, otherwise fallback to site_id
         const referral_email = r.rows[0].referral_email; // Get email directly
         
-        console.log('🔍 Extracted referral_email:', referral_email);
+        console.log('🔍 Extracted worker_email:', referral_email);
 
-        // Store referral's email separately - this is who should receive the report
+        // Store worker's email separately - this is who should receive the report
         const referralEmail = referral_email;
         console.log('🔍 Stored referralEmail for report sending:', referralEmail);
         
@@ -3072,13 +3095,59 @@ function registerSendReportRoute(app) {
           console.log('🔍 Stored referrerEmail for referrer copy:', referrerEmail);
         }
         
-        // Set email to referral's email for the main email send
+        // Set email to worker's email for the main email send
+        email = referralEmail;
+        console.log('🔍 Final email variable set to:', email);
+      }
+
+      if (workerToken) {
+        const r = await client.query(
+          `SELECT r.id, r.first_name, r.last_name, r.date_of_birth, r.role, r.site_id, r.referrer_id, r.email as referral_email, s.name as site_name
+           FROM referrals r 
+           LEFT JOIN sites s ON r.site_id = s.id 
+           WHERE r.token = $1`, [workerToken]
+        );
+        if (!r.rows.length) return res.status(404).json({ error: 'Worker not found' });
+
+        referralId = r.rows[0].id;
+        
+        // Debug: log what we got from the database
+        console.log('🔍 Worker data from DB:', r.rows[0]);
+        
+        // Destructure with fallbacks to prevent errors
+        first_name = r.rows[0].first_name;
+        last_name = r.rows[0].last_name;
+        date_of_birth = r.rows[0].date_of_birth;
+        role = r.rows[0].role;
+        site = r.rows[0].site_name || r.rows[0].site_id; // Use site name if available, otherwise fallback to site_id
+        const referral_email = r.rows[0].referral_email; // Get email directly
+        
+        console.log('🔍 Extracted worker_email:', referral_email);
+
+        // Store worker's email separately - this is who should receive the report
+        const referralEmail = referral_email;
+        console.log('🔍 Stored referralEmail for report sending:', referralEmail);
+        
+        const emp = await client.query(
+          `SELECT email, company, company_id, first_name, last_name
+           FROM users WHERE id = $1`, [r.rows[0].referrer_id]
+        );
+        if (emp.rows.length) {
+          ({ company, company_id: clientId } = emp.rows[0]);
+          referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
+          
+          // Store referrer's email for later use in sending referrer copy
+          referrerEmail = emp.rows[0].email;
+          console.log('🔍 Stored referrerEmail for referrer copy:', referrerEmail);
+        }
+        
+        // Set email to worker's email for the main email send
         email = referralEmail;
         console.log('🔍 Final email variable set to:', email);
       }
 
       if (!referralId && rawReferralId) referralId = rawReferralId;
-      if (!email || (!token && !referralToken && !referralId)) {
+      if (!email || (!token && !referralToken && !workerToken && !referralId)) {
         return res.status(401).json({ error: 'Unauthorized' });
       }
 
@@ -3496,12 +3565,12 @@ function registerSendReportRoute(app) {
           text: `Hi,\n\nPlease find attached your medication assessment report.\n\nThanks,\n\nThe ${providerName} Team`,
           attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
         });
-        console.log('✅ Report sent to referral successfully');
+        console.log('✅ Report sent to worker successfully');
       } else {
         console.log('⚠️ sendReportToReferral is false, skipping referral email');
       }
 
-      // Also send a copy to the referrer (person who created the referral)
+      // Also send a copy to the referrer (person who created the worker)
       if (referralId && referrer && referrerEmail) {
         console.log('📧 Sending report copy to referrer at email:', referrerEmail);
         await transporter.sendMail({
@@ -3546,7 +3615,7 @@ function registerSendReportRoute(app) {
         });
         
         if (companySettingsRes.rows.length === 0) {
-          console.error(`No company settings found for referral ${referralId}`);
+          console.error(`No company settings found for worker ${referralId}`);
         }
         
         // Determine the appropriate status based on report type
@@ -3692,7 +3761,7 @@ function registerSendReportRoute(app) {
               [referralId, assessmentId, approvalType]
             );
             
-            console.log(`Approval created successfully for referral ${referralId}`);
+            console.log(`Approval created successfully for worker ${referralId}`);
           } else {
             console.error(`No assessment record found for referral ${referralId} with stage 'awaiting-employer-ok'`);
           }
@@ -4207,28 +4276,28 @@ app.post('/api/generateTestReport', async (req, res) => {
 });
 
 /**************************************************************************************************************************************************************************
- * /api/referralReports
- * Returns list of generated report files for a given referral
+ * /api/workerReports
+ * Returns list of generated report files for a given worker
  **************************************************************************************************************************************************************************/
-app.get('/api/referralReports', async (req, res) => {
-  const { referralId } = req.query;
+app.get('/api/workerReports', async (req, res) => {
+  const { workerId } = req.query;
   
-  if (!referralId) {
-    return res.status(400).json({ error: 'Missing referralId parameter' });
+  if (!workerId) {
+    return res.status(400).json({ error: 'Missing workerId parameter' });
   }
 
   try {
-    // Get the referral details
-    const referralRes = await client.query(
+    // Get the worker details
+    const workerRes = await client.query(
       'SELECT id, first_name, last_name, company_id FROM referrals WHERE id = $1',
-      [referralId]
+      [workerId]
     );
 
-    if (referralRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+    if (workerRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
-    const referral = referralRes.rows[0];
+    const referral = workerRes.rows[0];
     
     // Get generated reports directory
     const reportsDir = path.join(__dirname, 'reports', 'generated');
@@ -4240,7 +4309,7 @@ app.get('/api/referralReports', async (req, res) => {
     // Look for report files related to this referral
     const files = fs.readdirSync(reportsDir);
     const referralReports = files
-      .filter(file => file.includes(`referral_${referralId}`) || file.includes(`${referral.first_name}_${referral.last_name}`))
+      .filter(file => file.includes(`referral_${workerId}`) || file.includes(`${referral.first_name}_${referral.last_name}`))
       .map((file, index) => {
         const filePath = path.join(reportsDir, file);
         const stats = fs.statSync(filePath);
@@ -4258,7 +4327,7 @@ app.get('/api/referralReports', async (req, res) => {
           severity: severity,
           created_at: stats.mtime.toISOString(),
           file_name: file,
-          download_url: `/api/downloadReport?file=${encodeURIComponent(file)}&referralId=${referralId}`
+          download_url: `/api/downloadReport?file=${encodeURIComponent(file)}&referralId=${workerId}`
         };
       })
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -4267,7 +4336,7 @@ app.get('/api/referralReports', async (req, res) => {
 
   } catch (err) {
     console.error('Error fetching referral reports:', err);
-    res.status(500).json({ error: 'Server error fetching referral reports' });
+    res.status(500).json({ error: 'Server error fetching worker reports' });
   }
 });
 
@@ -4290,7 +4359,7 @@ app.get('/api/downloadReport', async (req, res) => {
     );
 
     if (referralRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
     const referral = referralRes.rows[0];
@@ -4425,13 +4494,13 @@ app.get('/api/clinicianCases', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * GET /api/referral/:referralId – get specific referral by ID
+ * GET /api/worker/:workerId – get specific worker by ID
  **************************************************************************************************************************************************************************/
-app.get('/api/referral/:referralId', async (req, res) => {
+app.get('/api/worker/:workerId', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
-  const { referralId } = req.params;
+  const { workerId } = req.params;
 
   try {
     // Get basic referral information
@@ -4457,10 +4526,10 @@ app.get('/api/referral/:referralId', async (req, res) => {
       LEFT JOIN sites s ON r.site_id = s.id
       LEFT JOIN users ref ON r.referrer_id = ref.id
       WHERE r.id = $1 AND r.is_archived = false
-    `, [referralId]);
+    `, [workerId]);
 
     if (referralResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
     const referral = referralResult.rows[0];
@@ -4475,7 +4544,7 @@ app.get('/api/referral/:referralId', async (req, res) => {
       WHERE referral_id = $1 
       ORDER BY submitted_date DESC 
       LIMIT 1
-    `, [referralId]);
+    `, [workerId]);
 
     // Merge the assessment data with referral data
     if (assessmentResult.rows.length > 0) {
@@ -4494,9 +4563,9 @@ app.get('/api/referral/:referralId', async (req, res) => {
 });
 
 /**************************************************************************************************************************************************************************
- * GET /api/referrals – list all referrals (employees)
+ * GET /api/workers – list all workers (employees)
  **************************************************************************************************************************************************************************/
-app.get('/api/referrals', async (req, res) => {
+app.get('/api/workers', async (req, res) => {
   const token = req.cookies.session;
   if (!token) {
     return res.status(401).json({ error: 'No token provided' });
@@ -4505,7 +4574,7 @@ app.get('/api/referrals', async (req, res) => {
   const user = verifyToken(req, res);
   if (!user) return;
 
-  console.log('📥 /api/referrals was called');
+  console.log('📥 /api/workers was called');
   
   // Fallback: If company_category is missing from JWT, get it from database
   let company_category = user.company_category;
@@ -4628,7 +4697,7 @@ app.get('/api/referrals', async (req, res) => {
       filterParams
     );
 
-    console.log(`📊 /api/referrals returned ${result.rows.length} rows`);
+    console.log(`📊 /api/workers returned ${result.rows.length} rows`);
     
     // Debug: Log can_submit values for specific referrals
     const testUser = result.rows.find(row => row.id === 37);
@@ -4686,12 +4755,12 @@ app.get('/api/referrals', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/reactivateReferral – allow another submission by reactivating the referral
+ * /api/reactivateWorker – allow another submission by reactivating the worker
  **************************************************************************************************************************************************************************/
-app.post('/api/reactivateReferral', async (req, res) => {
+app.post('/api/reactivateWorker', async (req, res) => {
   const { token } = req.body;
   if (!token) {
-    return res.status(400).json({ error: 'Missing referral token' });
+    return res.status(400).json({ error: 'Missing worker token' });
   }
 
   try {
@@ -4701,7 +4770,7 @@ app.post('/api/reactivateReferral', async (req, res) => {
     );
 
     if (!referralResult.rowCount) {
-      return res.status(404).json({ error: 'Referral not found' });
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
     const referral = referralResult.rows[0];
@@ -4753,8 +4822,8 @@ app.post('/api/reactivateReferral', async (req, res) => {
     });
 
     const message = (!referral.can_submit || referral.used_at) 
-      ? 'Referral reactivated and new case created' 
-      : 'Referral status reset successfully';
+      ? 'Worker reactivated and new case created' 
+      : 'Worker status reset successfully';
 
     res.json({ message });
   } catch (err) {
@@ -4773,9 +4842,9 @@ app.post('/api/reactivateReferral', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/referralLoginByCode – login using a referral access code
+ * /api/workerLoginByCode – login using a worker access code
  **************************************************************************************************************************************************************************/
-app.post('/api/referralLoginByCode', async (req, res) => {
+app.post('/api/workerLoginByCode', async (req, res) => {
   const { code } = req.body;
   if (!code) return res.status(400).json({ error: 'Access code required' });
 
@@ -4842,12 +4911,12 @@ app.post('/api/referralLoginByCode', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- * /api/referralAuth
+ * /api/workerAuth
  **************************************************************************************************************************************************************************/
-app.get('/api/referralAuth', async (req, res) => {
+app.get('/api/workerAuth', async (req, res) => {
   const { token } = req.query;
   if (!token) {
-    return res.status(400).json({ error: 'Missing referral token' });
+    return res.status(400).json({ error: 'Missing worker token' });
   }
 
   try {
@@ -4858,14 +4927,14 @@ app.get('/api/referralAuth', async (req, res) => {
       [token]
     );
     if (refResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
     const refRow = refResult.rows[0];
     
     // Check if referral is available for submission
     if (!refRow.can_submit) {
-      return res.status(403).json({ error: 'This referral link is not available for submission' });
+      return res.status(403).json({ error: 'This worker link is not available for submission' });
     }
     
     res.json({
@@ -4879,18 +4948,18 @@ app.get('/api/referralAuth', async (req, res) => {
       canSubmit: refRow.can_submit
     });
   } catch (err) {
-    console.error('/api/referralAuth error:', err);
-    res.status(500).json({ error: 'Server error validating referral token' });
+    console.error('/api/workerAuth error:', err);
+    res.status(500).json({ error: 'Server error validating worker token' });
   }
 });
 
 /**************************************************************************************************************************************************************************
- * /api/referralCompany - Get company context for a referral by access code
+ * /api/workerCompany - Get company context for a worker by access code
  **************************************************************************************************************************************************************************/
-app.get('/api/referralCompany', async (req, res) => {
+app.get('/api/workerCompany', async (req, res) => {
   const { accessCode, ref } = req.query;
   if (!accessCode && !ref) {
-    return res.status(400).json({ error: 'Missing access code or referral token' });
+    return res.status(400).json({ error: 'Missing access code or worker token' });
   }
 
   try {
@@ -4958,15 +5027,15 @@ app.get('/api/referralCompany', async (req, res) => {
       providerInfo
     });
   } catch (err) {
-    console.error('/api/referralCompany error:', err);
-    res.status(500).json({ error: 'Server error fetching referral company' });
+    console.error('/api/workerCompany error:', err);
+    res.status(500).json({ error: 'Server error fetching worker company' });
   }
 });
 
 /**************************************************************************************************************************************************************************
- * /api/referralBranding - Get branding for a referral's company
+ * /api/workerBranding - Get branding for a worker's company
  **************************************************************************************************************************************************************************/
-app.get('/api/referralBranding', async (req, res) => {
+app.get('/api/workerBranding', async (req, res) => {
   const { clientId } = req.query;
   if (!clientId) {
     return res.status(400).json({ error: 'Missing client ID' });
@@ -5027,8 +5096,8 @@ app.get('/api/referralBranding', async (req, res) => {
       logoUrl
     });
   } catch (err) {
-    console.error('/api/referralBranding error:', err);
-    res.status(500).json({ error: 'Server error fetching referral branding' });
+    console.error('/api/workerBranding error:', err);
+    res.status(500).json({ error: 'Server error fetching worker branding' });
   }
 });
 
@@ -6351,7 +6420,8 @@ app.post('/api/timezone/update', async (req, res) => {
  **************************************************************************************************************************************************************************/
 app.post('/api/timezone/company', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) {
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) {
     return res.status(403).json({ error: 'Admin access required' });
   }
 
@@ -6421,7 +6491,8 @@ app.post('/api/timezone/company', async (req, res) => {
  **************************************************************************************************************************************************************************/
 app.post('/api/assignClientToProvider', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) return res.status(403).send('Access Denied');
 
   const { provider_id, company_id } = req.body;
   if (!provider_id || !company_id) return res.status(400).send('Missing fields');
@@ -6445,7 +6516,8 @@ app.post('/api/assignClientToProvider', async (req, res) => {
  **************************************************************************************************************************************************************************/
 app.delete('/api/removeClientFromProvider', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) return res.status(403).send('Access Denied');
 
   const { provider_id, company_id } = req.body;
   if (!provider_id || !company_id) return res.status(400).send('Missing fields');
@@ -6472,7 +6544,8 @@ app.delete('/api/removeClientFromProvider', async (req, res) => {
  **************************************************************************************************************************************************************************/
 app.post('/api/updateDrugsNotFoundStatus', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) return res.status(403).send('Access Denied');
 
   const { recordIds, completed } = req.body;
   if (!recordIds || !Array.isArray(recordIds) || typeof completed !== 'boolean') {
@@ -6498,7 +6571,8 @@ app.post('/api/updateDrugsNotFoundStatus', async (req, res) => {
 
 app.post('/api/updateEnquiriesStatus', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) return res.status(403).send('Access Denied');
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) return res.status(403).send('Access Denied');
 
   const { recordIds, completed } = req.body;
   if (!recordIds || !Array.isArray(recordIds) || typeof completed !== 'boolean') {
@@ -6818,7 +6892,8 @@ app.post('/api/resetPassword', async (req, res) => {
  **************************************************************************************************************************************************************************/
 app.get('/api/allUsers', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) {
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
@@ -7083,7 +7158,7 @@ app.post('/api/requestPasswordReset', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- /api/companies/search for conditional lookup field on referral page
+ /api/companies/search for conditional lookup field on worker page
  **************************************************************************************************************************************************************************/
 app.get('/api/companies/search', async (req, res) => {
   const user = verifyToken(req, res);
@@ -7227,7 +7302,8 @@ app.get('/api/sites', async (req, res) => {
 // POST /api/sites - Create new site
 app.post('/api/sites', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) {
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) {
     return res.status(403).json({ error: 'Only admins can create sites' });
   }
 
@@ -7254,7 +7330,8 @@ app.post('/api/sites', async (req, res) => {
 // PUT /api/sites/:id - Update site
 app.put('/api/sites/:id', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) {
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) {
     return res.status(403).json({ error: 'Only admins can update sites' });
   }
 
@@ -7287,7 +7364,8 @@ app.put('/api/sites/:id', async (req, res) => {
 // DELETE /api/sites/:id - Delete site (soft delete)
 app.delete('/api/sites/:id', async (req, res) => {
   const user = verifyToken(req, res);
-  if (!user || !user.is_admin) {
+  if (!user) return; // verifyToken already sent response
+  if (!user.is_admin) {
     return res.status(403).json({ error: 'Only admins can delete sites' });
   }
 
@@ -7325,9 +7403,9 @@ app.delete('/api/sites/:id', async (req, res) => {
 
 
 /**************************************************************************************************************************************************************************
- // /api/archiveReferral.js
+ // /api/archiveWorker.js
  **************************************************************************************************************************************************************************/
-app.post('/api/archiveReferral', async (req, res) => {
+app.post('/api/archiveWorker', async (req, res) => {
   const { token } = req.body;
   if (!token) return res.status(400).json({ error: 'Missing token' });
 
@@ -7337,7 +7415,7 @@ app.post('/api/archiveReferral', async (req, res) => {
       [token]
     );
     if (result.rowCount === 0) {
-      return res.status(404).json({ error: 'Referral not found' });
+      return res.status(404).json({ error: 'Worker not found' });
     }
 
     res.json({ success: true });
@@ -7931,6 +8009,40 @@ app.delete('/api/tables/smtp_settings/:id', authenticateAdmin, async (req, res) 
     res.json({ success: true });
   } catch (err) {
     console.error('/api/tables/smtp_settings DELETE error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
+ * Company Branding Check Endpoint
+ **************************************************************************************************************************************************************************/
+
+// Check if company has branding settings
+app.get('/api/checkCompanyBranding', async (req, res) => {
+  const user = verifyToken(req, res);
+  if (!user) return;
+
+  try {
+    const { company } = req.query;
+    if (!company) {
+      return res.status(400).json({ error: 'Company name is required' });
+    }
+
+    // Get company ID first
+    const companyRes = await client.query('SELECT id FROM companies WHERE company_name = $1', [company]);
+    if (companyRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Company not found' });
+    }
+
+    const companyId = companyRes.rows[0].id;
+
+    // Check if branding settings exist for this company
+    const brandingRes = await client.query('SELECT company_id FROM branding_settings WHERE company_id = $1', [companyId]);
+    const hasBranding = brandingRes.rows.length > 0;
+
+    res.json({ hasBranding });
+  } catch (err) {
+    console.error('Error checking company branding:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -9138,14 +9250,14 @@ app.post('/api/updateUser', async (req, res) => {
 });
 
 /**************************************************************************************************************************************************************************
- * /api/updateReferral (used to edit referral records on the dashboard page)
+ * /api/updateWorker (used to edit worker records on the dashboard page)
  **************************************************************************************************************************************************************************/
-app.post('/api/updateReferral', async (req, res) => {
+app.post('/api/updateWorker', async (req, res) => {
   const decoded = verifyToken(req, res);
   if (!decoded) return;
 
   const {
-    referralId,
+    workerId,
     first_name,
     last_name,
     role,
@@ -9160,7 +9272,7 @@ app.post('/api/updateReferral', async (req, res) => {
     // Check if referral exists and get current data
     const { rows } = await client.query(
       'SELECT * FROM referrals WHERE id = $1',
-      [referralId]
+      [workerId]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Referral not found' });
 
@@ -9250,7 +9362,7 @@ app.post('/api/updateReferral', async (req, res) => {
         if (referrerResult.rows.length === 0) {
           return res.status(403).json({ error: 'Selected referrer is not accessible' });
         }
-        newEmployerId = referrerId;
+        newReferrerId = referrerId;
         // Update company_id to match the referrer's company if not already set
         if (!newClientId) {
           newClientId = referrerResult.rows[0].company_id;
@@ -9271,7 +9383,7 @@ app.post('/api/updateReferral', async (req, res) => {
            company_id = $7,
            referrer_id = $8
        WHERE id = $9`,
-      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, newReferrerId, referralId]
+      [first_name, last_name, role, siteId, email, date_of_birth, newClientId, newReferrerId, workerId]
     );
 
     // Log the audit trail
@@ -9279,13 +9391,13 @@ app.post('/api/updateReferral', async (req, res) => {
       userId: decoded.userId,
       action: 'update_referral',
       targetTable: 'referrals',
-      targetId: referralId
+      targetId: workerId
     });
 
     res.json({ ok: true });
   } catch (err) {
     console.error('❌ /api/updateReferral error:', err);
-    res.status(500).json({ error: 'Server error updating referral' });
+    res.status(500).json({ error: 'Server error updating worker' });
   }
 });
 
@@ -9307,7 +9419,7 @@ app.post('/api/checkCompanyDuplicates', authenticateAdmin, async (req, res) => {
       // For provider admins, check companies created by users from their company OR linked via provider_clients
       query = `
         SELECT DISTINCT c.*, 
-               creator.company_name as created_by_company
+               creator.company as created_by_company
         FROM companies c
         LEFT JOIN users creator ON c.created_by = creator.id
         WHERE c.company_name ILIKE $1 
@@ -9324,7 +9436,7 @@ app.post('/api/checkCompanyDuplicates', authenticateAdmin, async (req, res) => {
       // For admin users, check all companies with the same name
       query = `
         SELECT c.*, 
-               creator.company_name as created_by_company
+               creator.company as created_by_company
         FROM companies c
         LEFT JOIN users creator ON c.created_by = creator.id
         WHERE c.company_name ILIKE $1`;
@@ -9473,7 +9585,7 @@ app.get('/api/approvals', async (req, res) => {
         LEFT JOIN users u ON u.id = a.approver_id
         ORDER BY a.created_date DESC
       `;
-      params = [user.id];
+      params = [];
     } else if (user.category === 'admin' && user.is_admin && user.company_category === 'provider') {
       // Provider admin can see approvals for their client companies
       query = `
@@ -9495,7 +9607,7 @@ app.get('/api/approvals', async (req, res) => {
         LEFT JOIN users u ON u.id = a.approver_id
         WHERE r_user.company_id IN (
           SELECT company_id FROM provider_clients WHERE provider_id = $1
-        ) OR r_user.company_id = $1
+        ) OR r_user.company_id = $2
         ORDER BY a.created_date DESC
       `;
       params = [user.company_id, user.id];
@@ -9521,7 +9633,7 @@ app.get('/api/approvals', async (req, res) => {
         WHERE r.referrer_id = $1
         ORDER BY a.created_date DESC
       `;
-      params = [user.userId, user.id];
+      params = [user.userId];
     } else if (user.category === 'provider') {
       // Provider can see approvals for their clients' referrals
       query = `
@@ -9546,7 +9658,7 @@ app.get('/api/approvals', async (req, res) => {
         )
         ORDER BY a.created_date DESC
       `;
-      params = [user.company_id, user.id];
+      params = [user.company_id];
     } else {
       return res.status(403).json({ error: 'Access denied' });
     }

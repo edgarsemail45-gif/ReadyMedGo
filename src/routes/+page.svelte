@@ -114,7 +114,7 @@
       }
 
               // Store the token and company info for after consent, then redirect to consent
-      sessionStorage.setItem('pendingReferralToken', data.token);
+      sessionStorage.setItem('pendingWorkerToken', data.token);
       if (data.company_id) {
         sessionStorage.setItem('pendingCompanyId', data.company_id);
         sessionStorage.setItem('pendingCompanyName', data.company_name);
@@ -163,7 +163,7 @@
         console.log('🔍 Client data:', clientData);
 
         // For company access codes, show the form fields for user details
-        // Don't try to create referral yet - wait for user to fill out details
+        // Don't try to create worker yet - wait for user to fill out details
         console.log('✅ Company access code valid - showing form fields');
         accessCodeProcessed = true;
         showFallbackFields = true;
@@ -173,36 +173,36 @@
       console.error('Client code validation failed', err);
     }
 
-    // Step 2: Try referral access code (single-use codes) if not a company code
+    // Step 2: Try worker access code (single-use codes) if not a company code
     try {
-      console.log('🔍 Attempting referral login with code:', accessCode.trim());
-      const response = await fetch(`${BASE_URL}/api/referralLoginByCode`, {
+      console.log('🔍 Attempting worker login with code:', accessCode.trim());
+      const response = await fetch(`${BASE_URL}/api/workerLoginByCode`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: accessCode.trim() })
       });
 
-      console.log('📡 Referral login response status:', response.status);
-      console.log('📡 Referral login response ok:', response.ok);
+      console.log('📡 Worker login response status:', response.status);
+      console.log('📡 Worker login response ok:', response.ok);
 
       if (response.ok) {
-        const referral = await response.json();
-        console.log('✅ Referral login successful:', referral);
-        console.log('💾 Storing pendingReferralToken:', referral.token);
-        // Store the referral token for after consent, then redirect to consent
-        sessionStorage.setItem('pendingReferralToken', referral.token);
+        const worker = await response.json();
+        console.log('✅ Worker login successful:', worker);
+        console.log('💾 Storing pendingWorkerToken:', worker.token);
+        // Store the worker token for after consent, then redirect to consent
+        sessionStorage.setItem('pendingWorkerToken', worker.token);
         console.log('🚀 Redirecting to consent page');
         window.location.href = '/consent';
         return;
       } else {
         const errorData = await response.json().catch(() => ({}));
-        console.log('❌ Referral login failed:', errorData);
+        console.log('❌ Worker login failed:', errorData);
       }
     } catch (err) {
-      console.error('Referral login failed', err);
+      console.error('Worker login failed', err);
     }
 
-    // If we get here, neither company code nor referral code worked
+    // If we get here, neither company code nor worker code worked
     triggerShake();
     errorMessage = 'Invalid access code. Please try again.';
     showErrorDialog = true;

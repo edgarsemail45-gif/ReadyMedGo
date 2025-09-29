@@ -1221,10 +1221,10 @@ body:not(.has-status-bar) .content-container {
 }
 
 /* ==========================================================
-   TOOL PAGE  –  Referral mode styling
+   TOOL PAGE  –  Worker mode styling
    ========================================================== */
-/* Add space below referral mode active message */
-.referral-mode-message {
+/* Add space below worker mode active message */
+.worker-mode-message {
   margin-bottom: 1.5rem;
 }
 

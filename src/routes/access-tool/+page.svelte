@@ -3,7 +3,7 @@
     function loginAsReferrer() {
       window.location.href = '/login';
     }
-    function loginAsReferral() {
+    function loginAsWorker() {
       window.location.href = '/login';
     }
   </script>
@@ -15,7 +15,7 @@
       Login as Referrer
     </button>
   
-    <button on:click={loginAsReferral} class="pill-button" style="margin-top: 20px;">
-      Login as Referral
+    <button on:click={loginAsWorker} class="pill-button" style="margin-top: 20px;">
+      Login as Worker
     </button>
   </div>

@@ -40,8 +40,8 @@
   let selectedSiteId: number | null = null;
   let siteWasChosenFromSuggestions = false;
   let dateOfBirth = '';
-  let emailReferral = true;
-  let smsReferral = false;
+  let emailWorker = true;
+  let smsWorker = false;
   let communicationMethod = 'email';
   let phoneNumber = '';
 
@@ -67,7 +67,7 @@
   let alertMessage = '';
   
   // Loading state
-  let isCreatingReferral = false;
+  let isCreatingWorker = false;
 
   // Dummy fallback if not imported elsewhere
   function getDashboardLink(): string {
@@ -319,11 +319,11 @@
   }
 
   function updateCommunicationMethod() {
-    if (emailReferral && smsReferral) {
+    if (emailWorker && smsWorker) {
       communicationMethod = 'both';
-    } else if (emailReferral) {
+    } else if (emailWorker) {
       communicationMethod = 'email';
-    } else if (smsReferral) {
+    } else if (smsWorker) {
       communicationMethod = 'sms';
     } else {
       communicationMethod = 'email'; // Default fallback
@@ -360,22 +360,28 @@
     return '';
   }
 
-  async function createReferral() {
+  async function createWorker() {
     if (!email) {
-      showAlert('Please enter an email.');
+      showConfirm('Validation Error', 'Please enter an email.', 'OK');
+      return;
+    }
+
+    // Validate referrer if required
+    if (showReferrerField && !selectedReferrerId) {
+      showConfirm('Validation Error', 'Please select a referrer.', 'OK');
       return;
     }
 
     // Validate phone number if SMS is selected
-    if (smsReferral || communicationMethod === 'sms' || communicationMethod === 'both') {
+    if (smsWorker || communicationMethod === 'sms' || communicationMethod === 'both') {
       if (!phoneNumber) {
-        showAlert('Please enter a phone number for SMS.');
+        showConfirm('Validation Error', 'Please enter a phone number for SMS.', 'OK');
         return;
       }
       
       const formattedPhone = formatPhoneNumber(phoneNumber);
       if (!formattedPhone || !validatePhoneNumber(formattedPhone)) {
-        showAlert('Please enter a valid phone number (e.g., +1234567890).');
+        showConfirm('Validation Error', 'Please enter a valid phone number (e.g., +1234567890).', 'OK');
         return;
       }
     }
@@ -386,18 +392,18 @@
     // Site field is now optional - no validation required
 
     // Set loading state
-    isCreatingReferral = true;
+    isCreatingWorker = true;
 
     const payload: Record<string, any> = {
       firstName,
       lastName,
       email,
-      phoneNumber: smsReferral || communicationMethod === 'sms' || communicationMethod === 'both' ? formatPhoneNumber(phoneNumber) : null,
+      phoneNumber: smsWorker || communicationMethod === 'sms' || communicationMethod === 'both' ? formatPhoneNumber(phoneNumber) : null,
       role,
       site,
       dateOfBirth,
-      emailReferral,
-      smsReferral,
+      emailWorker: emailWorker,
+      smsWorker: smsWorker,
       communicationMethod
     };
 
@@ -411,7 +417,7 @@
     }
 
     try {
-      const res = await fetch(`${BASE_URL}/api/createReferral`, {
+      const res = await fetch(`${BASE_URL}/api/createWorker`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -421,37 +427,37 @@
       const resData = await res.json();
 
       if (!res.ok) {
-        showAlert(resData?.error ?? 'Error creating referral');
+        showAlert(resData?.error ?? 'Error creating worker');
         return;
       }
 
       // Show appropriate success message based on communication method
-      let successMessage = 'Referral created';
+      let successMessage = 'Worker created';
       if (resData.emailSent && resData.smsSent) {
-        successMessage = 'Referral created and sent via email and SMS';
+        successMessage = 'Worker created and sent via email and SMS';
       } else if (resData.emailSent) {
-        successMessage = 'Referral created and sent via email';
+        successMessage = 'Worker created and sent via email';
       } else if (resData.smsSent) {
-        successMessage = 'Referral created and sent via SMS';
-      } else if (emailReferral || smsReferral) {
-        successMessage = 'Referral created (communication not sent - check configuration)';
+        successMessage = 'Worker created and sent via SMS';
+      } else if (emailWorker || smsWorker) {
+        successMessage = 'Worker created (communication not sent - check configuration)';
       } else {
-        successMessage = 'Referral created (no communication sent)';
+        successMessage = 'Worker created (no communication sent)';
       }
       showAlert(successMessage);
       window.location.href = getDashboardLink();
     } catch (err) {
-      console.error('Error creating referral:', err);
-      showAlert('A server error occurred while creating referral.');
+      console.error('Error creating worker:', err);
+      showAlert('A server error occurred while creating worker.');
     } finally {
       // Reset loading state
-      isCreatingReferral = false;
+      isCreatingWorker = false;
     }
   }
 
 </script>
 
-<div class="form-screen referral-screen">
+<div class="form-screen worker-screen">
   <!-- Top Bar -->
 <div class="top-bar">
   <!-- Left: Access Code -->
@@ -471,9 +477,9 @@
 </div>
 
   <div class="card form-card">
-    <h2 class="typo-subtitle">Generate Referral</h2>
+    <h2 class="typo-subtitle">Create Worker</h2>
 
-    <form on:submit|preventDefault={createReferral}>
+    <form on:submit|preventDefault={createWorker}>
       <div class="form-grid">
         <!-- Row 1: First Name, Last Name -->
         <div class="form-group">
@@ -563,8 +569,8 @@
         </div>
         {#if showReferrerField}
           <div class="form-group">
-            <label class="typo-body input-label optional" for="referrer">Referrer</label>
-            <select id="referrer" class="input-base typo-body" bind:value={selectedReferrerId}>
+            <label class="typo-body input-label" for="referrer">Referrer</label>
+            <select id="referrer" class="input-base typo-body" bind:value={selectedReferrerId} required>
               <option value="">Select a referrer</option>
               {#each referrerOptions as referrer}
                 <option value={referrer.id}>
@@ -586,9 +592,7 @@
         <div class="form-group">
           <label class="typo-body input-label optional" for="site">Site</label>
           <div class="site-field-container">
-            {#if !clientName}
-              <small class="typo-caption site-hint">Select a company first to choose a site</small>
-            {/if}
+         
             
             {#if companyAccessCodeMode && siteSuggestions.length > 0}
               <!-- Company access code mode: Show dropdown of available sites -->
@@ -622,47 +626,41 @@
       </div>
 
       <div class="form-group">
-        <label class="input-label">Communication Options</label>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="emailReferral">
+          <label class="checkbox-label" for="emailWorker">
             <input 
-              id="emailReferral" 
+              id="emailWorker" 
               type="checkbox" 
-              bind:checked={emailReferral}
+              bind:checked={emailWorker}
               on:change={updateCommunicationMethod}
             />
-            <span class="checkbox-text">Email tool to referral</span>
+            <span class="checkbox-text">Email tool to worker</span>
           </label>
         </div>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="smsReferral">
+          <label class="checkbox-label" for="smsWorker">
             <input 
-              id="smsReferral" 
+              id="smsWorker" 
               type="checkbox" 
-              bind:checked={smsReferral}
+              bind:checked={smsWorker}
               on:change={updateCommunicationMethod}
             />
-            <span class="checkbox-text">SMS tool to referral</span>
+            <span class="checkbox-text">SMS tool to worker</span>
           </label>
         </div>
-        {#if smsReferral && !phoneNumber}
-          <p class="typo-caption" style="color: #ff6b6b; margin-top: 8px;">
-            ⚠️ Phone number required for SMS
-          </p>
-        {/if}
       </div>
 
 
       <button 
         class="button small typo-button center-button" 
         type="submit" 
-        disabled={isCreatingReferral}
-        class:loading={isCreatingReferral}
+        disabled={isCreatingWorker}
+        class:loading={isCreatingWorker}
       >
-        {#if isCreatingReferral}
-          Creating Referral...
+        {#if isCreatingWorker}
+          Creating Worker...
         {:else}
-          Create Referral
+          Create Worker
         {/if}
       </button>
     </form>
@@ -718,20 +716,24 @@
     position: absolute;
     right: 8px;
     top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
+    transform: translateY(-80%);
+    background: none !important;
+    border: none !important;
     cursor: pointer;
-    font-size: 16px;
-    color: #666;
+    font-size: 14px;
+    color: #999;
     z-index: 1;
-    padding: 0;
-    margin: 0;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: auto;
+    height: auto;
+    line-height: 1;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    font-family: inherit;
+    font-weight: normal;
+    text-decoration: none;
+    display: inline;
   }
 
   .remove-company-btn:hover {
@@ -779,15 +781,16 @@
 }
 
   .form-card input {
-    padding: 0.4rem 0.55rem;
-    font-size: 0.8rem;
-    height: 40px; /* Consistent height for inputs */
+    padding: 0.25rem 0.4rem;
+    font-size: 0.75rem;
+    height: 28px; /* Further reduced height for more compact form */
     box-sizing: border-box;
   }
 
   .form-card select {
-    padding: 0.4rem 0.55rem;
-    font-size: 0.8rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.75rem;
+    height: 28px; /* Match input height */
     box-sizing: border-box;
   }
 
@@ -797,19 +800,19 @@
 
   .form-group {
     margin-bottom: 5px;
-    min-height: 45px; /* Ensure consistent form group height */
+    min-height: 30px; /* Further reduced height for more compact form */
   }
 
-  /* Two-column layout for referral form */
+  /* Two-column layout for worker form */
   .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-    margin-bottom: 1.5rem;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
   }
 
   .form-group {
-    margin-bottom: 1rem;
+    margin-bottom: 0.5rem;
   }
 
   .form-group:last-child {
@@ -835,7 +838,7 @@
 
 /* Checkbox field styling */
 .checkbox-field {
-  margin-top: 0.5rem;
+  margin-top: 0.1rem;
   display: flex;
   justify-content: center;
 }
@@ -844,10 +847,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.1rem;
   cursor: pointer;
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: 0.8rem;
+  line-height: 1.2;
   text-align: center;
   width: 100%;
 }
@@ -864,33 +867,38 @@
 
 .checkbox-text {
   color: #666;
-  font-size: 0.75rem;
-  line-height: 1.4;
+  font-size: 0.65rem;
+  line-height: 1.1;
   text-align: center;
   max-width: 100%;
 }
 
   /* Center the form between the fixed top bar and bottom bar */
-  .form-screen.referral-screen {
+  .form-screen.worker-screen {
     /* default top offset = 100px top bar */
     --top-offset: 100px;
     margin-top: var(--top-offset);
-    min-height: calc(100vh - var(--top-offset) - 50px); /* 50px = bottom bar */
-    display: grid;
-    place-items: center;
-    padding: 0 1rem; /* horizontal breathing room only */
+    min-height: calc(100vh - var(--top-offset) - 120px); /* 120px = bottom bar + extra padding */
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 1rem 1rem 2rem 1rem; /* Extra bottom padding */
     background: var(--color-white);
     box-sizing: border-box;
+    overflow-y: auto; /* Allow scrolling if needed */
   }
 
   /* When the login user status bar is present, the top bar sits 21px lower */
-  :global(body.has-status-bar) .form-screen.referral-screen {
+  :global(body.has-status-bar) .form-screen.worker-screen {
     --top-offset: 121px; /* 100px top bar + 21px status bar */
   }
 
   /* Remove extra top margin so centering is precise */
-  .form-screen.referral-screen .form-card {
+  .form-screen.worker-screen .form-card {
     margin-top: 0;
+    padding: 1rem; /* Further reduced padding for more compact form */
+    max-width: 550px; /* Slightly smaller max width */
+    margin-bottom: 1rem; /* Add bottom margin for extra space */
   }
 
   /* Modal styling */
@@ -958,6 +966,12 @@
     background-color: #6c757d;
     cursor: not-allowed;
     opacity: 0.8;
+  }
+
+  /* Compact button styling */
+  .button.small {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.75rem;
   }
 
 </style>
