@@ -20,12 +20,12 @@
   // Clinical case data
   interface ClinicalCase {
     id: number;
-    worker_name: string;
+    referral_name: string;
     company: string;
     timestamp: string;
     status: string; // From status column in assessments table
     stage: string;  // From stage column in assessments table
-    worker_id: number;
+    referral_id: number;
     selected_drugs: any[];
     is_complete: boolean;
   }
@@ -37,7 +37,7 @@
   // Filter state
   let showFilterModal = false;
   let filterCriteria = {
-    worker_name: '',
+    referral_name: '',
     company: '',
     status: '',
     stage: ''
@@ -125,12 +125,12 @@
         
         return {
           id: record.id,
-          worker_name: record.worker_name || `${record.first_name || 'Unknown'} ${record.last_name || ''}`.trim() || 'Unknown',
+          referral_name: record.referral_name || `${record.first_name || 'Unknown'} ${record.last_name || ''}`.trim() || 'Unknown',
           company: record.company || 'Unknown',
           timestamp: record.timestamp,
           status: statusLabel, // Using status column from assessments table
           stage: record.stage, // Using stage column from assessments table
-          worker_id: record.referral_id,
+          referral_id: record.referral_id,
           selected_drugs: selectedDrugs,
           is_complete: record.stage === 'assessment-complete'
         };
@@ -149,7 +149,7 @@
   function applyFilters() {
     filteredCases = clinicalCases.filter(record => {
       return (
-        (!filterCriteria.worker_name || record.worker_name?.toLowerCase().includes(filterCriteria.worker_name.toLowerCase())) &&
+        (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
         (!filterCriteria.status || record.status?.toLowerCase().includes(filterCriteria.status.toLowerCase())) &&
         (!filterCriteria.stage || record.stage?.toLowerCase().includes(filterCriteria.stage.toLowerCase()))
@@ -159,7 +159,7 @@
 
   function clearFilters() {
     filterCriteria = {
-      worker_name: '',
+      referral_name: '',
       company: '',
       status: '',
       stage: ''
@@ -199,7 +199,7 @@
     } else {
       const term = searchTerm.toLowerCase();
       filteredCases = clinicalCases.filter(record => 
-        record.worker_name?.toLowerCase().includes(term) ||
+        record.referral_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
         record.stage?.toLowerCase().includes(term)
       );
@@ -396,7 +396,7 @@
                 <th on:click={() => sortBy('timestamp')} class="sortable typo-body" data-sort={sortColumn === 'timestamp' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Date Triggered
                 </th>
-                <th on:click={() => sortBy('worker_name')} class="sortable typo-body" data-sort={sortColumn === 'worker_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Worker Name
                 </th>
                 <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
@@ -417,8 +417,8 @@
                   <td class="typo-body" title={formatDateTime(record.timestamp)}>
                     {formatDateTime(record.timestamp)}
                   </td>
-                  <td class="typo-body" title={record.worker_name || '—'}>
-                    {record.worker_name || '—'}
+                  <td class="typo-body" title={record.referral_name || '—'}>
+                    {record.referral_name || '—'}
                   </td>
                   <td class="typo-body" title={record.company || '—'}>
                     {record.company || '—'}
@@ -484,7 +484,7 @@
             id="filter-worker"
             type="text"
             class="input-base"
-            bind:value={filterCriteria.worker_name}
+            bind:value={filterCriteria.referral_name}
             placeholder="Filter by worker name..."
           />
         </div>

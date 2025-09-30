@@ -296,17 +296,18 @@
                 class="input-base" 
                 type="password" 
                 bind:value={newRow.api_key} 
-                placeholder="Azure Communication Services API key"
+                placeholder="endpoint=https://xxx.communication.azure.com/;accesskey=xxx"
               />
             </div>
             <div class="form-group">
-              <label class="input-label">Endpoint URL</label>
+              <label class="input-label">Endpoint URL (Optional)</label>
               <input 
                 class="input-base" 
                 type="url" 
                 bind:value={newRow.endpoint_url} 
-                placeholder="https://your-resource.communication.azure.com"
+                placeholder="https://your-resource.communication.azure.com (will be extracted from connection string)"
               />
+              <small class="form-help">The endpoint will be automatically extracted from your connection string, so this field is optional.</small>
             </div>
           {:else if newRow.provider === 'twilio'}
             <div class="form-group">
@@ -581,5 +582,13 @@
   .config-actions {
     display: flex;
     gap: 0.5rem;
+  }
+
+  .form-help {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    color: #666;
+    font-style: italic;
   }
 </style>

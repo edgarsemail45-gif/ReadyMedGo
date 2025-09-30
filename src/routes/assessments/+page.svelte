@@ -26,8 +26,8 @@
     status?: string; // New fitness status field
     is_active?: boolean;
     previous_assessment_id?: number;
-    worker_id?: number;
-    worker_name?: string;
+    referral_id?: number;
+    referral_name?: string;
     company?: string;
     role?: string;
     site?: string;
@@ -47,7 +47,7 @@
     severity: string;
     stage: string; // Renamed from case_status
     case_type: string;
-    worker_name: string;
+    referral_name: string;
     company: string;
     role: string;
     site: string;
@@ -67,7 +67,7 @@
     severity: '',
     stage: '',
     case_type: '',
-    worker_name: '',
+    referral_name: '',
     company: '',
     role: '',
     site: '',
@@ -113,7 +113,7 @@
       
       // Apply pre-filter if specified
       if (preFilterWorkerId) {
-        filterCriteria.worker_name = preFilterWorkerId;
+        filterCriteria.referral_name = preFilterWorkerId;
         applyFilters();
       } else {
         filteredAssessmentRecords = [...assessmentRecords];
@@ -134,7 +134,7 @@
         (!filterCriteria.severity || record.severity?.toLowerCase().includes(filterCriteria.severity.toLowerCase())) &&
         (!filterCriteria.stage || record.stage?.toLowerCase().includes(filterCriteria.stage.toLowerCase())) &&
         (!filterCriteria.case_type || record.case_type?.toLowerCase().includes(filterCriteria.case_type.toLowerCase())) &&
-        (!filterCriteria.worker_name || record.worker_name?.toLowerCase().includes(filterCriteria.worker_name.toLowerCase())) &&
+        (!filterCriteria.referral_name || record.referral_name?.toLowerCase().includes(filterCriteria.referral_name.toLowerCase())) &&
         (!filterCriteria.company || record.company?.toLowerCase().includes(filterCriteria.company.toLowerCase())) &&
         (!filterCriteria.role || record.role?.toLowerCase().includes(filterCriteria.role.toLowerCase())) &&
         (!filterCriteria.site || record.site?.toLowerCase().includes(filterCriteria.site.toLowerCase())) &&
@@ -152,7 +152,7 @@
       severity: '',
       stage: '',
       case_type: '',
-      worker_name: '',
+      referral_name: '',
       company: '',
       role: '',
       site: '',
@@ -221,7 +221,7 @@
     } else {
       const term = searchTerm.toLowerCase();
       filteredAssessmentRecords = assessmentRecords.filter(record => 
-        record.worker_name?.toLowerCase().includes(term) ||
+        record.referral_name?.toLowerCase().includes(term) ||
         record.company?.toLowerCase().includes(term) ||
         record.role?.toLowerCase().includes(term) ||
         record.site?.toLowerCase().includes(term) ||
@@ -457,7 +457,7 @@
                   Submitted Date
                 </th>
 
-                <th on:click={() => sortBy('worker_name')} class="sortable typo-body" data-sort={sortColumn === 'worker_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
+                <th on:click={() => sortBy('referral_name')} class="sortable typo-body" data-sort={sortColumn === 'referral_name' ? (sortAscending ? 'asc' : 'desc') : ''}>
                   Worker Name
                 </th>
                 <th on:click={() => sortBy('company')} class="sortable typo-body" data-sort={sortColumn === 'company' ? (sortAscending ? 'asc' : 'desc') : ''}>
@@ -496,10 +496,10 @@
                     {record.submitted_date ? formatDateTime(record.submitted_date) : '—'}
                   </td>
 
-                  <td class="typo-body" title={record.worker_name || '—'}>
-                    {#if record.worker_name && record.worker_id}
-                      <a href="/worker?workerId={record.worker_id}" class="worker-link">
-                        {record.worker_name}
+                  <td class="typo-body" title={record.referral_name || '—'}>
+                    {#if record.referral_name && record.referral_id}
+                      <a href="/worker?workerId={record.referral_id}" class="worker-link">
+                        {record.referral_name}
                       </a>
                     {:else}
                       —
@@ -607,7 +607,7 @@
                 id="filter-worker"
                 type="text"
                 class="input-base compact"
-                bind:value={filterCriteria.worker_name}
+                bind:value={filterCriteria.referral_name}
                 placeholder="Worker name..."
               />
             </div>

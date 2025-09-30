@@ -14,8 +14,8 @@
   // Approval data
   interface Approval {
     id: number;
-    worker_id: number;
-    worker_name: string;
+    referral_id: number;
+    referral_name: string;
     approval_type: string;
     created_date: string;
     approved?: boolean;
@@ -178,12 +178,12 @@
               <tbody>
                 {#each openApprovals as approval}
                   <tr>
-                    <td class="typo-body" title={approval.worker_name}>
-                      {approval.worker_name}
+                    <td class="typo-body" title={approval.referral_name}>
+                      {approval.referral_name}
                     </td>
                     <td class="typo-body">
                       <span class="approval-type-pill {approval.approval_type.toLowerCase()}">
-                        {approval.approval_type}
+                        {approval.approval_type === 'clinical_case' ? 'Clinical Case' : approval.approval_type}
                       </span>
                     </td>
                     <td class="typo-body" title={approval.company}>
@@ -240,12 +240,12 @@
               <tbody>
                 {#each pastApprovals as approval}
                   <tr>
-                    <td class="typo-body" title={approval.worker_name}>
-                      {approval.worker_name}
+                    <td class="typo-body" title={approval.referral_name}>
+                      {approval.referral_name}
                     </td>
                     <td class="typo-body">
                       <span class="approval-type-pill {approval.approval_type.toLowerCase()}">
-                        {approval.approval_type}
+                        {approval.approval_type === 'clinical_case' ? 'Clinical Case' : approval.approval_type}
                       </span>
                     </td>
                     <td class="typo-body" title={approval.company}>
@@ -383,7 +383,7 @@
     color: #383d41;
   }
 
-  .approval-type-pill.clinical {
+  .approval-type-pill.clinical_case {
     background: #d1ecf1;
     color: #0c5460;
   }

@@ -15,18 +15,27 @@ export async function getSmsConfig(companyId, pg) {
   try {
     console.log(`🔍 [getSmsConfig] Getting SMS config for company_id: ${companyId}`);
     
-    const result = await pg.query(
+    // First try to get SMS config for the specific company
+    let result = await pg.query(
       'SELECT * FROM sms_settings WHERE company_id = $1 AND is_active = true LIMIT 1',
       [companyId]
     );
 
+    // If no config found for the specific company, try platform company (ID 1) as fallback
+    if (!result.rows.length && companyId !== 1) {
+      console.log(`⚠️ [getSmsConfig] No SMS config found for company_id: ${companyId}, trying platform company (ID 1) as fallback`);
+      result = await pg.query(
+        'SELECT * FROM sms_settings WHERE company_id = 1 AND is_active = true LIMIT 1'
+      );
+    }
+
     if (!result.rows.length) {
-      console.log(`⚠️ [getSmsConfig] No active SMS config found for company_id: ${companyId}`);
+      console.log(`⚠️ [getSmsConfig] No active SMS config found for company_id: ${companyId} or platform company`);
       return null;
     }
 
     const config = result.rows[0];
-    console.log(`✅ [getSmsConfig] Found SMS config: provider=${config.provider}`);
+    console.log(`✅ [getSmsConfig] Found SMS config: provider=${config.provider} for company_id=${config.company_id}`);
     
     return config;
   } catch (error) {

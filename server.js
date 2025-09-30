@@ -5530,7 +5530,7 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
 
   try {
     // Get Xero config
-    const config = await getXeroConfig(decoded.userId);
+    const config = await getXeroConfig(decoded.company_id);
     if (!config || !config.xero_access_token) {
       return res.status(400).json({ error: 'Xero not connected' });
     }
@@ -7699,7 +7699,7 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
       `INSERT INTO smtp_settings
        (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
        VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
-      [company_id, smtp_host, smtp_port, smtp_user, encrypt(smtp_pass), smtp_from, auth_type]
+      [company_id, smtp_host, smtp_port, smtp_user, smtp_pass ? encrypt(smtp_pass) : null, smtp_from, auth_type]
     );
 
     res.json(result2.rows[0]);
@@ -8110,7 +8110,7 @@ app.post('/api/sms-settings', authenticateAdmin, async (req, res) => {
       return res.status(400).json({ error: 'Missing Twilio credentials' });
     }
 
-    if (provider === 'azure' && (!api_key || !endpoint_url)) {
+    if (provider === 'azure' && !api_key) {
       return res.status(400).json({ error: 'Missing Azure credentials' });
     }
 
