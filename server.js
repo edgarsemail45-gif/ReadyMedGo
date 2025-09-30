@@ -112,7 +112,7 @@ async function resolveAppConfig(company_id, provider) {
     'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id=$1 AND provider=$2 LIMIT 1',
     [company_id, provider]
   )).rows[0];
-  if (row) return { id: row.oauth_client_id, secret: row.oauth_client_secret ? decrypt(row.oauth_client_secret) : null, redirect: row.redirect_uri };
+  if (row) return { id: row.oauth_client_id, secret: (row.oauth_client_secret && row.oauth_client_secret !== '') ? decrypt(row.oauth_client_secret) : '', redirect: row.redirect_uri };
   return provider === 'google'
     ? { id: process.env.GOOGLE_CLIENT_ID, secret: process.env.GOOGLE_CLIENT_SECRET, redirect: process.env.GOOGLE_REDIRECT }
     : { id: process.env.MS365_CLIENT_ID, secret: process.env.MS365_CLIENT_SECRET, redirect: process.env.MS365_REDIRECT };
