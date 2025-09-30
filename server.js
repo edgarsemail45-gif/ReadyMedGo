@@ -9069,7 +9069,7 @@ app.get('/api/oauth/app', authenticateAdmin, async (req, res) => {
   res.json({
     provider: providerKey,
     oauth_client_id: row.oauth_client_id,
-    oauth_client_secret: row.oauth_client_secret ? decrypt(row.oauth_client_secret) : null,
+    oauth_client_secret: (row.oauth_client_secret && row.oauth_client_secret !== '') ? decrypt(row.oauth_client_secret) : '',
     redirect_uri: row.redirect_uri
   });
 });
