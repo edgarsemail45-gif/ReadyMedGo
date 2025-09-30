@@ -230,6 +230,46 @@
     }
   }
 
+  // Delete a configuration
+  let configToDeleteId: number | null = null;
+  let showDeleteConfigModal = false;
+
+  function confirmDeleteConfiguration(configId: number) {
+    configToDeleteId = configId;
+    showDeleteConfigModal = true;
+  }
+
+  async function deleteConfiguration() {
+    if (!configToDeleteId) return;
+
+    try {
+      const res = await fetch(`${BASE_URL}/api/smtp-settings/${configToDeleteId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error || 'Failed to delete configuration');
+      }
+
+      showMessage('Success', 'Configuration deleted successfully');
+      showDeleteConfigModal = false;
+      configToDeleteId = null;
+      
+      // Reload settings to reflect the change
+      await loadEmailSettings(selectedClient);
+    } catch (error: any) {
+      console.error('Failed to delete configuration:', error);
+      showMessage('Error', error.message || 'Failed to delete configuration', 'error');
+    }
+  }
+
+  function cancelDeleteConfiguration() {
+    showDeleteConfigModal = false;
+    configToDeleteId = null;
+  }
+
   /* ------------------- Edit modal functions ----------------------------- */
   function openEditModal(row: any) {
     editingRow = row;
@@ -277,8 +317,20 @@
   async function saveProviderSettings() {
     const isBasic = providerFormData.auth_type === 'basic';
     
-    // Always create a new configuration
-    performSave();
+    // Check if an active configuration already exists
+    const activeConfig = rows.find(r => r.is_active && r.company_id === selectedClient);
+    
+    if (activeConfig) {
+      // Ask user if they want to replace the existing active configuration
+      showConfirm(
+        'Replace Existing Configuration?',
+        `An active ${activeConfig.auth_type === 'basic' ? 'Basic Authentication' : activeConfig.auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'} configuration already exists.\n\nDo you want to replace it with the new configuration? The old one will be deactivated.`,
+        () => performSave()
+      );
+    } else {
+      // No active config exists, create new one
+      performSave();
+    }
   }
 
   // Extracted save logic into separate function
@@ -792,6 +844,9 @@
                         Activate
                       </button>
                     {/if}
+                    <button class="button small danger" on:click={() => confirmDeleteConfiguration(config.id)}>
+                      Delete
+                    </button>
                   </div>
                 </div>
                 <div class="config-details">
@@ -1257,6 +1312,20 @@
   </div>
 {/if}
 
+<!-- Delete Configuration Modal -->
+{#if showDeleteConfigModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
+      <h3 class="error-title">Delete Configuration</h3>
+      <p>Are you sure you want to delete this email configuration? This action cannot be undone.</p>
+      <div class="modal-buttons">
+        <button class="button small danger" on:click={deleteConfiguration}>Yes, Delete</button>
+        <button class="button small" on:click={cancelDeleteConfiguration}>Cancel</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   /* Provider form styling */
   .provider-form-container {
@@ -1481,6 +1550,12 @@
       display: flex;
       align-items: center;
       gap: 0.75rem;
+    }
+
+    .config-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
     }
 
     .active-badge {
