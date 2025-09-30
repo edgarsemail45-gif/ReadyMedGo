@@ -202,7 +202,7 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     const cca = new ConfidentialClientApplication({
       auth: { 
         clientId: appConfig.oauth_client_id, 
-        clientSecret: appConfig.oauth_client_secret ? decrypt(appConfig.oauth_client_secret) : null, 
+        clientSecret: (appConfig.oauth_client_secret && appConfig.oauth_client_secret !== '') ? decrypt(appConfig.oauth_client_secret) : null, 
         authority: 'https://login.microsoftonline.com/common' 
       }
     });
@@ -227,7 +227,7 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     
   } else if (provider === 'google') {
     console.log(`🔄 [getOrRefreshToken] Refreshing Google token`);
-    const g = new GoogleClient(appConfig.oauth_client_id, appConfig.oauth_client_secret ? decrypt(appConfig.oauth_client_secret) : null, appConfig.redirect_uri);
+    const g = new GoogleClient(appConfig.oauth_client_id, (appConfig.oauth_client_secret && appConfig.oauth_client_secret !== '') ? decrypt(appConfig.oauth_client_secret) : null, appConfig.redirect_uri);
     g.setCredentials({ refresh_token: credsRow.refresh_token ? decrypt(credsRow.refresh_token) : null });
     
     const { credentials } = await g.refreshAccessToken();
@@ -525,7 +525,7 @@ app.get('/api/oauth/google/initiate', authenticateAdmin, async (req, res) => {
     const config = oauthConfig.rows[0];
     const gClient = new GoogleClient(
       config.oauth_client_id,
-      decrypt(config.oauth_client_secret),
+      (config.oauth_client_secret && config.oauth_client_secret !== '') ? decrypt(config.oauth_client_secret) : null,
       config.redirect_uri
     );
 
@@ -564,7 +564,7 @@ app.get('/api/oauth/google/callback', async (req, res) => {
     const config = oauthConfig.rows[0];
     const gClient = new GoogleClient(
       config.oauth_client_id,
-      decrypt(config.oauth_client_secret),
+      (config.oauth_client_secret && config.oauth_client_secret !== '') ? decrypt(config.oauth_client_secret) : null,
       config.redirect_uri
     );
 
