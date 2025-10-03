@@ -149,6 +149,83 @@
 - **Data Source**: `/api/assessments` endpoint filtered by report types 1, 4, 7, 10, 13
 - **Display**: Shows assessments requiring clinical consultation with timestamp, referral details, and status
 
+## Email Configuration System
+
+### Email Configuration Architecture
+The system supports three email authentication methods per company:
+1. **Basic Authentication**: Username/password SMTP
+2. **Microsoft 365 OAuth**: OAuth-based authentication for Microsoft 365
+3. **Gmail OAuth**: OAuth-based authentication for Gmail
+
+### Database Schema for Email Configuration
+
+#### `smtp_settings` Table
+- **Purpose**: Stores SMTP server configuration and authentication method selection
+- **Key Fields**:
+  - `company_id`: References companies table
+  - `smtp_host`: SMTP server hostname (required for all methods)
+  - `smtp_port`: SMTP server port (required for all methods)
+  - `smtp_user`: Username (only for basic auth)
+  - `smtp_pass`: Password (only for basic auth, encrypted)
+  - `smtp_from`: From email address (only for basic auth)
+  - `auth_type`: 'basic', 'ms365', or 'gmail'
+  - `is_active`: Boolean - only one configuration per company can be active
+  - `company_name`: Denormalized company name for display
+- **Constraints**: Multiple configurations per company allowed, but only one active at a time
+
+#### `oauth_app_config` Table
+- **Purpose**: Stores OAuth application credentials (Client ID, Client Secret, Redirect URI)
+- **Key Fields**:
+  - `company_id`: References companies table
+  - `provider`: 'microsoft' or 'google'
+  - `oauth_client_id`: OAuth application client ID
+  - `oauth_client_secret`: OAuth application client secret (encrypted)
+  - `redirect_uri`: OAuth redirect URI
+- **Constraints**: One record per company per provider (unique constraint on company_id + provider)
+
+#### `oauth_credentials` Table
+- **Purpose**: Stores OAuth user tokens obtained after user authorization
+- **Key Fields**:
+  - `company_id`: References companies table
+  - `provider`: 'microsoft' or 'google'
+  - `user_email`: Email address of the authorized user
+  - `access_token`: OAuth access token (encrypted)
+  - `refresh_token`: OAuth refresh token (encrypted)
+  - `scope`: OAuth scope permissions
+  - `expires_at`: Token expiration timestamp
+- **Constraints**: One record per company per provider (unique constraint on company_id + provider)
+
+### Email Configuration Workflow
+
+#### For Basic Authentication:
+1. User fills in SMTP host, port, username, password, and from address
+2. System creates record in `smtp_settings` with `auth_type = 'basic'`
+3. Configuration is immediately ready for use
+
+#### For OAuth Authentication (Microsoft 365/Gmail):
+1. **Step 1**: User fills in SMTP host and port
+2. **Step 2**: User configures OAuth app credentials in `oauth_app_config`
+3. **Step 3**: User authorizes the application via OAuth flow
+4. **Step 4**: System stores OAuth tokens in `oauth_credentials`
+5. **Step 5**: System creates record in `smtp_settings` with `auth_type = 'ms365'` or `'gmail'`
+6. Configuration is ready for use
+
+### Email Configuration UI Design Principles
+- **Always Show All Forms**: Display all three authentication methods simultaneously
+- **Independent Configuration**: Each method can be configured and saved independently
+- **One Active at a Time**: Only one configuration per company can be active
+- **Persistent Data**: Switching between methods preserves previously entered data
+- **Clear Status Indicators**: Show which configuration is active and which are ready to use
+
+### Email Configuration API Endpoints
+- **GET `/api/smtp-settings?company_id=X`**: Retrieve all configurations for a company
+- **POST `/api/smtp-settings`**: Create new configuration (automatically deactivates others)
+- **PUT `/api/smtp-settings/:id`**: Update existing configuration
+- **DELETE `/api/smtp-settings/:id`**: Delete configuration
+- **POST `/api/smtp-settings/:id/activate`**: Activate specific configuration
+- **POST `/api/oauth/app`**: Save OAuth app configuration
+- **GET `/api/oauth/status?company_id=X`**: Check OAuth setup completeness
+
 ## SMS Integration
 
 ### SMS Provider Configuration

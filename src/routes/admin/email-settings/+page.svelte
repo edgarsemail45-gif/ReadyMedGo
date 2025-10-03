@@ -13,54 +13,48 @@
   /* --- page state ------------------------------------------------------- */
   export let data: any;
   let rows: any[] = [];
-  let allProviders: { id: number; name: string }[] = [];
   let loading = false;
-  let activeActionRow: any = null;
   
   // Company selection state
   let clients: any[] = [];
   let selectedClient: number | null = null;
   let selectedClientCategory: string = '';
 
-  // Provider admin form state
-  let providerFormData: Record<string, any> = {
-    smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '', auth_type: 'basic'
+  // Email configuration state - always show all three methods
+  let emailConfigs: {
+    basic: {
+      smtp_host: string; smtp_port: string; smtp_user: string; smtp_pass: string; smtp_from: string;
+      isConfigured: boolean; isActive: boolean; configId: number | null;
+    };
+    microsoft: {
+      smtp_host: string; smtp_port: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
+      isConfigured: boolean; isActive: boolean; configId: number | null; hasOAuthTokens: boolean;
+    };
+    google: {
+      smtp_host: string; smtp_port: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
+      isConfigured: boolean; isActive: boolean; configId: number | null; hasOAuthTokens: boolean;
+    };
+  } = {
+    basic: {
+      smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '',
+      isConfigured: false, isActive: false, configId: null
+    },
+    microsoft: {
+      smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+      isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
+    },
+    google: {
+      smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+      isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
+    }
   };
 
-  // OAuth configuration state
-  let oauthConfig = {
-    microsoft: { oauth_client_id: '', oauth_client_secret: '', redirect_uri: '' },
-    google: { oauth_client_id: '', oauth_client_secret: '', redirect_uri: '' }
-  };
-
-  // Platform admin table state
-  let newRow: Record<string, any> = {
-    company_id: '', smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '', auth_type: 'basic'
-  };
 
   /* test‑email modal */
   let showTestEmailModal = false;
   let testEmailAddress = '';
   let testTargetClientId: number | null = null;
   let isNewRowTest = false;
-
-  /* app‑config modal */
-  let showAppConfigModal = false;
-  let appConfigRow: any = null;
-  let appConfig = {
-    provider: 'gmail',
-    oauth_client_id: '',
-    oauth_client_secret: '',
-    redirect_uri: ''
-  };
-
-  let showConfirmDelete = false;
-  let smtpRowToDeleteId: number | null = null;
-
-  /* Edit modal */
-  let showEditModal = false;
-  let editingRow: any = null;
-  let editFormData: Record<string, any> = {};
 
   // Success/Error message modal
   let showMessageModal = false;
@@ -94,26 +88,66 @@
       rows = await res.json();
       console.log('Email settings response:', rows);
       
-      // Populate form with active settings (if any)
-      const activeSettings = rows.find(r => r.is_active);
-      if (activeSettings) {
-        providerFormData = {
-          smtp_host: activeSettings.smtp_host || '',
-          smtp_port: activeSettings.smtp_port || '',
-          smtp_user: activeSettings.smtp_user || '',
-          smtp_pass: activeSettings.smtp_pass || '',
-          smtp_from: activeSettings.smtp_from || '',
-          auth_type: activeSettings.auth_type || 'basic'
-        };
-      } else {
-        // Reset form if no active settings exist
-        providerFormData = {
-          smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '', auth_type: 'basic'
-        };
+      // Reset all configurations
+      emailConfigs = {
+        basic: {
+          smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '',
+          isConfigured: false, isActive: false, configId: null
+        },
+        microsoft: {
+          smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+          isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
+        },
+        google: {
+          smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+          isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
+        }
+      };
+      
+      // Populate configurations from existing settings
+      for (const setting of rows) {
+        const authType = setting.auth_type;
+        
+        if (authType === 'basic') {
+          emailConfigs.basic = {
+            smtp_host: setting.smtp_host || '',
+            smtp_port: setting.smtp_port || '',
+            smtp_user: setting.smtp_user || '',
+            smtp_pass: setting.smtp_pass || '',
+            smtp_from: setting.smtp_from || '',
+            isConfigured: true,
+            isActive: setting.is_active || false,
+            configId: setting.id
+          };
+        } else if (authType === 'ms365') {
+          emailConfigs.microsoft = {
+            smtp_host: setting.smtp_host || '',
+            smtp_port: setting.smtp_port || '',
+            oauth_client_id: '', // Will be loaded separately
+            oauth_client_secret: '', // Will be loaded separately
+            redirect_uri: '', // Will be loaded separately
+            isConfigured: true,
+            isActive: setting.is_active || false,
+            configId: setting.id,
+            hasOAuthTokens: false // Will be checked separately
+          };
+        } else if (authType === 'gmail') {
+          emailConfigs.google = {
+            smtp_host: setting.smtp_host || '',
+            smtp_port: setting.smtp_port || '',
+            oauth_client_id: '', // Will be loaded separately
+            oauth_client_secret: '', // Will be loaded separately
+            redirect_uri: '', // Will be loaded separately
+            isConfigured: true,
+            isActive: setting.is_active || false,
+            configId: setting.id,
+            hasOAuthTokens: false // Will be checked separately
+          };
+        }
       }
       
-      // Load OAuth config for this company
-      await fetchOAuthConfigForCompany(companyId);
+      // Load OAuth configurations
+      await loadOAuthConfigurations(companyId);
       
     } catch (error) {
       console.error('Error loading email settings:', error);
@@ -121,8 +155,8 @@
     }
   }
   
-  // Fetch OAuth configuration for a specific company
-  async function fetchOAuthConfigForCompany(companyId: number) {
+  // Load OAuth configurations for a specific company
+  async function loadOAuthConfigurations(companyId: number) {
     try {
       // Fetch Microsoft OAuth config
       const msRes = await fetch(
@@ -131,11 +165,9 @@
       );
       if (msRes.ok) {
         const msData = await msRes.json();
-        oauthConfig.microsoft = {
-          oauth_client_id: msData.oauth_client_id || '',
-          oauth_client_secret: msData.oauth_client_secret || '',
-          redirect_uri: msData.redirect_uri || ''
-        };
+        emailConfigs.microsoft.oauth_client_id = msData.oauth_client_id || '';
+        emailConfigs.microsoft.oauth_client_secret = msData.oauth_client_secret || '';
+        emailConfigs.microsoft.redirect_uri = msData.redirect_uri || '';
       }
 
       // Fetch Google OAuth config
@@ -145,14 +177,38 @@
       );
       if (googleRes.ok) {
         const googleData = await googleRes.json();
-        oauthConfig.google = {
-          oauth_client_id: googleData.oauth_client_id || '',
-          oauth_client_secret: googleData.oauth_client_secret || '',
-          redirect_uri: googleData.redirect_uri || ''
-        };
+        emailConfigs.google.oauth_client_id = googleData.oauth_client_id || '';
+        emailConfigs.google.oauth_client_secret = googleData.oauth_client_secret || '';
+        emailConfigs.google.redirect_uri = googleData.redirect_uri || '';
       }
+
+      // Check OAuth token status for both providers
+      await checkOAuthTokenStatus(companyId);
     } catch (error) {
       console.error('Failed to fetch OAuth config:', error);
+    }
+  }
+
+  // Check if OAuth tokens are available for the company
+  async function checkOAuthTokenStatus(companyId: number) {
+    try {
+      // Check Microsoft OAuth status
+      const msStatusRes = await fetch(
+        `${BASE_URL}/api/oauth-status/${companyId}`,
+        { credentials: 'include' }
+      );
+      if (msStatusRes.ok) {
+        const msStatus = await msStatusRes.json();
+        if (msStatus.authType === 'ms365') {
+          emailConfigs.microsoft.hasOAuthTokens = msStatus.isComplete;
+        }
+      }
+
+      // Check Google OAuth status (we'll need to check this differently)
+      // For now, we'll assume it's false and let the user test it
+      emailConfigs.google.hasOAuthTokens = false;
+    } catch (error) {
+      console.error('Failed to check OAuth token status:', error);
     }
   }
 
@@ -207,156 +263,27 @@
     confirmModalData = { title: '', message: '', onConfirm: () => {} };
   }
 
-  // Activate a specific configuration
-  async function activateConfiguration(configId: number) {
-    try {
-      const res = await fetch(`${BASE_URL}/api/smtp-settings/${configId}/activate`, {
-        method: 'POST',
-        credentials: 'include'
-      });
 
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || 'Failed to activate configuration');
-      }
-
-      showMessage('Success', 'Configuration activated successfully');
-      
-      // Reload settings to reflect the change
-      await loadEmailSettings(selectedClient);
-    } catch (error: any) {
-      console.error('Failed to activate configuration:', error);
-      showMessage('Error', error.message || 'Failed to activate configuration', 'error');
-    }
-  }
-
-  // Delete a configuration
-  let configToDeleteId: number | null = null;
-  let showDeleteConfigModal = false;
-
-  function confirmDeleteConfiguration(configId: number) {
-    configToDeleteId = configId;
-    showDeleteConfigModal = true;
-  }
-
-  async function deleteConfiguration() {
-    if (!configToDeleteId) return;
-
-    try {
-      const res = await fetch(`${BASE_URL}/api/smtp-settings/${configToDeleteId}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || 'Failed to delete configuration');
-      }
-
-      showMessage('Success', 'Configuration deleted successfully');
-      showDeleteConfigModal = false;
-      configToDeleteId = null;
-      
-      // Reload settings to reflect the change
-      await loadEmailSettings(selectedClient);
-    } catch (error: any) {
-      console.error('Failed to delete configuration:', error);
-      showMessage('Error', error.message || 'Failed to delete configuration', 'error');
-    }
-  }
-
-  function cancelDeleteConfiguration() {
-    showDeleteConfigModal = false;
-    configToDeleteId = null;
-  }
-
-  /* ------------------- Edit modal functions ----------------------------- */
-  function openEditModal(row: any) {
-    editingRow = row;
-    editFormData = {
-      smtp_host: row.smtp_host || '',
-      smtp_port: row.smtp_port || '',
-      smtp_user: row.smtp_user || '',
-      smtp_pass: row.smtp_pass || '',
-      smtp_from: row.smtp_from || '',
-      auth_type: row.auth_type || 'basic'
-    };
-    showEditModal = true;
-    activeActionRow = null; // Close the actions modal
-  }
-
-  async function saveEditModal() {
-    if (!editingRow) return;
-
-    try {
-      // Update each field that has changed
-      for (const [field, value] of Object.entries(editFormData)) {
-        if (value !== editingRow[field]) {
-          await updateField(editingRow.id, field, value);
-          editingRow[field] = value; // Update local state
-        }
-      }
-      
-      showEditModal = false;
-      editingRow = null;
-      editFormData = {};
-      showMessage('Success', 'Changes saved successfully');
-    } catch (error) {
-      console.error('Failed to save changes:', error);
-      showMessage('Error', 'Failed to save changes. Please try again.', 'error');
-    }
-  }
-
-  function closeEditModal() {
-    showEditModal = false;
-    editingRow = null;
-    editFormData = {};
-  }
-
-  // Provider admin form functions
-  async function saveProviderSettings() {
-    const isBasic = providerFormData.auth_type === 'basic';
+  // Save configuration for a specific authentication method
+  async function saveConfiguration(method: 'basic' | 'microsoft' | 'google') {
+    const config = emailConfigs[method];
     
-    // Check if an active configuration already exists
-    const activeConfig = rows.find(r => r.is_active && r.company_id === selectedClient);
-    
-    if (activeConfig) {
-      // Ask user if they want to replace the existing active configuration
-      showConfirm(
-        'Replace Existing Configuration?',
-        `An active ${activeConfig.auth_type === 'basic' ? 'Basic Authentication' : activeConfig.auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'} configuration already exists.\n\nDo you want to replace it with the new configuration? The old one will be deactivated.`,
-        () => performSave()
-      );
-    } else {
-      // No active config exists, create new one
-      performSave();
-    }
-  }
-
-  // Extracted save logic into separate function
-  async function performSave() {
-    const isBasic = providerFormData.auth_type === 'basic';
-    const isOAuth = providerFormData.auth_type === 'gmail' || providerFormData.auth_type === 'ms365';
-
-    // Basic validation - SMTP host and port are always required
-    if (!providerFormData.smtp_host || !providerFormData.smtp_port) {
-      showMessage('Validation Error', 'SMTP Host and Port are required for all authentication types.', 'error');
+    // Validate required fields
+    if (!config.smtp_host || !config.smtp_port) {
+      showMessage('Validation Error', 'SMTP Host and Port are required for all authentication methods.', 'error');
       return;
     }
 
-    // For Basic Authentication, require user, password, and from fields
-    if (isBasic && (!providerFormData.smtp_user || !providerFormData.smtp_pass || !providerFormData.smtp_from)) {
+    if (method === 'basic') {
+      const basicConfig = config as typeof emailConfigs.basic;
+      if (!basicConfig.smtp_user || !basicConfig.smtp_pass || !basicConfig.smtp_from) {
       showMessage('Validation Error', 'For Basic Authentication, SMTP User, Password, and From fields are required.', 'error');
       return;
     }
-
-    // For OAuth, validate that OAuth configuration is provided
-    if (isOAuth) {
-      const provider = providerFormData.auth_type === 'gmail' ? 'google' : 'microsoft';
-      const oauthData = provider === 'google' ? oauthConfig.google : oauthConfig.microsoft;
-      
-      if (!oauthData.oauth_client_id || !oauthData.oauth_client_secret || !oauthData.redirect_uri) {
-        showMessage('Validation Error', `For ${providerFormData.auth_type === 'gmail' ? 'Gmail' : 'Microsoft 365'} OAuth, Client ID, Client Secret, and Redirect URI are required.`, 'error');
+    } else if (method === 'microsoft' || method === 'google') {
+      const oauthConfig = config as typeof emailConfigs.microsoft;
+      if (!oauthConfig.oauth_client_id || !oauthConfig.oauth_client_secret || !oauthConfig.redirect_uri) {
+        showMessage('Validation Error', `For ${method === 'microsoft' ? 'Microsoft 365' : 'Gmail'} OAuth, Client ID, Client Secret, and Redirect URI are required.`, 'error');
         return;
       }
     }
@@ -364,18 +291,14 @@
     try {
       const payload = {
         company_id: selectedClient,
-        smtp_host: providerFormData.smtp_host,
-        smtp_port: +providerFormData.smtp_port,
-        smtp_user: isBasic ? providerFormData.smtp_user : '',
-        smtp_pass: isBasic ? providerFormData.smtp_pass : '',
-        smtp_from: isBasic ? providerFormData.smtp_from : '',
-        auth_type: providerFormData.auth_type
+        smtp_host: config.smtp_host,
+        smtp_port: +config.smtp_port,
+        smtp_user: method === 'basic' ? (config as typeof emailConfigs.basic).smtp_user : '',
+        smtp_pass: method === 'basic' ? (config as typeof emailConfigs.basic).smtp_pass : '',
+        smtp_from: method === 'basic' ? (config as typeof emailConfigs.basic).smtp_from : '',
+        auth_type: method === 'microsoft' ? 'ms365' : method
       };
 
-      // Check if settings already exist
-      const existingSettings = rows.find(r => r.company_id === selectedClient);
-      
-      // Use the dedicated SMTP settings endpoint
       const res = await fetch(`${BASE_URL}/api/smtp-settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -385,204 +308,122 @@
       
       if (!res.ok) {
         const errorData = await res.json();
-        throw new Error(errorData.error || 'Failed to save settings');
+        throw new Error(errorData.error || 'Failed to save configuration');
       }
 
-      const successMsg = 'Email settings saved successfully';
-      showMessage('Success', successMsg);
-      await fetchSettings(); // Refresh the data
-
-      // Save OAuth configuration if provided
-      await saveOAuthConfiguration();
+      const savedConfig = await res.json();
       
-      // Clear OAuth config if switching to basic auth
-      if (providerFormData.auth_type === 'basic') {
-        oauthConfig.microsoft = { oauth_client_id: '', oauth_client_secret: '', redirect_uri: '' };
-        oauthConfig.google = { oauth_client_id: '', oauth_client_secret: '', redirect_uri: '' };
+      // Update local state
+      emailConfigs[method].isConfigured = true;
+      emailConfigs[method].isActive = true;
+      emailConfigs[method].configId = savedConfig.id;
+      
+      // Deactivate other configurations
+      if (method === 'basic') {
+        emailConfigs.microsoft.isActive = false;
+        emailConfigs.google.isActive = false;
+      } else if (method === 'microsoft') {
+        emailConfigs.basic.isActive = false;
+        emailConfigs.google.isActive = false;
+      } else if (method === 'google') {
+        emailConfigs.basic.isActive = false;
+        emailConfigs.microsoft.isActive = false;
+      }
+
+      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration saved and activated successfully`);
+      
+      // Save OAuth configuration if applicable
+      if (method === 'microsoft' || method === 'google') {
+        await saveOAuthConfiguration(method);
       }
       
+      // Reload settings to reflect changes
+      await loadEmailSettings(selectedClient);
           } catch (error: any) {
-        console.error('Failed to save provider settings:', error);
-        showMessage('Error', error.message || 'Failed to save settings. Please try again.', 'error');
-      }
+      console.error('Failed to save configuration:', error);
+      showMessage('Error', error.message || 'Failed to save configuration. Please try again.', 'error');
+    }
   }
 
-  // Save OAuth configuration for the selected company
-  async function saveOAuthConfiguration() {
-    if (selectedClient) {
-      try {
-        // Save Microsoft OAuth config if provided
-        if (oauthConfig.microsoft.oauth_client_id || oauthConfig.microsoft.oauth_client_secret || oauthConfig.microsoft.redirect_uri) {
-          const msPayload = {
+  // Save OAuth configuration
+  async function saveOAuthConfiguration(method: 'microsoft' | 'google') {
+    if (!selectedClient) return;
+    
+    const config = emailConfigs[method] as typeof emailConfigs.microsoft;
+    const provider = method === 'microsoft' ? 'microsoft' : 'google';
+    
+    try {
+      const payload = {
             company_id: selectedClient,
-            provider: 'microsoft',
-            oauth_client_id: oauthConfig.microsoft.oauth_client_id,
-            oauth_client_secret: oauthConfig.microsoft.oauth_client_secret,
-            redirect_uri: oauthConfig.microsoft.redirect_uri
-          };
+        provider: provider,
+        oauth_client_id: config.oauth_client_id,
+        oauth_client_secret: config.oauth_client_secret,
+        redirect_uri: config.redirect_uri
+      };
 
-          const msRes = await fetch(`${BASE_URL}/api/oauth/app`, {
+      const res = await fetch(`${BASE_URL}/api/oauth/app`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify(msPayload)
-          });
+        body: JSON.stringify(payload)
+      });
 
-          if (!msRes.ok) {
-            const errorData = await msRes.json();
-            console.error('Failed to save Microsoft OAuth config:', errorData);
-          }
-        }
-
-        // Save Google OAuth config if provided
-        if (oauthConfig.google.oauth_client_id || oauthConfig.google.oauth_client_secret || oauthConfig.google.redirect_uri) {
-          const googlePayload = {
-            company_id: selectedClient,
-            provider: 'google',
-            oauth_client_id: oauthConfig.google.oauth_client_id,
-            oauth_client_secret: oauthConfig.google.oauth_client_secret,
-            redirect_uri: oauthConfig.google.redirect_uri
-          };
-
-          const googleRes = await fetch(`${BASE_URL}/api/oauth/app`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify(googlePayload)
-          });
-
-          if (!googleRes.ok) {
-            const errorData = await googleRes.json();
-            console.error('Failed to save Google OAuth config:', errorData);
-          }
+      if (!res.ok) {
+        const errorData = await res.json();
+        console.error(`Failed to save ${provider} OAuth config:`, errorData);
         }
       } catch (error) {
         console.error('Failed to save OAuth configuration:', error);
-      }
     }
   }
 
-  async function fetchProviders() {
-    try {
-      console.log('fetchProviders - userCategory:', data.userCategory, 'companyCategory:', data.companyCategory, 'isAdmin:', data.isAdmin);
-      
-      if (data.userCategory === 'admin' && data.companyCategory === 'provider' && data.isAdmin) {
-        // For provider admins, only show their own company
-        allProviders = [{ id: data.userClientId, name: data.userClientName }];
-        console.log('Provider admin - set allProviders to:', allProviders);
-      } else if (data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin) {
-        // For platform admins, show all providers
-        console.log('Platform admin - fetching all providers...');
-        const res = await fetch(`${BASE_URL}/api/clients?category=provider`, { credentials: 'include' });
-        if (!res.ok) {
-          throw new Error(`Failed to fetch providers: ${res.status} ${res.statusText}`);
-        }
-        const providersData = await res.json();
-        allProviders = providersData.map((p: any) => ({ id: p.id, name: p.company_name }));
-        console.log('Platform admin - set allProviders to:', allProviders);
-      } else {
-        console.log('Unknown user category or not admin:', data.userCategory, data.companyCategory, data.isAdmin);
-      }
-    } catch (err) { 
-      console.error('Failed to load providers:', err); 
-      allProviders = [];
+  // Activate a specific configuration
+  async function activateConfiguration(method: 'basic' | 'microsoft' | 'google') {
+    const config = emailConfigs[method];
+    
+    if (!config.isConfigured || !config.configId) {
+      showMessage('Error', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration is not saved yet. Please save it first.`, 'error');
+      return;
     }
-  }
 
-  async function fetchSettings() {
-    loading = true;
     try {
-      let url = `${BASE_URL}/api/smtp-settings`;
-      
-      // For provider admins, only fetch settings for their company
-      if (data.userCategory === 'admin' && data.companyCategory === 'provider' && data.isAdmin && data.userClientId) {
-        url += `?company_id=${data.userClientId}`;
-        console.log('Provider admin - fetching settings for company_id:', data.userClientId);
-      } else if (data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin) {
-        console.log('Platform admin - fetching all SMTP settings');
-      }
-      
-      console.log('Fetching settings from URL:', url);
-      const res = await fetch(url, { credentials: 'include' });
+      const res = await fetch(`${BASE_URL}/api/smtp-settings/${config.configId}/activate`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+
       if (!res.ok) {
-        throw new Error(`Failed to fetch settings: ${res.status} ${res.statusText}`);
+        const errorData = await res.json();
+        throw new Error(errorData.error || 'Failed to activate configuration');
       }
-      rows = await res.json();
-      console.log('Settings response:', rows);
+
+      // Update local state
+      emailConfigs.basic.isActive = method === 'basic';
+      emailConfigs.microsoft.isActive = method === 'microsoft';
+      emailConfigs.google.isActive = method === 'google';
+
+      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration activated successfully`);
       
-      // Company names are now stored directly in the smtp_settings table
-      // No need to fetch them separately
-    } catch (error) {
-      console.error('Error fetching settings:', error);
-      rows = [];
-    } finally { loading = false; }
-  }
-
-  function handleProviderSelect(e: Event) {
-    newRow.company_id = parseInt((e.target as HTMLSelectElement).value);
-  }
-
-  /* ------------------- OAuth app‑config modal */
-  async function openAppSettings(row: any) {
-    showAppConfigModal = false;
-    appConfigRow = row;
-    const provider = row.auth_type === 'ms365' ? 'microsoft' : 'google';
-
-    const res = await fetch(
-      `${BASE_URL}/api/oauth/app?company_id=${row.company_id}&provider=${provider}`,
-      { credentials: 'include' }
-    );
-    const data = await res.json();
-
-    // 🔥 Set all fields directly from backend response
-    appConfig = {
-      provider,
-      oauth_client_id: data.oauth_client_id || '',
-      oauth_client_secret: data.oauth_client_secret || '',
-      redirect_uri: data.redirect_uri || ''
-    };
-
-    showAppConfigModal = true;
-  }
-
-  async function saveAppConfig() {
-    const payload: any = {
-      company_id: appConfigRow.company_id,
-      provider: appConfig.provider,          // already 'microsoft' / 'google'
-      oauth_client_id: appConfig.oauth_client_id,
-      redirect_uri: appConfig.redirect_uri
-    };
-
-    if (appConfig.oauth_client_secret) payload.oauth_client_secret = appConfig.oauth_client_secret;
-    // if secret left blank, omit it => backend keeps old secret
-    if (!payload.oauth_client_secret) delete payload.oauth_client_secret;
-
-    const r = await fetch(`${BASE_URL}/api/oauth/app`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(payload)
-    });
-    const j = await r.json();
-    if (!r.ok) {
-      showMessage('Error', j.error || 'Failed to save', 'error');
-    } else { 
-      showMessage('Success', 'OAuth settings saved successfully');
-      showAppConfigModal = false; 
+      // Reload settings to reflect the change
+      await loadEmailSettings(selectedClient);
+    } catch (error: any) {
+      console.error('Failed to activate configuration:', error);
+      showMessage('Error', error.message || 'Failed to activate configuration', 'error');
     }
   }
 
-  function closeAppConfigModal() { showAppConfigModal = false; }
+
+
 
   /* ------------------- OAuth connect ----------------------------------- */
-  function connectOAuth(row: any) {
-    const route = row.auth_type === AuthMethods.MS365
+  function connectOAuth(config: { auth_type: string; company_id: number }) {
+    const route = config.auth_type === 'ms365'
       ? `${BASE_URL}/api/oauth/ms365/initiate` : `${BASE_URL}/api/oauth/google/initiate`;
 
     window.open(route, '_blank', 'width=600,height=700');
 
     const timer = setInterval(async () => {
-      const res = await fetch(`${BASE_URL}/api/oauth/status?company_id=${row.company_id}`, { credentials: 'include' });
+      const res = await fetch(`${BASE_URL}/api/oauth/status?company_id=${config.company_id}`, { credentials: 'include' });
       if ((await res.json()).connected) { 
         clearInterval(timer); 
         // Reload the email settings to show updated OAuth status
@@ -620,26 +461,13 @@
       return; 
     }
 
-    let body: any = { to };
-    if (isNewRowTest) {
-      // Testing new row - validate all SMTP fields are filled
-      if (!newRow.company_id || !newRow.smtp_host || !newRow.smtp_port ||
-          !newRow.smtp_user || !newRow.smtp_pass || !newRow.smtp_from) {
-        showMessage('Validation Error', 'Fill all SMTP fields before sending', 'error');
-        return;
-      }
-      body = { ...body, company_id: +newRow.company_id, smtp_host: newRow.smtp_host,
-               smtp_port: +newRow.smtp_port, smtp_user: newRow.smtp_user,
-               smtp_pass: newRow.smtp_pass, smtp_from: newRow.smtp_from };
-    } else {
-      // Testing existing row - just send company_id, backend will use saved settings
+    // Testing existing configuration - just send company_id, backend will use saved settings
       if (!testTargetClientId || testTargetClientId === null) {
         showMessage('Validation Error', 'Invalid company ID for testing. Please ensure you have a valid company association.', 'error');
         return;
-      }
-      // Only send company_id and to - don't send empty SMTP fields
-      body = { to, company_id: testTargetClientId };
     }
+    
+    const body = { to, company_id: testTargetClientId };
 
     try {
       const res = await fetch(`${BASE_URL}/api/testEmail`, {
@@ -660,128 +488,13 @@
     }
   }
 
-  /* ------------------- table inline edits ------------------------------ */
-  async function updateField(id: number, field: string, value: any) {
-    await fetch(`${BASE_URL}/api/smtp-settings/${id}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ field, value })
-    });
-  }
-
-  /* ------------------- create & delete rows ---------------------------- */
-  async function createRow() {
-    const isBasic = newRow.auth_type === 'basic';
-
-    if (
-      !newRow.company_id ||
-      !newRow.smtp_host ||
-      !newRow.smtp_port ||
-      (isBasic && (!newRow.smtp_user || !newRow.smtp_pass || !newRow.smtp_from))
-    ) {
-      showMessage('Validation Error', 'Please fill in all required fields.', 'error');
-      return;
-    }
-
-    const payload = {
-      ...newRow,
-      smtp_port: +newRow.smtp_port,
-      company_id: +newRow.company_id,
-      smtp_user: isBasic ? newRow.smtp_user : '',
-      smtp_pass: isBasic ? newRow.smtp_pass : '',
-      smtp_from: isBasic ? newRow.smtp_from : ''
-    };
-
-    try {
-      const res = await fetch(`${BASE_URL}/api/smtp-settings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload)
-      });
-
-      const json = await res.json();
-      if (!res.ok) {
-        showMessage('Error', json.error || 'Failed to create row.', 'error');
-        return;
-      }
-
-      rows = [json, ...rows];
-      Object.keys(newRow).forEach(k => newRow[k] = k === 'auth_type' ? 'basic' : '');
-      showMessage('Success', 'SMTP configuration created successfully');
-    } catch (error) {
-      showMessage('Error', 'Failed to create configuration', 'error');
-    }
-  }
-
-  async function confirmDeleteRow(id: number) {
-    smtpRowToDeleteId = id;
-    showConfirmDelete = true;
-  }
-
-  async function deleteRowConfirmed() {
-    if (smtpRowToDeleteId === null) return;
-
-    try {
-      await fetch(`${BASE_URL}/api/smtp-settings/${smtpRowToDeleteId}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-
-      rows = rows.filter(r => r.id !== smtpRowToDeleteId);
-      showConfirmDelete = false;
-      smtpRowToDeleteId = null;
-      showMessage('Success', 'SMTP configuration deleted successfully');
-    } catch (error) {
-      showMessage('Error', 'Failed to delete configuration', 'error');
-    }
-  }
-
   function handleAdminClick() {
     window.location.href = '/admin';
   }
 
-
      // Force component update when company name changes
    $: if (data.userClientName) {
      console.log('Company name changed to:', data.userClientName);
-   }
-
-   // Fetch OAuth configuration for provider admins
-   async function fetchOAuthConfig() {
-     if (data.userCategory === 'admin' && data.companyCategory === 'provider' && data.isAdmin && data.userClientId) {
-      try {
-        // Fetch Microsoft OAuth config
-        const msRes = await fetch(
-          `${BASE_URL}/api/oauth/app?company_id=${data.userClientId}&provider=microsoft`,
-          { credentials: 'include' }
-        );
-        if (msRes.ok) {
-          const msData = await msRes.json();
-          oauthConfig.microsoft = {
-            oauth_client_id: msData.oauth_client_id || '',
-            oauth_client_secret: msData.oauth_client_secret || '',
-            redirect_uri: msData.redirect_uri || ''
-          };
-        }
-
-        // Fetch Google OAuth config
-        const googleRes = await fetch(
-          `${BASE_URL}/api/oauth/app?company_id=${data.userClientId}&provider=google`,
-          { credentials: 'include' }
-        );
-        if (googleRes.ok) {
-          const googleData = await googleRes.json();
-          oauthConfig.google = {
-            oauth_client_id: googleData.oauth_client_id || '',
-            oauth_client_secret: googleData.oauth_client_secret || '',
-            redirect_uri: googleData.redirect_uri || ''
-          };
-        }
-      } catch (error) {
-        console.error('Failed to fetch OAuth config:', error);
-      }
-    }
   }
 </script>
 
@@ -803,329 +516,292 @@
   <div class="employer-panel">
     <h2 class="typo-subtitle pb-5">Email Settings</h2>
 
-    <!-- Unified Email Settings View -->
-    <div class="provider-form-container">
-      <!-- Company Selector -->
-      <p class="typo-subtitle align-left pb-5 pt-5">Available Companies</p>
-      <div class="company-list">
-        {#each clients as c}
-          <div class="company-item" class:selected={selectedClient === c.id} on:click={() => {
-            loadEmailSettings(c.id);
-          }}>
-            {c.company_name} ({c.category || 'unknown'})
-          </div>
-        {/each}
-      </div>
-      <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
-        Configure email settings for <strong>{clients.find(c => c.id === selectedClient)?.company_name || 'selected company'}</strong>. These settings will be used for all system emails sent on behalf of this company.
-      </p>
-      
-      <!-- All Email Configurations -->
-      <div class="configurations-section">
-        <h4>📧 Email Configurations</h4>
-        <p class="typo-body" style="color: #666; margin: 0.5rem 0 1rem 0;">
-          You can have multiple email configurations for this company. Only one can be active at a time. 
-          Use "Activate" to switch between different configurations.
+      <!-- New Unified Email Settings View -->
+    <div class="email-config-container">
+      <!-- Company Selector - Only for Platform Admins -->
+      {#if data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin}
+        <div class="company-selector-section">
+          <h3>Available Companies</h3>
+        <div class="company-list">
+          {#each clients as c}
+              <button 
+                class="company-item" 
+                class:selected={selectedClient === c.id} 
+                on:click={() => {
+                  loadEmailSettings(c.id);
+                }}
+              >
+              {c.company_name} ({c.category || 'unknown'})
+              </button>
+          {/each}
+        </div>
+        <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
+          Configure email settings for <strong>{clients.find(c => c.id === selectedClient)?.company_name || 'selected company'}</strong>. These settings will be used for all system emails sent on behalf of this company.
         </p>
-      {#if rows.length > 0}
-          <div class="configurations-list">
-            {#each rows as config}
-              <div class="config-item" class:active={config.is_active}>
-                <div class="config-header">
-                  <div class="config-info">
-                    <strong>{config.auth_type === 'basic' ? 'Basic Authentication' : config.auth_type === 'ms365' ? 'Microsoft 365 (OAuth)' : 'Gmail (OAuth)'}</strong>
-                    {#if config.is_active}
-                      <span class="active-badge">ACTIVE</span>
+        </div>
+      {:else}
+        <!-- For non-platform admins, show company info without selector -->
+        <div class="company-info-section">
+          <h3>Email Configuration</h3>
+          <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
+            Configure email settings for <strong>{data.userClientName}</strong>. These settings will be used for all system emails sent on behalf of your company.
+          </p>
+        </div>
+      {/if}
+      
+      {#if selectedClient}
+        <!-- Email Configuration Forms - Always Show All Three -->
+        <div class="email-forms-container">
+          
+          <!-- Basic Authentication Form -->
+          <div class="email-form-section">
+            <div class="form-header">
+              <h4>Basic Authentication</h4>
+              <div class="status-indicators">
+                {#if emailConfigs.basic.isConfigured}
+                  <span class="status-badge configured">Configured</span>
+                    {/if}
+                {#if emailConfigs.basic.isActive}
+                  <span class="status-badge active">ACTIVE</span>
                     {/if}
                   </div>
-                  <div class="config-actions">
-                    {#if !config.is_active}
-                      <button class="button small" on:click={() => activateConfiguration(config.id)}>
-                        Activate
-                      </button>
-                    {/if}
-                    <button class="button small danger" on:click={() => confirmDeleteConfiguration(config.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </div>
-                <div class="config-details">
-                  <div class="detail-item">
-                    <strong>Host:</strong> {config.smtp_host}
-                  </div>
-                  <div class="detail-item">
-                    <strong>Port:</strong> {config.smtp_port}
-                  </div>
-                  {#if config.auth_type === 'basic' && config.smtp_user}
-                    <div class="detail-item">
-                      <strong>User:</strong> {config.smtp_user}
-                    </div>
-                  {/if}
-                  {#if config.auth_type === 'ms365' || config.auth_type === 'gmail'}
-                    <div class="detail-item">
-                      <strong>OAuth Status:</strong>
-                      {#if config.oauthStatus?.isComplete}
-                        <span class="status-good">✅ Fully Configured</span>
-                      {:else if config.oauthStatus?.appConfig === 'configured' && config.oauthStatus?.credentials === 'missing'}
-                        <span class="status-warning">⚠️ App Configured, Credentials Missing</span>
-                      {:else if config.oauthStatus?.appConfig === 'missing'}
-                        <span class="status-error">❌ OAuth App Not Configured</span>
-                      {:else}
-                        <span class="status-error">❌ Not Configured</span>
-                      {/if}
-                    </div>
-                  {/if}
-                </div>
-              </div>
-            {/each}
-          </div>
-        {:else}
-          <div class="no-configurations">
-            <p>No email configurations found. Create your first configuration using the form below.</p>
-          </div>
-        {/if}
       </div>
       
-      <!-- Form Section Header -->
-      <div style="margin: 2rem 0 1rem 0; padding-top: 1rem; border-top: 1px solid #eee;">
-        <h4>Create New Configuration</h4>
-        <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
-          Add a new email configuration for this company. You can have multiple configurations and choose which one is active.
-        </p>
-        <div style="margin: 0.5rem 0; color: #666;">
-          <strong>Email Configuration Options:</strong><br>
-          • <strong>Basic Authentication:</strong> Use SMTP with username/password<br>
-          • <strong>OAuth (Microsoft 365/Gmail):</strong> Use OAuth authentication (configured below)<br>
-          <em>Note: You can only use one method per company - either SMTP Basic Auth OR OAuth, not both.</em>
-        </div>
-      </div>
-
-      <!-- Authentication Type Selection -->
-      <div class="auth-type-section">
-        <h4>Authentication Method</h4>
-        <div class="form-group">
-          <label class="input-label">Choose Authentication Type</label>
-          <select class="input-base" bind:value={providerFormData.auth_type}>
-            <option value="basic">Basic Authentication (Username/Password)</option>
-            <option value="ms365">Microsoft 365 (OAuth)</option>
-            <option value="gmail">Gmail (OAuth)</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- SMTP Configuration Section -->
-      <div class="smtp-section">
-        <h4>SMTP Configuration</h4>
-        <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
-          Configure the SMTP server details. These are required for all authentication types.
-        </p>
         <div class="form-grid">
           <div class="form-group">
-            <label class="input-label">SMTP Host</label>
+                <label class="input-label" for="basic-smtp-host">SMTP Host *</label>
             <input 
+                  id="basic-smtp-host"
               class="input-base" 
-              bind:value={providerFormData.smtp_host} 
+                  bind:value={emailConfigs.basic.smtp_host} 
               placeholder="e.g., smtp.gmail.com" 
             />
           </div>
-          
           <div class="form-group">
-            <label class="input-label">SMTP Port</label>
+                <label class="input-label">SMTP Port *</label>
             <input 
               class="input-base" 
-              bind:value={providerFormData.smtp_port} 
+                  bind:value={emailConfigs.basic.smtp_port} 
               placeholder="e.g., 587" 
               type="number"
             />
           </div>
-        </div>
-      </div>
-
-      <!-- Basic Authentication Section -->
-      {#if providerFormData.auth_type === 'basic'}
-        <div class="basic-auth-section">
-          <h4>Basic Authentication</h4>
-          <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
-            Enter your SMTP username and password for basic authentication.
-          </p>
-          <div class="form-grid">
             <div class="form-group">
-              <label class="input-label">SMTP User</label>
+                <label class="input-label">SMTP User *</label>
               <input
                 class="input-base"
-                bind:value={providerFormData.smtp_user}
+                  bind:value={emailConfigs.basic.smtp_user}
                 placeholder="Email address"
               />
             </div>
-            
             <div class="form-group">
-              <label class="input-label">SMTP Password</label>
+                <label class="input-label">SMTP Password *</label>
               <input
                 class="input-base"
-                bind:value={providerFormData.smtp_pass}
+                  bind:value={emailConfigs.basic.smtp_pass}
                 placeholder="Password"
                 type="password"
               />
             </div>
-            
             <div class="form-group">
-              <label class="input-label">SMTP From</label>
+                <label class="input-label">SMTP From *</label>
               <input
                 class="input-base"
-                bind:value={providerFormData.smtp_from}
+                  bind:value={emailConfigs.basic.smtp_from}
                 placeholder="From email address"
               />
             </div>
           </div>
+            
+            <div class="form-actions">
+              <button class="button" on:click={() => saveConfiguration('basic')}>
+                Save Configuration
+              </button>
+              {#if emailConfigs.basic.isConfigured && !emailConfigs.basic.isActive}
+                <button class="button secondary" on:click={() => activateConfiguration('basic')}>
+                  Activate
+                </button>
+              {/if}
         </div>
-      {/if}
+          </div>
 
-      <!-- OAuth Configuration Section -->
-      {#if providerFormData.auth_type === 'ms365' || providerFormData.auth_type === 'gmail'}
-        <div class="oauth-section">
-          <h4>OAuth Configuration</h4>
-        <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
-          Configure OAuth settings for {providerFormData.auth_type === 'gmail' ? 'Gmail' : 'Microsoft 365'} authentication.
-          These OAuth credentials are saved separately and will be used when this configuration is active.
-        </p>
-        
-          <!-- Microsoft 365 OAuth -->
-          {#if providerFormData.auth_type === 'ms365'}
-            <div class="oauth-provider-section">
-              <h4 class="oauth-provider-title">Microsoft 365 OAuth Settings</h4>
+          <!-- Microsoft 365 OAuth Form -->
+          <div class="email-form-section">
+            <div class="form-header">
+              <h4>Microsoft 365 OAuth</h4>
+              <div class="status-indicators">
+                {#if emailConfigs.microsoft.isConfigured}
+                  <span class="status-badge configured">Configured</span>
+      {/if}
+                {#if emailConfigs.microsoft.isActive}
+                  <span class="status-badge active">ACTIVE</span>
+                {/if}
+                {#if emailConfigs.microsoft.hasOAuthTokens}
+                  <span class="status-badge tokens">OAuth Connected</span>
+                {/if}
+              </div>
+            </div>
+            
               <div class="form-grid">
                 <div class="form-group">
-                  <label class="input-label">Client ID</label>
+                <label class="input-label">SMTP Host *</label>
                   <input
                     class="input-base"
-                    bind:value={oauthConfig.microsoft.oauth_client_id}
-                    placeholder="Microsoft OAuth Client ID"
+                  bind:value={emailConfigs.microsoft.smtp_host} 
+                  placeholder="e.g., smtp.office365.com" 
                   />
                 </div>
                 <div class="form-group">
-                  <label class="input-label">Client Secret</label>
+                <label class="input-label">SMTP Port *</label>
                   <input
                     class="input-base"
-                    bind:value={oauthConfig.microsoft.oauth_client_secret}
-                    placeholder="Microsoft OAuth Client Secret"
+                  bind:value={emailConfigs.microsoft.smtp_port} 
+                  placeholder="e.g., 587" 
+                  type="number"
+                  />
+                </div>
+                <div class="form-group">
+                <label class="input-label">Client ID *</label>
+                  <input
+                    class="input-base"
+                  bind:value={emailConfigs.microsoft.oauth_client_id}
+                  placeholder="Microsoft OAuth Client ID"
+                  />
+                </div>
+                <div class="form-group">
+                <label class="input-label">Client Secret *</label>
+                  <input
+                    class="input-base"
+                  bind:value={emailConfigs.microsoft.oauth_client_secret}
+                  placeholder="Microsoft OAuth Client Secret"
                     type="password"
                   />
                 </div>
                 <div class="form-group">
-                  <label class="input-label">Redirect URI</label>
+                <label class="input-label">Redirect URI *</label>
                   <input
                     class="input-base"
-                    bind:value={oauthConfig.microsoft.redirect_uri}
-                    placeholder="Microsoft OAuth Redirect URI"
+                  bind:value={emailConfigs.microsoft.redirect_uri}
+                  placeholder="Microsoft OAuth Redirect URI"
                   />
                 </div>
               </div>
-              <div class="oauth-actions">
-                <button class="button" on:click={() => connectOAuth({ auth_type: 'ms365', company_id: selectedClient })}>
-                  🔗 Connect to Microsoft 365
-                </button>
-                <p class="oauth-help">
-                  Click "Connect to Microsoft 365" to authorize this app to send emails on your behalf. 
-                  This will open a new window for Microsoft OAuth authorization.
-                </p>
-              </div>
-            </div>
-          {/if}
-
-          <!-- Google OAuth -->
-          {#if providerFormData.auth_type === 'gmail'}
-            <div class="oauth-provider-section">
-              <h4 class="oauth-provider-title">Gmail OAuth Settings</h4>
-              <div class="form-grid">
-                <div class="form-group">
-                  <label class="input-label">Client ID</label>
-                  <input
-                    class="input-base"
-                    bind:value={oauthConfig.google.oauth_client_id}
-                    placeholder="Google OAuth Client ID"
-                  />
-                </div>
-                <div class="form-group">
-                  <label class="input-label">Client Secret</label>
-                  <input
-                    class="input-base"
-                    bind:value={oauthConfig.google.oauth_client_secret}
-                    placeholder="Google OAuth Client Secret"
-                    type="password"
-                  />
-                </div>
-                <div class="form-group">
-                  <label class="input-label">Redirect URI</label>
-                  <input
-                    class="input-base"
-                    bind:value={oauthConfig.google.redirect_uri}
-                    placeholder="Google OAuth Redirect URI"
-                  />
-                </div>
-              </div>
-              <div class="oauth-actions">
-                <button class="button" on:click={() => connectOAuth({ auth_type: 'gmail', company_id: selectedClient })}>
-                  🔗 Connect to Gmail
-                </button>
-                <p class="oauth-help">
-                  Click "Connect to Gmail" to authorize this app to send emails on your behalf. 
-                  This will open a new window for Google OAuth authorization.
-                </p>
-              </div>
-            </div>
-          {/if}
-        </div>
-      {/if}
       
                <div class="form-actions">
-         <button class="button" on:click={saveProviderSettings}>Save Settings</button>
-         <button class="button small" on:click={() => openTestEmailModal(selectedClient || 'new')} disabled={!selectedClient}>
-        Test Email
+              <button class="button" on:click={() => saveConfiguration('microsoft')}>
+                Save Configuration
       </button>
-      {#if !selectedClient}
-        <div class="text-sm text-gray-500 mt-1">
-          ⚠️ Test Email disabled: No company selected
-        </div>
+              {#if emailConfigs.microsoft.isConfigured && !emailConfigs.microsoft.isActive}
+                <button class="button secondary" on:click={() => activateConfiguration('microsoft')}>
+                  Activate
+                </button>
       {/if}
-       </div>
-    </div>
-
-  </div>
-</div>
-
-<!-- MODALS -->
-
-{#if activeActionRow}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div
-      class="card modal-window typo-body"
-      in:fly={{ x: 100, duration: 300 }}
-      out:fly={{ x: 100, duration: 300 }}>
-      <h3>Email Actions</h3>
-      <p><strong>{activeActionRow.company_name || `Company ${activeActionRow.company_id}`}</strong></p>
-      <div class="modal-buttons" style="flex-direction: column; gap: .6rem;">
-        <button class="button small" on:click={() => connectOAuth(activeActionRow)}>
-          Connect
-        </button>
-        <button class="button small" on:click={() => openAppSettings(activeActionRow)}>
-          App Settings
-        </button>
-        <button class="button small" on:click={() => openTestEmailModal(activeActionRow.company_id)}>
-          Test Email
-        </button>
-        <button class="button small" on:click={() => openEditModal(activeActionRow)}>
-          Edit
-        </button>
-        <button class="button small danger" on:click={() => confirmDeleteRow(activeActionRow.id)}>
-          Delete Record
-        </button>
-        <button class="button small" on:click={() => (activeActionRow = null)}>
-          Cancel
-        </button>
+              {#if emailConfigs.microsoft.isConfigured && emailConfigs.microsoft.isActive && selectedClient}
+                <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'ms365', company_id: selectedClient })}>
+                  Connect OAuth
+                </button>
+              {/if}
       </div>
     </div>
+
+          <!-- Gmail OAuth Form -->
+          <div class="email-form-section">
+            <div class="form-header">
+              <h4>Gmail OAuth</h4>
+              <div class="status-indicators">
+                {#if emailConfigs.google.isConfigured}
+                  <span class="status-badge configured">Configured</span>
+                {/if}
+                {#if emailConfigs.google.isActive}
+                  <span class="status-badge active">ACTIVE</span>
+                {/if}
+                {#if emailConfigs.google.hasOAuthTokens}
+                  <span class="status-badge tokens">OAuth Connected</span>
+                {/if}
+      </div>
+    </div>
+            
+            <div class="form-grid">
+      <div class="form-group">
+                <label class="input-label">SMTP Host *</label>
+        <input
+          class="input-base"
+                  bind:value={emailConfigs.google.smtp_host} 
+                  placeholder="e.g., smtp.gmail.com" 
+        />
+      </div>
+      <div class="form-group">
+                <label class="input-label">SMTP Port *</label>
+        <input
+          class="input-base"
+                  bind:value={emailConfigs.google.smtp_port} 
+                  placeholder="e.g., 587" 
+                  type="number"
+        />
+      </div>
+      <div class="form-group">
+                <label class="input-label">Client ID *</label>
+        <input
+          class="input-base"
+                  bind:value={emailConfigs.google.oauth_client_id}
+                  placeholder="Google OAuth Client ID"
+        />
+      </div>
+      <div class="form-group">
+                <label class="input-label">Client Secret *</label>
+        <input
+          class="input-base"
+                  bind:value={emailConfigs.google.oauth_client_secret}
+                  placeholder="Google OAuth Client Secret"
+                  type="password"
+        />
+      </div>
+      <div class="form-group">
+                <label class="input-label">Redirect URI *</label>
+        <input
+          class="input-base"
+                  bind:value={emailConfigs.google.redirect_uri}
+                  placeholder="Google OAuth Redirect URI"
+        />
+              </div>
+      </div>
+
+            <div class="form-actions">
+              <button class="button" on:click={() => saveConfiguration('google')}>
+                Save Configuration
+              </button>
+              {#if emailConfigs.google.isConfigured && !emailConfigs.google.isActive}
+                <button class="button secondary" on:click={() => activateConfiguration('google')}>
+                  Activate
+                </button>
+              {/if}
+              {#if emailConfigs.google.isConfigured && emailConfigs.google.isActive && selectedClient}
+                <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'gmail', company_id: selectedClient })}>
+                  Connect OAuth
+                </button>
+              {/if}
+            </div>
+      </div>
+
+          <!-- Test Email Section -->
+          <div class="test-email-section">
+            <h4>Test Email Configuration</h4>
+            <p class="typo-body" style="color: #666; margin: 0.5rem 0;">
+              Test your email configuration by sending a test email to verify everything is working correctly.
+            </p>
+            <button class="button test-email" on:click={() => openTestEmailModal(selectedClient || 'new')}>
+              Send Test Email
+            </button>
+      </div>
+
+        </div>
+      {/if}
+      </div>
+
   </div>
-{/if}
+      </div>
+
+<!-- MODALS -->
 
 {#if showTestEmailModal}
   <div class="modal-backdrop" in:fade out:fade>
@@ -1141,147 +817,6 @@
   </div>
 {/if}
 
-{#if showAppConfigModal}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
-      <h3>Custom OAuth App</h3>
-      <p style="margin-bottom: 1rem;">
-        Company ID <strong>{appConfigRow.company_id}</strong> ({appConfigRow.auth_type})
-      </p>
-
-      <div class="form-group">
-        <label class="typo-body">OAuth Client ID</label>
-        <input
-          class="input-base"
-          bind:value={appConfig.oauth_client_id}
-          placeholder="OAuth Client ID"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">Secret</label>
-        <input
-          class="input-base"
-          bind:value={appConfig.oauth_client_secret}
-          type="password"
-          placeholder="Secret"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">Redirect URI</label>
-        <input
-          class="input-base"
-          bind:value={appConfig.redirect_uri}
-          placeholder="Redirect URI"
-        />
-      </div>
-
-      <div class="modal-buttons" style="margin-top: 1rem;">
-        <button class="button small" on:click={saveAppConfig}>Save</button>
-        <button class="button small" on:click={closeAppConfigModal}>Cancel</button>
-      </div>
-    </div>
-  </div>
-{/if}
-
-{#if showConfirmDelete}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div
-      class="card modal-window typo-body"
-      in:fly={{ x: 100, duration: 300 }}
-      out:fly={{ x: 100, duration: 300 }}
-    >
-      <h3>Confirm Deletion</h3>
-      <p>
-        Are you sure you want to delete this SMTP configuration?
-      </p>
-
-      <div class="modal-buttons" style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1rem;">
-        <button class="button danger" on:click={deleteRowConfirmed}>Yes, Delete</button>
-        <button class="button" on:click={() => {
-          showConfirmDelete = false;
-          smtpRowToDeleteId = null;
-        }}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Edit Modal -->
-{#if showEditModal}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
-      <h3>Edit Email Configuration</h3>
-      <p style="margin-bottom: 1rem;">
-        Company: <strong>{editingRow?.company_name || `Company ${editingRow?.company_id}`}</strong>
-      </p>
-
-      <div class="form-group">
-        <label class="typo-body">SMTP Host</label>
-        <input
-          class="input-base"
-          bind:value={editFormData.smtp_host}
-          placeholder="SMTP Host"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">SMTP Port</label>
-        <input
-          class="input-base"
-          bind:value={editFormData.smtp_port}
-          type="number"
-          placeholder="SMTP Port"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">SMTP User</label>
-        <input
-          class="input-base"
-          bind:value={editFormData.smtp_user}
-          placeholder="SMTP User"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">SMTP Password</label>
-        <input
-          class="input-base"
-          bind:value={editFormData.smtp_pass}
-          type="password"
-          placeholder="SMTP Password"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">SMTP From</label>
-        <input
-          class="input-base"
-          bind:value={editFormData.smtp_from}
-          placeholder="SMTP From"
-        />
-      </div>
-
-      <div class="form-group">
-        <label class="typo-body">Auth Type</label>
-        <select class="input-base" bind:value={editFormData.auth_type}>
-          <option value="basic">Basic</option>
-          <option value="ms365">Microsoft 365</option>
-          <option value="gmail">Gmail</option>
-        </select>
-      </div>
-
-      <div class="modal-buttons" style="margin-top: 1rem;">
-        <button class="button small" on:click={saveEditModal}>Save Changes</button>
-        <button class="button small" on:click={closeEditModal}>Cancel</button>
-      </div>
-    </div>
-  </div>
-{/if}
 
 <!-- Message Modal -->
 {#if showMessageModal}
@@ -1312,41 +847,166 @@
   </div>
 {/if}
 
-<!-- Delete Configuration Modal -->
-{#if showDeleteConfigModal}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
-      <h3 class="error-title">Delete Configuration</h3>
-      <p>Are you sure you want to delete this email configuration? This action cannot be undone.</p>
-      <div class="modal-buttons">
-        <button class="button small danger" on:click={deleteConfiguration}>Yes, Delete</button>
-        <button class="button small" on:click={cancelDeleteConfiguration}>Cancel</button>
-      </div>
-    </div>
-  </div>
-{/if}
 
 <style>
-  /* Provider form styling */
-  .provider-form-container {
-    max-width: 800px;
+  /* Main container */
+  .email-config-container {
+    max-width: 1200px;
     margin: 0 auto;
   }
 
+  /* Company selector section */
+  .company-selector-section {
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: white;
+    border-radius: 6px;
+    border: 1px solid #e9ecef;
+  }
+
+  /* Company info section for non-platform admins */
+  .company-info-section {
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: white;
+    border-radius: 6px;
+    border: 1px solid #e9ecef;
+  }
+
+  .company-info-section h3 {
+    margin: 0 0 1rem 0;
+    color: #333;
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+
+  .company-selector-section h3 {
+    margin: 0 0 1rem 0;
+    color: #333;
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+
+  .company-list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .company-item {
+    padding: 0.5rem 1rem;
+    border: 1px solid #333 !important;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: white !important;
+    color: #333 !important;
+    text-align: center;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 500;
+    min-width: fit-content;
+    text-transform: none;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  .company-item:focus {
+    background: white !important;
+    color: #333 !important;
+    border: 1px solid #333 !important;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  .company-item:active {
+    background: white !important;
+    color: #333 !important;
+    border: 1px solid #333 !important;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  .company-item:hover {
+    background: #f5f5f5 !important;
+    border-color: #000 !important;
+  }
+
+  .company-item.selected {
+    background: #333 !important;
+    border-color: #333 !important;
+    color: white !important;
+    font-weight: 600;
+  }
+
+  /* Email forms container */
+  .email-forms-container {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+
+  /* Individual email form sections */
+  .email-form-section {
+    padding: 2rem;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    background: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  }
+
+  .form-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e9ecef;
+  }
+
+  .form-header h4 {
+    margin: 0;
+    color: #333;
+    font-size: 1.2rem;
+  }
+
+  .status-indicators {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .status-badge {
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .status-badge.configured {
+    background: #e3f2fd;
+    color: #1976d2;
+  }
+
+  .status-badge.active {
+    background: #28a745;
+    color: white;
+  }
+
+  .status-badge.tokens {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  /* Form grid */
   .form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 1.5rem;
     margin-bottom: 2rem;
   }
-
-     .form-actions {
-     display: flex;
-     gap: 1rem;
-     justify-content: flex-start;
-     align-items: center;
-     margin-bottom: 2rem;
-   }
 
   .form-group {
     margin-bottom: 1rem;
@@ -1356,7 +1016,109 @@
     display: block;
     margin-bottom: 0.5rem;
     font-weight: 600;
-    color: #333;
+      color: #333;
+  }
+
+  .input-base {
+    width: 100%;
+    padding: 0.75rem;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+      font-size: 1rem;
+    transition: border-color 0.2s;
+  }
+
+  .input-base:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
+  }
+
+  .input-base:disabled {
+    background-color: #f8f9fa;
+    color: #6c757d;
+    cursor: not-allowed;
+  }
+
+  /* Form actions */
+  .form-actions {
+      display: flex;
+    gap: 1rem;
+    justify-content: flex-start;
+    align-items: center;
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e9ecef;
+  }
+
+  /* Button styling */
+  .button {
+    padding: 0.75rem 1.5rem;
+    border: none;
+      border-radius: 4px;
+    font-size: 1rem;
+    font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    text-decoration: none;
+    display: inline-block;
+  }
+
+  .button {
+    background-color: #007bff;
+    color: white;
+  }
+
+  .button:hover {
+    background-color: #0056b3;
+  }
+
+  .button.secondary {
+    background-color: #6c757d;
+    color: white;
+  }
+
+  .button.secondary:hover {
+    background-color: #545b62;
+  }
+
+  .button.oauth {
+    background-color: #28a745;
+    color: white;
+  }
+
+  .button.oauth:hover {
+    background-color: #1e7e34;
+  }
+
+  .button.test-email {
+    background-color: #17a2b8;
+    color: white;
+  }
+
+  .button.test-email:hover {
+    background-color: #138496;
+  }
+
+
+  .button.small {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+  }
+
+  /* Test email section */
+  .test-email-section {
+    padding: 2rem;
+    border: 1px solid #e9ecef;
+      border-radius: 8px;
+    background: #f8f9fa;
+    text-align: center;
+  }
+
+  .test-email-section h4 {
+      margin: 0 0 1rem 0;
+      color: #333;
+    font-size: 1.2rem;
   }
 
   /* Message modal styling */
@@ -1376,9 +1138,9 @@
     width: 100%;
     height: 100%;
     background: rgba(0, 0, 0, 0.5);
-    display: flex;
+      display: flex;
     justify-content: center;
-    align-items: center;
+      align-items: center;
     z-index: 1000;
   }
 
@@ -1393,213 +1155,35 @@
   }
 
   .modal-buttons {
-    display: flex;
+      display: flex;
     gap: 1rem;
     justify-content: flex-end;
     margin-top: 1.5rem;
   }
 
-  /* Form styling */
-  .input-base {
-    width: 100%;
-    padding: 0.75rem;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    font-size: 1rem;
-  }
-
-  .input-base:disabled {
-    background-color: #f8f9fa;
-    color: #6c757d;
-    cursor: not-allowed;
-  }
-
-  /* Button styling - inherits from global CSS */
-
-  .button.small {
-    padding: 0.5rem 1rem;
-    font-size: 0.875rem;
-  }
-
-  .button.danger {
-    background-color: #dc3545;
-    color: white;
-  }
-
-  .button.danger:hover {
-    background-color: #c82333;
-  }
-
-
-    /* Section Styles */
-    .auth-type-section,
-    .smtp-section,
-    .basic-auth-section,
-    .oauth-section {
-      margin: 2rem 0;
-      padding: 1.5rem;
-      border: 1px solid #e9ecef;
-      border-radius: 8px;
-      background: #f8f9fa;
+  /* Responsive design */
+  @media (max-width: 768px) {
+    .email-config-container {
+      padding: 0 1rem;
     }
-
-    .auth-type-section h4,
-    .smtp-section h4,
-    .basic-auth-section h4,
-    .oauth-section h4 {
-      margin: 0 0 1rem 0;
-      color: #333;
-      font-size: 1.1rem;
-    }
-
-    .oauth-provider-section {
-      margin-top: 1rem;
+    
+    .email-form-section {
       padding: 1rem;
-      background: white;
-      border-radius: 6px;
-      border: 1px solid #dee2e6;
     }
-
-    .oauth-provider-title {
-      font-size: 1rem;
-      margin-bottom: 1rem;
-      color: #555;
+    
+    .form-grid {
+      grid-template-columns: 1fr;
     }
-
-    .oauth-actions {
-      margin-top: 1.5rem;
-      padding-top: 1rem;
-      border-top: 1px solid #dee2e6;
-    }
-
-    .oauth-help {
-      margin-top: 0.5rem;
-      font-size: 0.9rem;
-      color: #666;
-      font-style: italic;
-    }
-
-
-    /* Company selection styles */
-    .company-list {
-      display: flex;
+    
+    .form-header {
       flex-direction: column;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-      max-width: 400px; /* Limit the width like a dropdown */
-    }
-
-    .company-item {
-      padding: 0.75rem 1rem;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: all 0.2s;
-      background: white;
-    }
-
-    .company-item:hover {
-      background: #f5f5f5;
-      border-color: #007bff;
-    }
-
-    .company-item.selected {
-      background: #e3f2fd;
-      border-color: #007bff;
-      font-weight: 600;
-    }
-
-    /* Configuration list styles */
-    .configurations-section {
-      margin-bottom: 2rem;
-    }
-
-    .configurations-section h4 {
-      margin: 0 0 1rem 0;
-      color: #333;
-      font-size: 1.1rem;
-    }
-
-    .configurations-list {
-      display: flex;
-      flex-direction: column;
+      align-items: flex-start;
       gap: 1rem;
     }
-
-    .config-item {
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      padding: 1rem;
-      background: white;
-      transition: all 0.2s;
+    
+    .status-indicators {
+      align-self: flex-start;
     }
-
-    .config-item.active {
-      border-color: #28a745;
-      background: #f8fff9;
-    }
-
-    .config-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.75rem;
-    }
-
-    .config-info {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .config-actions {
-      display: flex;
-      gap: 0.5rem;
-      align-items: center;
-    }
-
-    .active-badge {
-      background: #28a745;
-      color: white;
-      padding: 0.25rem 0.5rem;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-
-    .config-details {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 0.5rem;
-    }
-
-    .detail-item {
-      font-size: 0.9rem;
-      color: #666;
-    }
-
-    .status-good {
-      color: #28a745;
-      font-weight: 600;
-    }
-
-    .status-warning {
-      color: #ffc107;
-      font-weight: 600;
-    }
-
-    .status-error {
-      color: #dc3545;
-      font-weight: 600;
-    }
-
-    .no-configurations {
-      text-align: center;
-      padding: 2rem;
-      color: #666;
-      background: #f8f9fa;
-      border-radius: 8px;
-      border: 1px solid #e9ecef;
     }
   </style>
 

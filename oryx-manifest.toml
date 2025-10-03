@@ -1,0 +1,8 @@
+NodeVersion="20.18.1"
+nodeBuildCommandsFile="/home/site/repository/oryx-build-commands.txt"
+Frameworks="Svelte,Typescript,Express"
+compressedNodeModulesFile="node_modules.tar.gz"
+OperationId="e4094468d78745ce"
+SourceDirectoryInBuildContainer="/tmp/8dd55e5fce3fcb2"
+PlatformName="nodejs"
+CompressDestinationDir="false"

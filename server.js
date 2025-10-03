@@ -4287,9 +4287,18 @@ app.get('/api/workerReports', async (req, res) => {
   }
 
   try {
-    // Get the worker details
+    // Get the worker details and check if they have any submitted assessments
     const workerRes = await client.query(
-      'SELECT id, first_name, last_name, company_id FROM referrals WHERE id = $1',
+      `SELECT 
+        r.id, 
+        r.first_name, 
+        r.last_name, 
+        r.company_id,
+        COUNT(a.id) as submitted_assessments_count
+      FROM referrals r 
+      LEFT JOIN assessments a ON r.id = a.referral_id AND a.submitted_date IS NOT NULL
+      WHERE r.id = $1
+      GROUP BY r.id, r.first_name, r.last_name, r.company_id`,
       [workerId]
     );
 
@@ -4299,6 +4308,12 @@ app.get('/api/workerReports', async (req, res) => {
 
     const referral = workerRes.rows[0];
     
+    // If worker has no submitted assessments, return empty array
+    if (referral.submitted_assessments_count === '0') {
+      console.log(`Worker ${workerId} (${referral.first_name} ${referral.last_name}) has no submitted assessments - returning empty reports list`);
+      return res.json([]);
+    }
+    
     // Get generated reports directory
     const reportsDir = path.join(__dirname, 'reports', 'generated');
     
@@ -4307,9 +4322,10 @@ app.get('/api/workerReports', async (req, res) => {
     }
 
     // Look for report files related to this referral
+    // Only use referral ID pattern to avoid false matches with similar names
     const files = fs.readdirSync(reportsDir);
     const referralReports = files
-      .filter(file => file.includes(`referral_${workerId}`) || file.includes(`${referral.first_name}_${referral.last_name}`))
+      .filter(file => file.includes(`report_${workerId}_`))
       .map((file, index) => {
         const filePath = path.join(reportsDir, file);
         const stats = fs.statSync(filePath);
@@ -4374,7 +4390,8 @@ app.get('/api/downloadReport', async (req, res) => {
     }
 
     // Additional security: verify the file is related to this referral
-    if (!file.includes(`referral_${referralId}`) && !file.includes(`${referral.first_name}_${referral.last_name}`)) {
+    // Only use referral ID pattern to avoid false matches with similar names
+    if (!file.includes(`report_${referralId}_`)) {
       return res.status(403).json({ error: 'Access denied to this report file' });
     }
 
