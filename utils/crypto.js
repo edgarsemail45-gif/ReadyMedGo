@@ -18,13 +18,27 @@ export function decrypt(text) {
   }
   
   try {
+    // Check if encryption key exists
+    if (!process.env.ENCRYPTION_KEY) {
+      console.error('decrypt() error: ENCRYPTION_KEY environment variable is not set');
+      return '';
+    }
+    
     const [ivHex, encrypted] = text.split(':');
     if (!ivHex || !encrypted) {
       console.log('decrypt() called with malformed encrypted text:', text);
       return '';
     }
+    
+    console.log('decrypt() processing:', { 
+      ivHex: ivHex.substring(0, 10) + '...', 
+      encrypted: encrypted.substring(0, 10) + '...',
+      keyExists: !!process.env.ENCRYPTION_KEY,
+      keyLength: process.env.ENCRYPTION_KEY?.length
+    });
+    
     const iv = Buffer.from(ivHex, 'hex');
-    const key = Buffer.from(process.env.ENCRYPTION_KEY, 'hex'); // 🔹 FIXED
+    const key = Buffer.from(process.env.ENCRYPTION_KEY, 'hex');
     const decipher = crypto.createDecipheriv('aes-256-cbc', key, iv);
     let decrypted = decipher.update(encrypted, 'hex', 'utf8');
     decrypted += decipher.final('utf8');
