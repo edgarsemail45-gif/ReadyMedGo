@@ -9083,10 +9083,17 @@ app.get('/api/oauth/app', authenticateAdmin, async (req, res) => {
 
   if (!row) return res.json({});
 
+  console.log('OAuth app config row:', { 
+    provider: providerKey, 
+    company_id, 
+    oauth_client_secret_type: typeof row.oauth_client_secret,
+    oauth_client_secret_value: row.oauth_client_secret
+  });
+
   res.json({
     provider: providerKey,
     oauth_client_id: row.oauth_client_id,
-    oauth_client_secret: (row.oauth_client_secret && row.oauth_client_secret !== '' && row.oauth_client_secret !== null) ? decrypt(row.oauth_client_secret) : '',
+    oauth_client_secret: (row.oauth_client_secret && row.oauth_client_secret !== '' && row.oauth_client_secret !== null && typeof row.oauth_client_secret === 'string') ? decrypt(row.oauth_client_secret) : '',
     redirect_uri: row.redirect_uri
   });
 });
