@@ -149,6 +149,9 @@
       // Load OAuth configurations
       await loadOAuthConfigurations(companyId);
       
+      // Force reactivity update
+      emailConfigs = { ...emailConfigs };
+      
     } catch (error) {
       console.error('Error loading email settings:', error);
       rows = [];
@@ -168,6 +171,8 @@
         emailConfigs.microsoft.oauth_client_id = msData.oauth_client_id || '';
         emailConfigs.microsoft.oauth_client_secret = msData.oauth_client_secret || '';
         emailConfigs.microsoft.redirect_uri = msData.redirect_uri || '';
+        // Force reactivity update
+        emailConfigs = { ...emailConfigs };
       }
 
       // Fetch Google OAuth config
@@ -177,9 +182,19 @@
       );
       if (googleRes.ok) {
         const googleData = await googleRes.json();
+        console.log('Google OAuth data received:', googleData);
         emailConfigs.google.oauth_client_id = googleData.oauth_client_id || '';
         emailConfigs.google.oauth_client_secret = googleData.oauth_client_secret || '';
         emailConfigs.google.redirect_uri = googleData.redirect_uri || '';
+        console.log('Google OAuth fields populated:', {
+          client_id: emailConfigs.google.oauth_client_id,
+          client_secret: emailConfigs.google.oauth_client_secret ? '***' : 'empty',
+          redirect_uri: emailConfigs.google.redirect_uri
+        });
+        // Force reactivity update
+        emailConfigs = { ...emailConfigs };
+      } else {
+        console.log('Google OAuth fetch failed:', googleRes.status, googleRes.statusText);
       }
 
       // Check OAuth token status for both providers
@@ -227,18 +242,23 @@
      clients = json.rows;
      
      // Set initial selected client
-     selectedClient = data.userClientId;
-     
-     if (data.userClientId === 1) {
-       selectedClientCategory = 'platform';
+     if (data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin) {
+       // Platform admin - don't auto-load any company data, wait for user to select
+       selectedClient = null;
+       selectedClientCategory = '';
      } else {
-       // Find the category of the selected client from the loaded clients
-       const selectedClientData = clients.find(c => c.id === data.userClientId);
-       selectedClientCategory = selectedClientData?.category || '';
+       // Regular user - load their own company data
+       selectedClient = data.userClientId;
+       if (data.userClientId === 1) {
+         selectedClientCategory = 'platform';
+       } else {
+         // Find the category of the selected client from the loaded clients
+         const selectedClientData = clients.find(c => c.id === data.userClientId);
+         selectedClientCategory = selectedClientData?.category || '';
+       }
+       // Load email settings for the selected client
+       await loadEmailSettings(selectedClient);
      }
-     
-     // Load email settings for the selected client
-     await loadEmailSettings(selectedClient);
   });
 
   // Helper function to show styled messages
