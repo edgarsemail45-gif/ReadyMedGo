@@ -12,6 +12,9 @@ export function encrypt(text) {
 }
 
 export function decrypt(text) {
+  if (!text || typeof text !== 'string') {
+    return '';
+  }
   const [ivHex, encrypted] = text.split(':');
   const iv = Buffer.from(ivHex, 'hex');
   const key = Buffer.from(process.env.ENCRYPTION_KEY, 'hex'); // 🔹 FIXED

@@ -55,7 +55,7 @@ export async function sendSmsAzure(phoneNumber, message, config) {
   try {
     console.log(`📱 [sendSmsAzure] Sending SMS to ${phoneNumber}`);
     
-    const connectionString = decrypt(config.api_key);
+    const connectionString = (config.api_key && config.api_key !== '' && config.api_key !== null) ? decrypt(config.api_key) : '';
     
     if (!connectionString) {
       throw new Error('Azure SMS configuration incomplete - missing connection string');
@@ -124,7 +124,7 @@ export async function sendSmsTwilio(phoneNumber, message, config) {
     console.log(`📱 [sendSmsTwilio] Sending SMS to ${phoneNumber}`);
     
     const accountSid = config.account_sid;
-    const authToken = decrypt(config.auth_token);
+    const authToken = (config.auth_token && config.auth_token !== '' && config.auth_token !== null) ? decrypt(config.auth_token) : '';
     
     if (!accountSid || !authToken) {
       throw new Error('Twilio SMS configuration incomplete');

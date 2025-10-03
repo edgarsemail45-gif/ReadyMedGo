@@ -53,8 +53,8 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
       console.log(`🔍 [getSmtpTransporter] Access token starts with: ${tokens.access_token?.substring(0, 20)}...`);
       
       // Decrypt tokens if they're encrypted
-      const accessToken = tokens.access_token?.includes(':') ? decrypt(tokens.access_token) : tokens.access_token;
-      const refreshToken = tokens.refresh_token?.includes(':') ? decrypt(tokens.refresh_token) : tokens.refresh_token;
+      const accessToken = (tokens.access_token && tokens.access_token !== '' && tokens.access_token !== null && tokens.access_token.includes(':')) ? decrypt(tokens.access_token) : tokens.access_token;
+      const refreshToken = (tokens.refresh_token && tokens.refresh_token !== '' && tokens.refresh_token !== null && tokens.refresh_token.includes(':')) ? decrypt(tokens.refresh_token) : tokens.refresh_token;
       
       console.log(`🔍 [getSmtpTransporter] Decrypted access token length: ${accessToken?.length}`);
 
@@ -67,7 +67,7 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
             type: 'OAuth2',
             user: oauthCredentials.user_email,
             clientId: oauthAppConfig.oauth_client_id, // Not encrypted
-            clientSecret: decrypt(oauthAppConfig.oauth_client_secret),
+            clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
             refreshToken: refreshToken,
             accessToken: accessToken
           }
@@ -87,7 +87,7 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
             type: 'OAuth2',
             user: oauthCredentials.user_email,
             clientId: oauthAppConfig.oauth_client_id, // Not encrypted
-            clientSecret: decrypt(oauthAppConfig.oauth_client_secret),
+            clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
             refreshToken: refreshToken,
             accessToken: accessToken
           }
@@ -157,7 +157,7 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
         secure: false,
         auth: {
           user: smtpRow.smtp_user,
-          pass: decrypt(smtpRow.smtp_pass)
+          pass: (smtpRow.smtp_pass && smtpRow.smtp_pass !== '' && smtpRow.smtp_pass !== null) ? decrypt(smtpRow.smtp_pass) : ''
         }
       });
       
@@ -225,10 +225,10 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
           auth: {
             type: 'OAuth2',
             user: creds.user_email,
-            accessToken: decrypt(creds.access_token),
+            accessToken: (creds.access_token && creds.access_token !== '' && creds.access_token !== null) ? decrypt(creds.access_token) : '',
             clientId: oauthAppConfig.oauth_client_id,
-            clientSecret: decrypt(oauthAppConfig.oauth_client_secret),
-            refreshToken: decrypt(creds.refresh_token)
+            clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
+            refreshToken: (creds.refresh_token && creds.refresh_token !== '' && creds.refresh_token !== null) ? decrypt(creds.refresh_token) : ''
           },
           tls: { rejectUnauthorized: false }
         };
