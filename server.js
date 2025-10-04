@@ -5707,6 +5707,16 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       Status: 'DRAFT'
     };
 
+    // Debug logging
+    console.log('📋 Invoice data being sent to Xero:', JSON.stringify(invoiceData, null, 2));
+    console.log('🔑 Using Xero tenant ID:', config.xero_tenant_id);
+    console.log('🌐 Xero API URL:', `${XERO_API_URL}/Invoices`);
+    
+    // Validate that we have line items
+    if (!lineItems || lineItems.length === 0) {
+      throw new Error('No line items to invoice - check that assessments exist for the selected date range and company');
+    }
+
     // Call Xero API to create invoice
     const xeroResponse = await fetch(`${XERO_API_URL}/Invoices`, {
       method: 'POST',
@@ -5722,7 +5732,16 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       const errorText = await xeroResponse.text();
       console.error('Xero API error:', errorText);
       console.error('Response status:', xeroResponse.status);
+      console.error('Response headers:', Object.fromEntries(xeroResponse.headers.entries()));
       throw new Error(`Failed to create Xero invoice: ${xeroResponse.status} - ${errorText}`);
+    }
+
+    // Check if response is JSON before parsing
+    const contentType = xeroResponse.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      const responseText = await xeroResponse.text();
+      console.error('Xero API returned non-JSON response:', responseText);
+      throw new Error(`Xero API returned invalid response format. Expected JSON, got: ${contentType}`);
     }
 
     const xeroResult = await xeroResponse.json();

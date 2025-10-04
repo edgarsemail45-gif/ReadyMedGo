@@ -167,8 +167,18 @@
           // Reload history
           await loadData();
         } else {
-          const error = await response.json();
-          throw new Error(error.error || 'Failed to generate invoice');
+          const errorText = await response.text();
+          let errorMessage = 'Failed to generate invoice';
+          
+          try {
+            const error = JSON.parse(errorText);
+            errorMessage = error.error || errorMessage;
+          } catch {
+            // If response is not JSON, use the text directly
+            errorMessage = errorText || errorMessage;
+          }
+          
+          throw new Error(errorMessage);
         }
       } catch (err: any) {
         console.error('Error generating invoice:', err);

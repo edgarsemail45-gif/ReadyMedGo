@@ -248,16 +248,16 @@
        selectedClientCategory = '';
      } else {
        // Regular user - load their own company data
-       selectedClient = data.userClientId;
-       if (data.userClientId === 1) {
-         selectedClientCategory = 'platform';
-       } else {
-         // Find the category of the selected client from the loaded clients
-         const selectedClientData = clients.find(c => c.id === data.userClientId);
-         selectedClientCategory = selectedClientData?.category || '';
-       }
-       // Load email settings for the selected client
-       await loadEmailSettings(selectedClient);
+     selectedClient = data.userClientId;
+     if (data.userClientId === 1) {
+       selectedClientCategory = 'platform';
+     } else {
+       // Find the category of the selected client from the loaded clients
+       const selectedClientData = clients.find(c => c.id === data.userClientId);
+       selectedClientCategory = selectedClientData?.category || '';
+     }
+     // Load email settings for the selected client
+     await loadEmailSettings(selectedClient);
      }
   });
 
@@ -542,32 +542,32 @@
       {#if data.userCategory === 'admin' && data.companyCategory === 'platform' && data.isAdmin}
         <div class="company-selector-section">
           <h3>Available Companies</h3>
-        <div class="company-list">
-          {#each clients as c}
+      <div class="company-list">
+        {#each clients as c}
               <button 
                 class="company-item" 
                 class:selected={selectedClient === c.id} 
                 on:click={() => {
-                  loadEmailSettings(c.id);
+            loadEmailSettings(c.id);
                 }}
               >
-              {c.company_name} ({c.category || 'unknown'})
+            {c.company_name} ({c.category || 'unknown'})
               </button>
-          {/each}
-        </div>
-        <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
-          Configure email settings for <strong>{clients.find(c => c.id === selectedClient)?.company_name || 'selected company'}</strong>. These settings will be used for all system emails sent on behalf of this company.
-        </p>
-        </div>
-      {:else}
+        {/each}
+      </div>
+      <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
+        Configure email settings for <strong>{clients.find(c => c.id === selectedClient)?.company_name || 'selected company'}</strong>. These settings will be used for all system emails sent on behalf of this company.
+      </p>
+                  </div>
+                      {:else}
         <!-- For non-platform admins, show company info without selector -->
         <div class="company-info-section">
           <h3>Email Configuration</h3>
           <p class="typo-body" style="color: #666; margin-bottom: 2rem;">
             Configure email settings for <strong>{data.userClientName}</strong>. These settings will be used for all system emails sent on behalf of your company.
           </p>
-        </div>
-      {/if}
+                    </div>
+                  {/if}
       
       {#if selectedClient}
         <!-- Email Configuration Forms - Always Show All Three -->
@@ -584,9 +584,9 @@
                 {#if emailConfigs.basic.isActive}
                   <span class="status-badge active">ACTIVE</span>
                     {/if}
-                  </div>
+        </div>
       </div>
-      
+
         <div class="form-grid">
           <div class="form-group">
                 <label class="input-label" for="basic-smtp-host">SMTP Host *</label>
@@ -719,7 +719,7 @@
               {#if emailConfigs.microsoft.isConfigured && emailConfigs.microsoft.isActive && selectedClient}
                 <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'ms365', company_id: selectedClient })}>
                   Connect OAuth
-                </button>
+        </button>
               {/if}
       </div>
     </div>
@@ -886,7 +886,7 @@
 
   /* Company info section for non-platform admins */
   .company-info-section {
-    margin-bottom: 2rem;
+     margin-bottom: 2rem;
     padding: 1.5rem;
     background: white;
     border-radius: 6px;
