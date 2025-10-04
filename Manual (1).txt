@@ -384,6 +384,67 @@ Enable providers to configure their own SMTP email settings for sending ReadyMed
 1.4.4.	Fallback Behaviour
 If no SMTP record exists or email delivery fails after three retries, ReadyMedGo falls back to the platform default sender (e.g., noreply@readymedgo.com). An audit trail entry is recorded so administrators can investigate.
 
+1.4.5.	OAuth Domain Restrictions and Troubleshooting
+1.4.5.1.	Purpose
+This section addresses common OAuth setup issues related to domain verification requirements from Google and Microsoft.
+
+1.4.5.2.	Domain Verification Issues
+**Azure App Service Domain Limitations:**
+- Azure App Service domains (e.g., `readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net`) are considered subdomains
+- Google OAuth requires verified top-level domains, not subdomains
+- Microsoft OAuth has similar domain verification requirements for production apps
+- Error message: "Invalid domain: must be a top private domain"
+
+1.4.5.3.	Solutions for OAuth Issues
+**Option 1: Use Basic Authentication (Recommended)**
+- Most reliable option, works with any domain
+- Use app-specific passwords instead of account passwords
+- No domain verification required
+
+**Option 2: Custom Domain**
+- Purchase and configure a custom domain (e.g., `readymedgo.com`)
+- Point the domain to your Azure App Service
+- Add the custom domain to OAuth app authorized domains
+
+**Option 3: Alternative Email Services**
+- Use SendGrid, Mailgun, or similar services
+- These services don't have OAuth domain restrictions
+- Often more reliable than direct SMTP
+
+**Option 4: Development Mode**
+- OAuth apps in testing mode may work with subdomains
+- Limited to test users only
+- Not suitable for production
+
+1.4.5.4.	Basic Authentication Setup Guide
+**For Microsoft 365:**
+1. Go to Microsoft 365 Admin Center
+2. Navigate to Settings → Modern authentication
+3. Enable SMTP AUTH if disabled
+4. Use settings: `smtp.office365.com:587`
+5. Use your email and app-specific password
+
+**For Gmail:**
+1. Enable 2-Factor Authentication on your Google account
+2. Generate an app-specific password
+3. Use settings: `smtp.gmail.com:587`
+4. Use your email and app-specific password
+
+**Note:** Microsoft is gradually phasing out Basic Authentication, but it still works for most tenants. Consider OAuth for long-term solutions.
+
+1.4.5.5.	Troubleshooting OAuth Errors
+**Common OAuth Error Messages:**
+- "Invalid domain: must be a top private domain" → Use Basic Authentication or custom domain
+- "App not verified" → Add test users or complete verification process
+- "Redirect URI mismatch" → Ensure exact match between app and system settings
+- "OAuth credentials missing" → Complete the OAuth authorization flow
+
+**Recommended Troubleshooting Steps:**
+1. Try Basic Authentication first (most reliable)
+2. Check if your domain is supported for OAuth
+3. Verify OAuth app configuration
+4. Consider alternative email services if OAuth continues to fail
+
 2.	Account Management
 
 2.1.	Changing Password

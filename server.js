@@ -5148,6 +5148,62 @@ async function getXeroConfig(clientId) {
   }
 }
 
+// Refresh Xero access token using refresh token
+async function refreshXeroToken(config) {
+  try {
+    console.log('🔄 Refreshing Xero access token...');
+    
+    const tokenResponse = await fetch('https://identity.xero.com/connect/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: config.xero_refresh_token,
+        client_id: config.xero_client_id,
+        client_secret: config.xero_client_secret
+      })
+    });
+
+    if (!tokenResponse.ok) {
+      const errorText = await tokenResponse.text();
+      console.error('Xero token refresh failed:', errorText);
+      throw new Error(`Token refresh failed: ${tokenResponse.status}`);
+    }
+
+    const tokenData = await tokenResponse.json();
+    
+    // Update database with new tokens
+    await client.query(`
+      UPDATE xero_config 
+      SET xero_access_token = $2,
+          xero_refresh_token = $3,
+          token_expiry = $4
+      WHERE company_id = $1
+    `, [
+      config.company_id,
+      tokenData.access_token,
+      tokenData.refresh_token,
+      new Date(Date.now() + tokenData.expires_in * 1000)
+    ]);
+
+    console.log('✅ Xero access token refreshed successfully');
+    
+    // Return updated config
+    return {
+      ...config,
+      xero_access_token: tokenData.access_token,
+      xero_refresh_token: tokenData.refresh_token,
+      token_expiry: new Date(Date.now() + tokenData.expires_in * 1000)
+    };
+    
+  } catch (error) {
+    console.error('Error refreshing Xero token:', error);
+    throw error;
+  }
+}
+
 // Xero OAuth endpoints
 app.get('/api/xero/auth', async (req, res) => {
   const decoded = verifyToken(req, res);
@@ -5547,9 +5603,23 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
 
   try {
     // Get Xero config
-    const config = await getXeroConfig(decoded.company_id);
-    if (!config || !config.xero_access_token) {
-      return res.status(400).json({ error: 'Xero not connected' });
+    let config = await getXeroConfig(decoded.company_id);
+    if (!config) {
+      return res.status(400).json({ error: 'Xero not configured' });
+    }
+
+    // Check if access token is expired and refresh if needed
+    const now = new Date();
+    const tokenExpiry = new Date(config.token_expiry);
+    
+    if (!config.xero_access_token || now >= tokenExpiry) {
+      console.log('🔄 Xero access token expired or missing, refreshing...');
+      try {
+        config = await refreshXeroToken(config);
+      } catch (refreshError) {
+        console.error('Failed to refresh Xero token:', refreshError);
+        return res.status(400).json({ error: 'Xero token expired and refresh failed. Please reconnect to Xero.' });
+      }
     }
 
     // Get invoice data (same as preview)
@@ -5649,7 +5719,10 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
     });
 
     if (!xeroResponse.ok) {
-      throw new Error('Failed to create Xero invoice');
+      const errorText = await xeroResponse.text();
+      console.error('Xero API error:', errorText);
+      console.error('Response status:', xeroResponse.status);
+      throw new Error(`Failed to create Xero invoice: ${xeroResponse.status} - ${errorText}`);
     }
 
     const xeroResult = await xeroResponse.json();

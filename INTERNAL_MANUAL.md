@@ -223,6 +223,32 @@ The system supports three email authentication methods per company:
 - **PUT `/api/smtp-settings/:id`**: Update existing configuration
 - **DELETE `/api/smtp-settings/:id`**: Delete configuration
 - **POST `/api/smtp-settings/:id/activate`**: Activate specific configuration
+
+### OAuth Domain Restrictions
+
+**Important**: OAuth providers (Google, Microsoft) have strict domain verification requirements that may prevent OAuth setup on Azure App Service domains.
+
+#### Domain Verification Issues
+- **Azure App Service Domains**: Domains like `readymedgo-dzf6fjcde5cvf0dj.australiaeast-01.azurewebsites.net` are considered subdomains
+- **Google OAuth**: Requires verified top-level domains, not subdomains
+- **Microsoft OAuth**: Similar domain verification requirements for production apps
+- **Error**: "Invalid domain: must be a top private domain" when trying to authorize subdomains
+
+#### Solutions for OAuth Issues
+1. **Use Basic Authentication**: Most reliable option, works with any domain
+2. **Custom Domain**: Purchase and configure a custom domain (e.g., `readymedgo.com`)
+3. **Alternative Email Services**: Use SendGrid, Mailgun, or similar services
+4. **Development Mode**: OAuth apps in testing mode may work but have limitations
+
+#### Recommended Approach
+- **For Production**: Use Basic Authentication with app-specific passwords
+- **For Development**: OAuth may work in testing mode
+- **For Enterprise**: Consider custom domain or dedicated email service
+
+#### Basic Authentication Setup
+- **Microsoft 365**: Use `smtp.office365.com:587` with email and app password
+- **Gmail**: Use `smtp.gmail.com:587` with email and app password
+- **Note**: Microsoft is phasing out Basic Auth, but it still works for most tenants
 - **POST `/api/oauth/app`**: Save OAuth app configuration
 - **GET `/api/oauth/status?company_id=X`**: Check OAuth setup completeness
 
