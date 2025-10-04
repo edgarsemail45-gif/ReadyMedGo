@@ -5547,8 +5547,8 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
 
     // Get billing rates
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1 OR company_id = $2',
-      [decoded.userId, decoded.userId]
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
+      [decoded.company_id]
     );
 
     const rates = {};
@@ -5939,7 +5939,7 @@ app.post('/api/billing-rates', async (req, res) => {
       VALUES ($1, $2, $3)
       ON CONFLICT (company_id, client_company)
       DO UPDATE SET billing_rate = EXCLUDED.billing_rate
-    `, [decoded.userId, clientCompany, parseFloat(billingRate)]);
+    `, [decoded.company_id, clientCompany, parseFloat(billingRate)]);
 
     res.json({ message: 'Billing rate updated successfully' });
   } catch (error) {
@@ -5991,8 +5991,8 @@ app.post('/api/xero/export-excel', async (req, res) => {
 
     // Get billing rates
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1 OR company_id = $2',
-      [decoded.userId, decoded.userId]
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
+      [decoded.company_id]
     );
 
     const rates = {};
