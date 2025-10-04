@@ -407,7 +407,7 @@
     }
 
     try {
-      const res = await fetch(`${BASE_URL}/api/smtp-settings/${config.configId}/activate`, {
+      const res = await fetch(`${BASE_URL}/api/smtp-settings/${config.configId}/activate?company_id=${selectedClient}`, {
         method: 'POST',
         credentials: 'include'
       });
