@@ -5642,20 +5642,31 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
 
     // Get billing rates
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE provider_id = $1 OR company_id = $2',
-      [decoded.userId, decoded.userId]
+      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
+      [decoded.company_id]
     );
 
     const rates = {};
     ratesResult.rows.forEach(row => {
       rates[row.client_company] = row.billing_rate;
     });
+    
+    console.log('💰 Billing rates found:', rates);
+    console.log('🏢 Company being invoiced:', company);
 
     // Calculate total
     const totalAmount = result.rows.reduce((sum, row) => {
       const rate = rates[row.client_company] || 0;
       return sum + rate;
     }, 0);
+    
+    console.log('💵 Total amount calculated:', totalAmount);
+    
+    // Warn if no billing rate found
+    if (totalAmount === 0) {
+      console.warn('⚠️ No billing rate found for company:', company);
+      console.warn('⚠️ Available rates:', Object.keys(rates));
+    }
 
     // Create Xero invoice based on type
     let lineItems = [];
@@ -5723,7 +5734,8 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       headers: {
         'Authorization': `Bearer ${config.xero_access_token}`,
         'Xero-tenant-id': config.xero_tenant_id,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
       },
       body: JSON.stringify({ Invoices: [invoiceData] })
     });
@@ -5736,15 +5748,38 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       throw new Error(`Failed to create Xero invoice: ${xeroResponse.status} - ${errorText}`);
     }
 
-    // Check if response is JSON before parsing
+    // Check response content type and parse accordingly
     const contentType = xeroResponse.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    let xeroResult;
+    
+    if (contentType && contentType.includes('application/json')) {
+      xeroResult = await xeroResponse.json();
+    } else if (contentType && contentType.includes('xml')) {
+      // Parse XML response (Xero sometimes returns XML even when requesting JSON)
       const responseText = await xeroResponse.text();
-      console.error('Xero API returned non-JSON response:', responseText);
-      throw new Error(`Xero API returned invalid response format. Expected JSON, got: ${contentType}`);
+      console.log('Xero returned XML, parsing for invoice ID...');
+      
+      // Extract invoice ID from XML using regex
+      const invoiceIdMatch = responseText.match(/<InvoiceID>([^<]+)<\/InvoiceID>/);
+      const invoiceNumberMatch = responseText.match(/<InvoiceNumber>([^<]+)<\/InvoiceNumber>/);
+      
+      if (invoiceIdMatch) {
+        xeroResult = {
+          Invoices: [{
+            InvoiceID: invoiceIdMatch[1],
+            InvoiceNumber: invoiceNumberMatch ? invoiceNumberMatch[1] : null
+          }]
+        };
+        console.log('✅ Successfully parsed XML response, Invoice ID:', invoiceIdMatch[1]);
+      } else {
+        throw new Error('Failed to extract Invoice ID from XML response');
+      }
+    } else {
+      const responseText = await xeroResponse.text();
+      console.error('Xero API returned unexpected response format:', contentType);
+      console.error('Response content:', responseText);
+      throw new Error(`Xero API returned invalid response format. Expected JSON or XML, got: ${contentType}`);
     }
-
-    const xeroResult = await xeroResponse.json();
     const xeroInvoiceId = xeroResult.Invoices[0].InvoiceID;
 
     // Save to invoice generation history first
