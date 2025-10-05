@@ -1533,8 +1533,13 @@ To help users resolve common issues related to referral creation, submission, em
 -	**Connection Failed**: Check Xero app credentials and OAuth flow completion
 -	**Client Mapping Errors**: Verify Xero contact names match exactly
 -	**Invoice Generation Fails**: Check billing rates are set for all clients
+-	**Invoices Show $0.00 Amount**: This indicates billing rates are not being found. Ensure:
+  - Billing rates are configured in Admin → Xero Settings → Client Mappings
+  - The client company name in the mapping exactly matches the company being invoiced
+  - The billing rate is set to a value greater than 0
 -	**OAuth Token Issues**: Re-authenticate with Xero if tokens expire
 -	**API Rate Limits**: Monitor Xero API usage and respect rate limits
+-	**XML Response Errors**: Xero sometimes returns XML instead of JSON. The system now handles both formats automatically
 
 **11.2.7.	Email System Issues**
 -	**OAuth Email Not Sending**: Check OAuth connection status and token validity

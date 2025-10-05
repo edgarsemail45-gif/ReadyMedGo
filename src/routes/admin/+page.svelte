@@ -96,6 +96,7 @@ let editingUserForCompany: any = null;
   let editCompanyApprovalRequired = false;
   let editCompanyConsultApprovalRequired = false;
   let editCompanySendReportToWorker = false;
+  let editCompanyAccessCodePrefix = '';
 
   // Filter state
   let showCompanyFilterModal = false;
@@ -1355,7 +1356,7 @@ async function fetchCompanies() {
     </button>
   </div>
 
-  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+  <div class="logo"><img src="/logo.svg" alt="ReadyMedGo" class="logo-image" /></div>
 
   <div class="top-bar-right">
     {#if user.is_admin}
@@ -1941,6 +1942,9 @@ async function fetchCompanies() {
           editCompanyApprovalRequired = activeCompany.approval_required_for_retest || false;
           editCompanyConsultApprovalRequired = activeCompany.approval_required_for_consult || false;
           editCompanySendReportToWorker = activeCompany.send_report_to_worker === true; // Default to false if not set
+          // Extract prefix from access code (everything before the last dash and numbers)
+          const accessCode = activeCompany.access_code || '';
+          editCompanyAccessCodePrefix = accessCode.replace(/-\d+$/, '') || '';
           showEditCompanyModal = true; 
         }}>Edit Company</button>
         <button class="button small danger" on:click={() => { if (!activeCompany) return; confirmDeleteCompany(activeCompany.company); activeCompany = null; }}>Delete Company</button>
@@ -1966,6 +1970,19 @@ async function fetchCompanies() {
           disabled 
           readonly
         />
+      </div>
+      <div class="form-group">
+        <label class="input-label" for="edit-company-access-code-prefix">Access Code Prefix</label>
+        <input 
+          id="edit-company-access-code-prefix" 
+          class="input-base typo-body" 
+          bind:value={editCompanyAccessCodePrefix}
+          placeholder="Enter company prefix (e.g., ACME)"
+          disabled={activeCompany?.category !== 'client'}
+        />
+        {#if activeCompany?.category !== 'client'}
+          <div class="form-help">Only client companies can have access codes</div>
+        {/if}
       </div>
       <div class="form-group">
         <label class="input-label" for="edit-company-parent">Parent Company</label>
@@ -2052,7 +2069,8 @@ async function fetchCompanies() {
                  parentCompanyId: editCompanyParentId,
                  approvalRequiredForRetest: editCompanyApprovalRequired,
                  approvalRequiredForConsult: editCompanyConsultApprovalRequired,
-                 sendReportToWorker: editCompanySendReportToWorker
+                 sendReportToWorker: editCompanySendReportToWorker,
+                 accessCodePrefix: editCompanyAccessCodePrefix
                })
              });
              if (!res.ok) {
@@ -2061,6 +2079,9 @@ async function fetchCompanies() {
                return;
              }
              
+             // Get the updated company data from the response
+             const updatedCompany = await res.json();
+             
              // Update the company in the companies array
              companies = companies.map(c => c.company === companyOldNameForEdit ? { 
                ...c, 
@@ -2068,7 +2089,8 @@ async function fetchCompanies() {
                parent_company_id: editCompanyParentId,
                approval_required_for_retest: editCompanyApprovalRequired,
                approval_required_for_consult: editCompanyConsultApprovalRequired,
-               send_report_to_worker: editCompanySendReportToWorker
+               send_report_to_worker: editCompanySendReportToWorker,
+               ...(updatedCompany.access_code !== undefined && { access_code: updatedCompany.access_code })
              } : c);
              
              // Also update filteredCompanies if it exists
@@ -2078,7 +2100,8 @@ async function fetchCompanies() {
                parent_company_id: editCompanyParentId,
                approval_required_for_retest: editCompanyApprovalRequired,
                approval_required_for_consult: editCompanyConsultApprovalRequired,
-               send_report_to_worker: editCompanySendReportToWorker
+               send_report_to_worker: editCompanySendReportToWorker,
+               ...(updatedCompany.access_code !== undefined && { access_code: updatedCompany.access_code })
              } : c);
              
              showEditCompanyModal = false;
@@ -2956,6 +2979,13 @@ async function fetchCompanies() {
 
   .modal-window .checkbox-text {
     font-size: 0.8rem;
+  }
+
+  .form-help {
+    font-size: 0.75rem;
+    color: #666;
+    margin-top: 0.25rem;
+    font-style: italic;
   }
 
   .modal-buttons {

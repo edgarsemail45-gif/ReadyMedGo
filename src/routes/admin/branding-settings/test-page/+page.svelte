@@ -139,7 +139,7 @@
   <div class="top-bar-left">
     <button class="button small" on:click={() => (window.location.href = '/admin/branding-settings')}>← Branding Config</button>
   </div>
-  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+  <div class="logo"><img src="/logo.svg" alt="ReadyMedGo" class="logo-image" /></div>
   <div class="top-bar-right">
     <ProfileDropdown />
   </div>

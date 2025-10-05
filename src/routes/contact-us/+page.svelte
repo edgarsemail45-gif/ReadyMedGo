@@ -66,7 +66,7 @@
   </div>
 
   <div class="logo">
-    <span>Ready</span>Med<span>Go</span>
+    <img src="/logo.svg" alt="ReadyMedGo" class="logo-image" />
   </div>
 </div>
   <div class="card form-card compact-form">

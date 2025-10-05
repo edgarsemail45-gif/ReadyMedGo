@@ -158,7 +158,7 @@
       ← Admin
     </button>
   </div>
-  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+  <div class="logo"><img src="/logo.svg" alt="ReadyMedGo" class="logo-image" /></div>
   <div class="top-bar-right">
     <ProfileDropdown />
   </div>

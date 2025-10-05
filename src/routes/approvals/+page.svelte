@@ -141,7 +141,7 @@
   </div>
 
   <!-- Center: Logo -->
-  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+  <div class="logo"><img src="/logo.svg" alt="ReadyMedGo" class="logo-image" /></div>
 
   <!-- Right: Profile -->
   <div class="top-bar-right">

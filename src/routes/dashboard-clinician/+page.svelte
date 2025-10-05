@@ -45,7 +45,7 @@
 
   <div class="logo centered">
     <div class="logo" style="margin-right: 90px">
-      <span>Ready</span>Med<span>Go</span>
+      <img src="/logo.svg" alt="ReadyMedGo" class="logo-image" />
     </div>
   </div>
   <button class="button" on:click={() => (window.location.href = '/login')}>Log Out</button>

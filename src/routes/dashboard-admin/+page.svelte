@@ -160,7 +160,7 @@
   <h2 class="logo" style="margin-top: 0; font-size: 40px;">Dashboard</h2>
   <div class="centered-logo">
     <div class="logo" style="margin-right: 90px">
-      <span>Ready</span>Med<span>Go</span>
+      <img src="/logo.svg" alt="ReadyMedGo" class="logo-image" />
     </div>
   </div>
   <button class="logout-button" on:click={handleLogout}>Log Out</button>

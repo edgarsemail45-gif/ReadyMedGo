@@ -343,6 +343,9 @@ body{font-family:var(--font-body);line-height:1.35;background:#fafafa;color:#222
   font-weight: 800;
   text-shadow: 2px 2px 0px var(--logo-shadow-color, #000);
   transition: transform 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .logo:hover {
@@ -352,6 +355,17 @@ body{font-family:var(--font-body);line-height:1.35;background:#fafafa;color:#222
 .logo span {
   color: var(--logo-secondary-color, var(--color-muted));
   text-shadow: 2px 2px 0px var(--logo-shadow-color, #000);
+}
+
+.logo-image {
+  height: 60px; /* Fixed height for consistency */
+  width: auto;
+  max-width: 200px;
+  transition: transform 0.3s ease;
+}
+
+.logo:hover .logo-image {
+  transform: scale(1.05);
 }
 
 .centered {

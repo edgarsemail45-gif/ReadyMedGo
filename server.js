@@ -71,7 +71,9 @@ const VALID_TABLES = new Set([
 // ─── Database Setup ──────────────────────────────────────────────────────────
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  // ssl: { rejectUnauthorized: false }, // Uncomment if needed
+  ssl: process.env.DATABASE_URL?.includes('.postgres.database.azure.com')
+    ? { rejectUnauthorized: false }
+    : false
 });
 
 const client = new Client({
@@ -2658,7 +2660,7 @@ app.post('/api/updateCompany', async (req, res) => {
   if (!decoded) return;
   if (!decoded.is_admin) return res.status(403).json({ error: 'Admins only' });
 
-  const { oldName, newName, parentCompanyId, approvalRequiredForRetest, approvalRequiredForConsult, sendReportToReferral } = req.body;
+  const { oldName, newName, parentCompanyId, approvalRequiredForRetest, approvalRequiredForConsult, sendReportToReferral, accessCodePrefix } = req.body;
   if (!oldName || !newName) return res.status(400).json({ error: 'Missing fields' });
 
   try {
@@ -2723,11 +2725,57 @@ app.post('/api/updateCompany', async (req, res) => {
       }
     }
 
-    // Update companies table company_name, parent_company_id, approval_required_for_retest, approval_required_for_consult, and send_report_to_referral
-    await client.query(
-      'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5 WHERE company_name = $6', 
-      [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, sendReportToReferral !== false, oldName]
-    );
+    // Generate access code if prefix is provided
+    let finalAccessCode = undefined; // Use undefined to indicate no change
+    if (accessCodePrefix !== undefined && accessCodePrefix !== null) {
+      // Only client companies can have access codes
+      if (company.category !== 'client') {
+        return res.status(400).json({ error: 'Only client companies can have access codes' });
+      }
+      
+      // Generate unique access code with prefix
+      if (accessCodePrefix.trim()) {
+        let accessCode;
+        let attempts = 0;
+        const maxAttempts = 10;
+        
+        do {
+          accessCode = `${accessCodePrefix.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+          attempts++;
+          
+          // Check if this access code already exists
+          const existingCode = await client.query(
+            'SELECT id FROM companies WHERE access_code = $1',
+            [accessCode]
+          );
+          
+          if (existingCode.rows.length === 0) {
+            finalAccessCode = accessCode;
+            break;
+          }
+        } while (attempts < maxAttempts);
+        
+        if (!finalAccessCode) {
+          return res.status(400).json({ error: 'Unable to generate unique access code. Please try a different prefix.' });
+        }
+      } else {
+        // If prefix is empty string, set access code to null (remove it)
+        finalAccessCode = null;
+      }
+    }
+
+    // Update companies table - conditionally update access_code
+    if (finalAccessCode !== undefined) {
+      await client.query(
+        'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5, access_code = $6 WHERE company_name = $7', 
+        [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, sendReportToReferral !== false, finalAccessCode, oldName]
+      );
+    } else {
+      await client.query(
+        'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5 WHERE company_name = $6', 
+        [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, sendReportToReferral !== false, oldName]
+      );
+    }
 
     await logAudit(client, {
       userId: decoded.userId,
@@ -2736,7 +2784,17 @@ app.post('/api/updateCompany', async (req, res) => {
       targetId: null
     });
 
-    res.json({ ok: true });
+    const response = { 
+      ok: true, 
+      message: 'Company updated successfully'
+    };
+    
+    // Only include access_code in response if it was updated
+    if (finalAccessCode !== undefined) {
+      response.access_code = finalAccessCode;
+    }
+    
+    res.json(response);
   } catch (err) {
     console.error('❌ /api/updateCompany error:', err);
     res.status(500).json({ error: 'Server error updating company' });
@@ -5515,6 +5573,14 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
 
   const { company, startDate, endDate, clients, invoiceType = 'bulk' } = req.body;
 
+  console.log('🔍 Invoice Preview Request:', {
+    company,
+    startDate,
+    endDate,
+    clients,
+    invoiceType
+  });
+
   try {
     // Get invoice data
     let query = `
@@ -5543,17 +5609,40 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
     
     query += ` ORDER BY h.submitted_date DESC`;
 
-    const result = await client.query(query, params);
+    console.log('🔍 Final Query:', query);
+    console.log('🔍 Query Params:', params);
 
-    // Get billing rates
+    const result = await client.query(query, params);
+    
+    console.log('🔍 Query Result:', {
+      rowCount: result.rows.length,
+      sampleRows: result.rows.slice(0, 3)
+    });
+
+    // Get provider company ID for the client
+    const providerResult = await client.query(
+      `SELECT pc.provider_id
+       FROM provider_clients pc
+       JOIN companies c ON pc.company_id = c.id AND c.is_archived = false
+       WHERE c.company_name = $1
+       LIMIT 1`,
+      [company]
+    );
+
+    let providerCompanyId = decoded.company_id; // fallback
+    if (providerResult.rows.length > 0) {
+      providerCompanyId = providerResult.rows[0].provider_id;
+    }
+
+    // Get billing rates using the provider company ID
     const ratesResult = await client.query(
       'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
-      [decoded.company_id]
+      [providerCompanyId]
     );
 
     const rates = {};
     ratesResult.rows.forEach(row => {
-      rates[row.client_company] = row.billing_rate;
+      rates[row.client_company] = parseFloat(row.billing_rate) || 0;
     });
 
     // Calculate totals
@@ -5562,6 +5651,19 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
       const rate = rates[row.client_company] || 0;
       return sum + rate;
     }, 0);
+
+    // Debug logging
+    console.log('💰 Invoice Preview Debug:', {
+      company,
+      providerCompanyId,
+      totalAssessments,
+      totalAmount,
+      rates,
+      sampleRow: result.rows[0]
+    });
+
+    // Ensure totalAmount is never NaN
+    const finalTotalAmount = isNaN(totalAmount) ? 0 : totalAmount;
 
     // Group by client
     const clientBreakdown = {};
@@ -5577,6 +5679,9 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
       }
       clientBreakdown[clientName].assessments++;
       clientBreakdown[clientName].amount += rates[clientName] || 0;
+      
+      // Debug logging for client breakdown
+      console.log(`Client breakdown for ${clientName}: rate=${rates[clientName]}, amount=${clientBreakdown[clientName].amount}`);
     });
 
     res.json({
@@ -5585,7 +5690,7 @@ app.post('/api/xero/preview-invoice', async (req, res) => {
       endDate,
       invoiceType,
       totalAssessments,
-      totalAmount,
+      totalAmount: finalTotalAmount,
       clients: Object.values(clientBreakdown)
     });
   } catch (error) {
@@ -5640,15 +5745,30 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       ORDER BY h.submitted_date DESC
     `, [company, startDate, endDate]);
 
-    // Get billing rates
+    // Get provider company ID for the client
+    const providerResult = await client.query(
+      `SELECT pc.provider_id
+       FROM provider_clients pc
+       JOIN companies c ON pc.company_id = c.id AND c.is_archived = false
+       WHERE c.company_name = $1
+       LIMIT 1`,
+      [company]
+    );
+
+    let providerCompanyId = decoded.company_id; // fallback
+    if (providerResult.rows.length > 0) {
+      providerCompanyId = providerResult.rows[0].provider_id;
+    }
+
+    // Get billing rates using the provider company ID
     const ratesResult = await client.query(
       'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
-      [decoded.company_id]
+      [providerCompanyId]
     );
 
     const rates = {};
     ratesResult.rows.forEach(row => {
-      rates[row.client_company] = row.billing_rate;
+      rates[row.client_company] = parseFloat(row.billing_rate) || 0;
     });
     
     console.log('💰 Billing rates found:', rates);
@@ -5910,7 +6030,7 @@ app.get('/api/billing-rates', async (req, res) => {
 
     const rates = {};
     ratesResult.rows.forEach(row => {
-      rates[row.client_company] = row.billing_rate;
+      rates[row.client_company] = parseFloat(row.billing_rate) || 0;
     });
 
     res.json(rates);
@@ -5997,7 +6117,7 @@ app.post('/api/xero/export-excel', async (req, res) => {
 
     const rates = {};
     ratesResult.rows.forEach(row => {
-      rates[row.client_company] = row.billing_rate;
+      rates[row.client_company] = parseFloat(row.billing_rate) || 0;
     });
 
     // Create Excel workbook
@@ -9015,6 +9135,7 @@ app.get('/api/debug-logos', async (req, res) => {
 
 app.post('/api/loginAs', async (req, res) => {
   try {
+    console.log('🔍 [loginAs] Starting impersonation request');
     const token = req.cookies.session || req.cookies.token;
     if (!token) return res.status(401).json({ error: 'Not authenticated' });
 
@@ -9025,6 +9146,8 @@ app.post('/api/loginAs', async (req, res) => {
       return res.status(400).json({ error: 'Target user ID required' });
     }
 
+    console.log(`🔍 [loginAs] Admin userId: ${userId}, targetUserId: ${targetUserId}`);
+
     // Get the admin user's details
     const adminRes = await client.query(
       'SELECT id, is_admin, category, company_id FROM users WHERE id = $1',
@@ -9032,10 +9155,12 @@ app.post('/api/loginAs', async (req, res) => {
     );
 
     if (!adminRes.rows.length) {
+      console.log(`❌ [loginAs] Admin user not found for userId: ${userId}`);
       return res.status(404).json({ error: 'Admin user not found' });
     }
 
     const admin = adminRes.rows[0];
+    console.log(`✅ [loginAs] Admin found:`, { id: admin.id, is_admin: admin.is_admin, category: admin.category, company_id: admin.company_id });
 
     // Check if admin has permission to impersonate
     if (!admin.is_admin) {
@@ -9049,10 +9174,12 @@ app.post('/api/loginAs', async (req, res) => {
     );
 
     if (!targetRes.rows.length) {
+      console.log(`❌ [loginAs] Target user not found for targetUserId: ${targetUserId}`);
       return res.status(404).json({ error: 'Target user not found' });
     }
 
     const targetUser = targetRes.rows[0];
+    console.log(`✅ [loginAs] Target user found:`, { id: targetUser.id, username: targetUser.username, category: targetUser.category, company_id: targetUser.company_id });
 
     // Check permissions based on admin type
     if (admin.category === 'admin') {
@@ -9109,7 +9236,20 @@ app.post('/api/loginAs', async (req, res) => {
     res.json({ success: true, message: 'Impersonation started' });
   } catch (err) {
     console.error('/api/loginAs error:', err);
-    res.status(500).json({ error: 'Server error' });
+    console.error('Error details:', {
+      message: err.message,
+      code: err.code,
+      stack: err.stack
+    });
+    
+    // Provide more specific error messages
+    if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND') {
+      res.status(500).json({ error: 'Database connection failed' });
+    } else if (err.code === '23505') {
+      res.status(400).json({ error: 'Database constraint violation' });
+    } else {
+      res.status(500).json({ error: 'Server error: ' + err.message });
+    }
   }
 });
 

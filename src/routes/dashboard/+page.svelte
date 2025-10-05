@@ -1605,7 +1605,7 @@ async function fetchWorkersWithAssessments() {
   </div>
 
   <!-- Center: Logo -->
-  <div class="logo"><span>Ready</span>Med<span>Go</span></div>
+  <div class="logo"><img src="/logo.svg" alt="ReadyMedGo" class="logo-image" /></div>
 
   <!-- Right: Admin Tools, Contact Us, Profile -->
   <div class="top-bar-right">
