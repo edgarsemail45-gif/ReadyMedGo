@@ -257,8 +257,8 @@ async function loadAccessCode() {
     // Also set userData from the same response
     userData = data;
     
-    // Determine if referrer field should be shown
-    showReferrerField = (userData.category === 'admin' || userData.category === 'provider');
+    // Always show referrer field
+    showReferrerField = true;
     
 
   } catch (err) {
@@ -494,7 +494,7 @@ async function loadAccessCode() {
       date_of_birth: formattedDate,
       company: emp.company,
       referrerId: emp.referrer_id || '',
-      referrerName: emp.referrer || ''
+      referrerName: emp.referrer || emp.referrer_name || ''
     };
     companyModalSearch = emp.company || ''; // Initialize search with current company
     editingWorkerForCompany = emp;
@@ -502,6 +502,9 @@ async function loadAccessCode() {
     // Load referrer options if needed
     if (showReferrerField) {
       await loadReferrerOptions();
+      
+      // Pre-select referrer for referrer users only when creating new workers (not editing existing ones)
+      // This logic is handled in the create-worker page, not here in the edit modal
     }
     
     // Load sites for the company if one is selected
@@ -567,7 +570,7 @@ async function loadAccessCode() {
 
   function selectReferrer(referrer: any) {
     editWorkerBuffer.referrerId = referrer.id;
-    editWorkerBuffer.referrerName = `${referrer.first_name} ${referrer.last_name} - ${referrer.company_name}`;
+    editWorkerBuffer.referrerName = `${referrer.first_name} ${referrer.last_name}`;
     referrerSuggestions = [];
   }
 
@@ -1322,7 +1325,7 @@ async function fetchWorkersWithAssessments() {
         date: emp.last_use_date,
         description: isRetest 
           ? 'Retest report has been generated and sent to the user'
-          : 'Standard report has been generated and sent to the user'
+          : 'Report has been generated and sent to the user'
       });
     } else if (status === 'awaiting-employer-ok') {
       // Case awaiting approval (consult or retest)
@@ -1331,13 +1334,11 @@ async function fetchWorkersWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: isRetest ? 'Retest Report Sent' : (isConsult ? 'Consultation Report Sent' : 'Report Sent'),
+          label: isRetest ? 'Retest Report Sent' : 'Report Sent',
           status: 'completed',
           date: emp.last_use_date,
           description: isRetest 
             ? 'Retest report has been generated and sent' 
-            : isConsult
-            ? 'Consultation report has been generated and sent'
             : 'Report has been generated and sent'
         },
         {
@@ -1355,10 +1356,10 @@ async function fetchWorkersWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: 'Consultation Report Sent',
+          label: 'Report Sent',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Consultation report has been generated and sent'
+          description: 'Report has been generated and sent'
         },
         {
           id: 'approval',
@@ -1380,10 +1381,10 @@ async function fetchWorkersWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: 'Consultation Report Sent',
+          label: 'Report Sent',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Consultation report has been generated and sent'
+          description: 'Report has been generated and sent'
         },
         {
           id: 'approval',
@@ -1448,10 +1449,10 @@ async function fetchWorkersWithAssessments() {
       steps.push(
         {
           id: 'report',
-          label: 'Consultation Report Sent',
+          label: 'Report Sent',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Consultation report has been generated and sent'
+          description: 'Report has been generated and sent'
         },
         {
           id: 'approval',
@@ -1878,7 +1879,7 @@ async function fetchWorkersWithAssessments() {
           View Reports
         </button>
 
-        {#if userCategory === 'provider' && isAdmin}
+        {#if userCategory === 'provider' || userCategory === 'admin'}
           <button class="button small danger" on:click={() => { confirmDeleteWorker(activeActionEmployee.token); activeActionEmployee = null; }}>Delete Worker</button>
         {/if}
         <button class="button small" on:click={() => activeActionEmployee = null}>Cancel</button>
@@ -1954,18 +1955,19 @@ async function fetchWorkersWithAssessments() {
                 class="input-base typo-body" 
                 placeholder="Type to search or create company"
                 bind:value={companyModalSearch}
-                on:input={fetchCompanyModalSuggestions}
-                on:focus={fetchCompanyModalSuggestions}
-                on:blur={() => {
+                readonly={userCategory === 'referrer'}
+                on:input={userCategory !== 'referrer' ? fetchCompanyModalSuggestions : undefined}
+                on:focus={userCategory !== 'referrer' ? fetchCompanyModalSuggestions : undefined}
+                on:blur={userCategory !== 'referrer' ? () => {
                   setTimeout(hideCompanySuggestions, 150);
                   // Ensure editWorkerBuffer.company is synchronized with companyModalSearch
                   if (companyModalSearch.trim() !== editWorkerBuffer.company) {
                     editWorkerBuffer.company = companyModalSearch.trim();
                   }
-                }}
+                } : undefined}
                 required
               />
-              {#if editWorkerBuffer.company}
+              {#if editWorkerBuffer.company && userCategory !== 'referrer'}
                 <span 
                   class="remove-company-btn" 
                   on:click={() => { editWorkerBuffer.company = ''; companyModalSearch = ''; }}
@@ -2005,18 +2007,19 @@ async function fetchWorkersWithAssessments() {
                   class="input-base typo-body" 
                   placeholder="Type to search referrer"
                   bind:value={editWorkerBuffer.referrerName}
-                  on:input={fetchReferrerSuggestions}
-                  on:focus={fetchReferrerSuggestions}
-                  on:blur={() => {
+                  readonly={userCategory === 'referrer'}
+                  on:input={userCategory !== 'referrer' ? fetchReferrerSuggestions : undefined}
+                  on:focus={userCategory !== 'referrer' ? fetchReferrerSuggestions : undefined}
+                  on:blur={userCategory !== 'referrer' ? () => {
                     setTimeout(hideReferrerSuggestions, 150);
                     // Ensure editWorkerBuffer.referrerId is synchronized
                     if (editWorkerBuffer.referrerName.trim() !== editWorkerBuffer.referrerName) {
                       // Clear referrer if name doesn't match
                       editWorkerBuffer.referrerId = '';
                     }
-                  }}
+                  } : undefined}
                 />
-                {#if editWorkerBuffer.referrerName}
+                {#if editWorkerBuffer.referrerName && userCategory !== 'referrer'}
                   <span 
                     class="remove-referrer-btn" 
                     on:click={() => { editWorkerBuffer.referrerName = ''; editWorkerBuffer.referrerId = ''; }}
@@ -2037,7 +2040,7 @@ async function fetchWorkersWithAssessments() {
                       tabindex="0"
                       role="button"
                     >
-                      {suggestion.first_name} {suggestion.last_name} - {suggestion.company_name}
+                      {suggestion.first_name} {suggestion.last_name}
                     </div>
                   {/each}
                 </div>
@@ -2323,7 +2326,6 @@ async function fetchWorkersWithAssessments() {
       <p><strong>{resendEmployee.first_name} {resendEmployee.last_name}</strong></p>
       
       <div class="form-group">
-        <label class="input-label">Communication Options</label>
         <div class="checkbox-field">
           <label class="checkbox-label" for="resend-email">
             <input 
@@ -2336,12 +2338,13 @@ async function fetchWorkersWithAssessments() {
           </label>
         </div>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="resend-sms">
+          <label class="checkbox-label" for="resend-sms" style="opacity: 0.5; pointer-events: none;">
             <input 
               id="resend-sms" 
               type="checkbox" 
               bind:checked={resendSms}
               on:change={updateResendMethod}
+              disabled
             />
             <span class="checkbox-text">SMS tool to worker</span>
           </label>
@@ -3461,6 +3464,13 @@ async function fetchWorkersWithAssessments() {
   .modal-buttons .button {
     padding: 8px 16px;
     font-size: 0.85rem;
+  }
+
+  /* Match readonly styling for readonly fields */
+  input[readonly],
+  select[readonly] {
+    background-color: #f6f6f6;
+    color: #555;
   }
 
 </style>

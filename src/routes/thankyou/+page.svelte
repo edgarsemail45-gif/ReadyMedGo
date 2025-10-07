@@ -9,10 +9,12 @@
     // Only run on client side
     if (typeof window === 'undefined') return;
     
-    // Check if user has completed the questionnaire - if not, redirect to home
+    // Check if user has completed either the questionnaire OR the tool (for level 0 reports)
     const hasCompletedQuestionnaire = sessionStorage.getItem('hasCompletedQuestionnaire');
-    if (hasCompletedQuestionnaire !== 'true') {
-      // User hasn't completed questionnaire - redirect to home
+    const toolCompleted = sessionStorage.getItem('toolCompleted');
+    
+    if (hasCompletedQuestionnaire !== 'true' && toolCompleted !== 'true') {
+      // User hasn't completed either questionnaire or tool - redirect to home
       window.location.href = '/';
       return;
     }

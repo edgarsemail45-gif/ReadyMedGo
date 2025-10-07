@@ -281,3 +281,56 @@ The system supports three email authentication methods per company:
 - **API Endpoints**: Updated worker creation and resend endpoints support SMS
 - **Frontend**: Phone number field and SMS checkboxes in worker forms
 - **Validation**: E.164 phone number format validation
+
+## Worker Creation Duplicate Prevention
+
+### Duplicate Worker Detection
+- **Purpose**: Prevents accidental creation of multiple workers with identical identifying information
+- **Check Criteria**: First name, last name, and date of birth must match exactly
+- **Validation**: Case-insensitive comparison with whitespace trimming
+- **Scope**: Only checks active workers (excludes archived records)
+
+### Duplicate Check Process
+1. **User submits worker creation** with first name, last name, and date of birth
+2. **System queries database** for existing workers with matching criteria
+3. **If duplicates found**: Returns HTTP 409 (Conflict) with duplicate details
+4. **Frontend displays confirmation dialog** showing existing worker information
+5. **User can choose**: Cancel creation or proceed anyway with explicit confirmation
+
+### API Response for Duplicates
+- **Status Code**: 409 Conflict
+- **Error Type**: `DUPLICATE_WORKER_FOUND`
+- **Response Data**: Array of duplicate worker records with names, emails, and creation dates
+- **Bypass Option**: `ignoreDuplicate` flag allows creation after user confirmation
+
+### Frontend Duplicate Handling
+- **Detection**: Catches `DUPLICATE_WORKER_FOUND` error response
+- **User Interface**: Shows confirmation dialog with duplicate worker details
+- **Confirmation**: "Are you sure you want to create another worker with the same details?"
+- **Bypass Function**: `createWorkerIgnoreDuplicate()` creates worker after confirmation
+
+### Use Cases for Duplicate Workers
+- **Legitimate Scenarios**: Same person in different roles, different time periods, different projects
+- **Data Integrity**: Prevents accidental duplicate creation while allowing intentional duplicates
+- **User Control**: Gives users final decision on whether to proceed with duplicate creation
+
+## Provider Admin Logo Section (Temporarily Removed)
+
+### Current Status
+- **Logo Section**: Completely removed for provider admins (esmith)
+- **Reason**: Picture merge function in reports is not working correctly
+- **Workaround**: Reports are using hardcoded logos during this period
+- **Platform Admins**: Logo section still available for all companies (eharv1)
+
+### Implementation Details
+- **Frontend**: Entire logo section conditionally hidden based on user type
+- **User Interface**: Provider admins see clean interface without logo options
+- **Colour Settings**: Remain fully functional for all user types
+- **Platform Admin Access**: Logo upload, display, and management available for all companies
+
+### Technical Notes
+- **User-Based Logic**: `data.canPickClient` determines logo section visibility
+- **Platform Admin (eharv1)**: `canPickClient = true` → Logo section visible for all companies
+- **Provider Admin (esmith)**: `canPickClient = false` → Logo section hidden for all companies
+- **Clean Removal**: No UI elements or notices - just clean absence of logo section
+- **Re-enablement**: Change condition back when picture merge is fixed

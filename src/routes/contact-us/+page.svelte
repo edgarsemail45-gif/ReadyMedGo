@@ -46,7 +46,7 @@
       }
       showAlert('Success', 'Enquiry submitted. Thank you!');
       setTimeout(() => {
-        window.location.href = '/dashboard';
+        window.location.href = '/';
       }, 2000);
     } catch (err) {
       console.error('Error submitting enquiry:', err);

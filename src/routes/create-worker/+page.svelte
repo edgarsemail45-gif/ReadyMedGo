@@ -54,6 +54,7 @@
   
   // Referrer selection variables
   let selectedReferrerId = '';
+  let selectedReferrerName = '';
   let referrerOptions: any[] = [];
   let showReferrerField = false;
   
@@ -64,7 +65,10 @@
 
   // Modal state
   let showAlertModal = false;
+  let showConfirmModal = false;
   let alertMessage = '';
+  let confirmMessage = '';
+  let confirmCallback: (() => void) | null = null;
   
   // Loading state
   let isCreatingWorker = false;
@@ -78,6 +82,13 @@
   function showAlert(message: string) {
     alertMessage = message;
     showAlertModal = true;
+  }
+
+  // Show confirm modal
+  function showConfirm(message: string, callback: () => void) {
+    confirmMessage = message;
+    confirmCallback = callback;
+    showConfirmModal = true;
   }
 
   // Fetch current user info
@@ -116,12 +127,18 @@
         userCompany = data?.company ?? '';
         userCategory = data?.category ?? '';
         
-        // Determine if referrer field should be shown
-        showReferrerField = (userCategory === 'admin' || userCategory === 'provider') && !companyAccessCodeMode;
+        // Always show referrer field, but pre-select for referrers
+        showReferrerField = !companyAccessCodeMode;
         
         // Load referrer options if needed
         if (showReferrerField) {
           await loadReferrerOptions();
+          
+          // Pre-select referrer for referrer users
+          if (userCategory === 'referrer' && data?.id) {
+            selectedReferrerId = data.id.toString();
+            selectedReferrerName = `${data.first_name} ${data.last_name}`;
+          }
         }
 
         if (!isAdmin) {
@@ -427,6 +444,86 @@
       const resData = await res.json();
 
       if (!res.ok) {
+        // Handle duplicate worker check
+        if (resData?.error === 'DUPLICATE_WORKER_FOUND') {
+          const duplicateNames = resData.duplicates.map(d => `${d.name} (${d.email})`).join(', ');
+          showConfirm(
+            'Duplicate Worker Found',
+            `A worker with the same name and date of birth already exists:\n\n${duplicateNames}\n\nAre you sure you want to create another worker with the same details?`,
+            () => {
+              // User confirmed, create worker anyway
+              createWorkerIgnoreDuplicate();
+            }
+          );
+          return;
+        }
+        
+        showAlert(resData?.error ?? 'Error creating worker');
+        return;
+      }
+
+      // Show appropriate success message based on communication method
+      let successMessage = 'Worker created';
+      if (resData.emailSent && resData.smsSent) {
+        successMessage = 'Worker created and sent via email and SMS';
+      } else if (resData.emailSent) {
+        successMessage = 'Worker created and sent via email';
+      } else if (resData.smsSent) {
+        successMessage = 'Worker created and sent via SMS';
+      } else if (emailWorker || smsWorker) {
+        successMessage = 'Worker created (communication not sent - check configuration)';
+      } else {
+        successMessage = 'Worker created (no communication sent)';
+      }
+      showAlert(successMessage);
+      window.location.href = getDashboardLink();
+    } catch (err) {
+      console.error('Error creating worker:', err);
+      showAlert('A server error occurred while creating worker.');
+    } finally {
+    // Reset loading state
+    isCreatingWorker = false;
+  }
+}
+
+  async function createWorkerIgnoreDuplicate() {
+    // Set loading state
+    isCreatingWorker = true;
+
+    const payload: Record<string, any> = {
+      firstName,
+      lastName,
+      email,
+      phoneNumber: smsWorker || communicationMethod === 'sms' || communicationMethod === 'both' ? formatPhoneNumber(phoneNumber) : null,
+      role,
+      site,
+      dateOfBirth,
+      emailWorker: emailWorker,
+      smsWorker: smsWorker,
+      communicationMethod,
+      ignoreDuplicate: true // Flag to bypass duplicate check
+    };
+
+    if (isAdmin) {
+      payload.clientName = clientName || clientSearch;
+    }
+
+    // Add referrer selection for non-client users
+    if (showReferrerField && selectedReferrerId) {
+      payload.referrerId = selectedReferrerId;
+    }
+
+    try {
+      const res = await fetch(`${BASE_URL}/api/createWorker`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+
+      const resData = await res.json();
+
+      if (!res.ok) {
         showAlert(resData?.error ?? 'Error creating worker');
         return;
       }
@@ -570,14 +667,30 @@
         {#if showReferrerField}
           <div class="form-group">
             <label class="typo-body input-label" for="referrer">Referrer</label>
-            <select id="referrer" class="input-base typo-body" bind:value={selectedReferrerId} required>
-              <option value="">Select a referrer</option>
-              {#each referrerOptions as referrer}
-                <option value={referrer.id}>
-                  {referrer.first_name} {referrer.last_name} - {referrer.company_name}
-                </option>
-              {/each}
-            </select>
+            {#if userCategory === 'referrer'}
+              <input 
+                id="referrer" 
+                class="input-base typo-body" 
+                type="text"
+                bind:value={selectedReferrerName}
+                readonly
+                required
+              />
+            {:else}
+              <select 
+                id="referrer" 
+                class="input-base typo-body" 
+                bind:value={selectedReferrerId} 
+                required
+              >
+                <option value="">Select a referrer</option>
+                {#each referrerOptions as referrer}
+                  <option value={referrer.id}>
+                    {referrer.first_name} {referrer.last_name}
+                  </option>
+                {/each}
+              </select>
+            {/if}
           </div>
         {:else}
           <!-- Empty div to maintain grid layout when referrer field is not shown -->
@@ -638,12 +751,13 @@
           </label>
         </div>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="smsWorker">
+          <label class="checkbox-label" for="smsWorker" style="opacity: 0.5; pointer-events: none;">
             <input 
               id="smsWorker" 
               type="checkbox" 
               bind:checked={smsWorker}
               on:change={updateCommunicationMethod}
+              disabled
             />
             <span class="checkbox-text">SMS tool to worker</span>
           </label>
@@ -679,6 +793,24 @@
       </div>
       <div class="modal-footer">
         <button class="button small" on:click={() => showAlertModal = false}>OK</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Confirm Modal -->
+{#if showConfirmModal}
+  <div class="modal-backdrop" in:fade out:fade>
+    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <div class="modal-header">
+        <h3>Confirm Action</h3>
+      </div>
+      <div class="modal-content">
+        <p>{confirmMessage}</p>
+      </div>
+      <div class="modal-footer">
+        <button class="button small danger" on:click={() => { confirmCallback?.(); showConfirmModal = false; }}>Yes</button>
+        <button class="button small" on:click={() => showConfirmModal = false}>Cancel</button>
       </div>
     </div>
   </div>
@@ -776,6 +908,11 @@
   }
 
   input[readonly] {
+  background-color: #f6f6f6;
+  color: #555;
+}
+
+  select[readonly] {
   background-color: #f6f6f6;
   color: #555;
 }

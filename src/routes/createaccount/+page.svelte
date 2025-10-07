@@ -515,8 +515,9 @@
             <option value="Asia/Shanghai">UTC +8 (Shanghai)</option>
             <option value="Australia/Perth">UTC +8 (Perth)</option>
             <option value="Asia/Tokyo">UTC +9 (Tokyo)</option>
-            <option value="Australia/Sydney">UTC +10 (Sydney)</option>
-            <option value="Pacific/Auckland">UTC +12 (Auckland)</option>
+            <option value="Australia/Brisbane">UTC +10 (Brisbane)</option>
+            <option value="Australia/Sydney">UTC +10/+11 (Sydney)</option>
+            <option value="Pacific/Auckland">UTC +12/+13 (Auckland)</option>
           </select>
         </div>
 

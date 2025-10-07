@@ -36,6 +36,7 @@
         return;
       }
       rows = await res.json();
+      
       // initialize newRecord (all columns except id)
       newRecord = {};
       if (rows.length > 0) {

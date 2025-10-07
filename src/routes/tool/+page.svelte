@@ -216,6 +216,9 @@
           return;
         }
 
+        // Mark tool as completed for level 0 reports
+        sessionStorage.setItem('toolCompleted', 'true');
+        
         // Redirect to thankyou page for level 0 reports
         window.location.href = '/thankyou';
         return;

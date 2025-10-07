@@ -1189,7 +1189,16 @@ app.post('/api/submitEnquiry', async (req, res) => {
       if (token) {
         try {
           const decoded = jwt.verify(token, JWT_SECRET);
+          
+          // Check if user is a provider admin (either category='provider' OR category='admin' with provider company)
+          let isProviderAdmin = false;
           if (decoded.category === 'provider' && decoded.is_admin) {
+            isProviderAdmin = true;
+          } else if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'provider') {
+            isProviderAdmin = true;
+          }
+          
+          if (isProviderAdmin) {
             // Get the provider's company ID
             const providerResult = await client.query(
               'SELECT id FROM companies WHERE id = $1 AND category = $2',
@@ -1211,6 +1220,8 @@ app.post('/api/submitEnquiry', async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [firstName, lastName, email, role, company, reason, message, providerId]
     );
+    
+    console.log('📝 Enquiry submitted:', { firstName, lastName, company, providerId });
 
     res.status(200).json({ message: 'Enquiry submitted successfully.' });
   } catch (err) {
@@ -1253,17 +1264,22 @@ app.get('/api/enquiries/all', async (req, res) => {
         FROM enquiries
         ORDER BY submitted_at DESC
       `;
-    } else if (userCategory === 'provider' && isAdmin) {
-      // Provider admins can only see enquiries from their client companies
+    } else if ((userCategory === 'provider' && isAdmin) || (userCategory === 'admin' && isAdmin && decoded.company_category === 'provider')) {
+      // Provider admins can see enquiries from linked client companies only
+      console.log('🔍 Provider admin enquiry query for company_id:', decoded.company_id);
       query = `
         SELECT e.id, e.first_name, e.last_name, e.email, e.role, e.company, e.reason, e.message, e.submitted_at, e.completed
         FROM enquiries e
-        JOIN companies c ON e.company = c.company_name
-        JOIN provider_clients pc ON c.id = pc.company_id
-        WHERE pc.provider_id = $1
+        WHERE e.company IN (
+          SELECT c.company_name 
+          FROM companies c 
+          JOIN provider_clients pc ON c.id = pc.company_id 
+          WHERE pc.provider_id = $1
+        )
         ORDER BY e.submitted_at DESC
       `;
       params = [decoded.company_id];
+      console.log('📋 Query params:', params);
     } else {
       // Other users cannot access enquiries
       return res.status(403).json({ error: 'Access denied' });
@@ -1770,7 +1786,8 @@ app.post('/api/createWorker', async (req, res) => {
     communicationMethod,
     companyName,
     clientName,
-    referrerId
+    referrerId,
+    ignoreDuplicate
   } = req.body;
 
   if (!email) return res.status(400).json({ error: 'Missing email' });
@@ -1799,6 +1816,34 @@ app.post('/api/createWorker', async (req, res) => {
   try {
     let employerId = null; // Will be set based on referrer selection
     let clientId;
+    
+    // Check for duplicate workers (same first name, last name, and date of birth)
+    if (firstName && lastName && normalizedDOB && !ignoreDuplicate) {
+      const duplicateCheck = await client.query(`
+        SELECT id, first_name, last_name, date_of_birth, email, created_at
+        FROM referrals 
+        WHERE LOWER(TRIM(first_name)) = LOWER(TRIM($1)) 
+        AND LOWER(TRIM(last_name)) = LOWER(TRIM($2)) 
+        AND date_of_birth = $3
+        AND is_archived IS NOT TRUE
+        ORDER BY created_at DESC
+        LIMIT 5
+      `, [firstName, lastName, normalizedDOB]);
+      
+      if (duplicateCheck.rows.length > 0) {
+        return res.status(409).json({ 
+          error: 'DUPLICATE_WORKER_FOUND',
+          message: 'A worker with the same name and date of birth already exists.',
+          duplicates: duplicateCheck.rows.map(row => ({
+            id: row.id,
+            name: `${row.first_name} ${row.last_name}`,
+            email: row.email,
+            dateOfBirth: row.date_of_birth,
+            createdAt: row.created_at
+          }))
+        });
+      }
+    }
     let referrerCompanyName = null; // Store referrer's company name for email signature
 
     // Handle referrer selection for non-client users
@@ -2023,7 +2068,7 @@ app.post('/api/createWorker', async (req, res) => {
             html: `
               <p>Hello ${firstName || ''},</p>
               <p>You've been invited to use a medication assessment tool.</p>
-              <div style="text-align: center; margin: 30px 0;">
+              <div style="text-align: left; margin: 30px 0;">
                 <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
               </div>
               ${accessCode ? `<p>Alternatively, visit the homepage and enter this code:</p>
@@ -2225,7 +2270,7 @@ app.post('/api/resendWorkerLink', async (req, res) => {
             html: `
               <p>Hello ${referral.first_name || ''},</p>
               <p>You've been invited to use a medication assessment tool.</p>
-              <div style="text-align: center; margin: 30px 0;">
+              <div style="text-align: left; margin: 30px 0;">
                 <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Click Here to Start Assessment</a>
               </div>
               <p>Alternatively, visit the homepage and enter this code:</p>
@@ -6310,7 +6355,18 @@ app.get('/api/tables/:table', async (req, res) => {
   }
 
   try {
-    const result = await client.query(`SELECT * FROM ${table} ORDER BY id`);
+    let result;
+    if (table === 'drugs') {
+      // For drugs table, include generic level
+      result = await client.query(`
+        SELECT d.*, g.level_value as generic_level
+        FROM drugs d
+        LEFT JOIN generics g ON d.generic_id = g.id
+        ORDER BY d.id
+      `);
+    } else {
+      result = await client.query(`SELECT * FROM ${table} ORDER BY id`);
+    }
     res.json(result.rows);
   } catch (err) {
     console.error(`/api/tables/${table} error:`, err);
@@ -6575,6 +6631,8 @@ app.get('/api/me', async (req, res) => {
       `SELECT 
         u.id, 
         u.username, 
+        u.first_name,
+        u.last_name,
         u.category, 
         u.company_id, 
         u.company, 
@@ -6619,8 +6677,9 @@ app.get('/api/timezone', async (req, res) => {
       { value: 'Asia/Shanghai', label: 'UTC +8 (Shanghai)' },
       { value: 'Australia/Perth', label: 'UTC +8 (Perth)' },
       { value: 'Asia/Tokyo', label: 'UTC +9 (Tokyo)' },
-      { value: 'Australia/Sydney', label: 'UTC +10 (Sydney)' },
-      { value: 'Pacific/Auckland', label: 'UTC +12 (Auckland)' }
+      { value: 'Australia/Brisbane', label: 'UTC +10 (Brisbane)' },
+      { value: 'Australia/Sydney', label: 'UTC +10/+11 (Sydney)' },
+      { value: 'Pacific/Auckland', label: 'UTC +12/+13 (Auckland)' }
     ];
     
     res.json(timezones);
@@ -6647,7 +6706,7 @@ app.post('/api/timezone/update', async (req, res) => {
     const validTimezones = [
       'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
       'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Tokyo', 'Asia/Shanghai',
-      'Australia/Sydney', 'Australia/Perth', 'Pacific/Auckland'
+      'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'Pacific/Auckland'
     ];
     
     if (!validTimezones.includes(timezone)) {
@@ -6699,7 +6758,7 @@ app.post('/api/timezone/company', async (req, res) => {
     const validTimezones = [
       'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
       'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Tokyo', 'Asia/Shanghai',
-      'Australia/Sydney', 'Australia/Perth', 'Pacific/Auckland'
+      'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'Pacific/Auckland'
     ];
     
     if (!validTimezones.includes(timezone)) {

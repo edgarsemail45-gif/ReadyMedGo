@@ -290,7 +290,7 @@ async function uploadLogo() {
   {/each}
 </div>
 
-{#if selectedClientCategory === 'provider'}
+{#if data.canPickClient}
 <p class="typo-subtitle align-left pt-5 pb-5">Logo</p>
 
 {#if existingLogoUrl}
