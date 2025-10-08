@@ -81,9 +81,9 @@
       return;
     }
 
-    // Validate required fields
-    if (!first_name.trim() || !last_name.trim() || !email.trim() || !role.trim() || !site.trim() || !date_of_birth) {
-      errorMessage = 'Please fill in all required fields (First Name, Last Name, Email, Role, Site, and Date of Birth)';
+    // Validate required fields (role and site are now optional)
+    if (!first_name.trim() || !last_name.trim() || !email.trim() || !date_of_birth) {
+      errorMessage = 'Please fill in all required fields (First Name, Last Name, Email, and Date of Birth)';
       showErrorDialog = true;
       return;
     }
@@ -309,17 +309,16 @@
             required
           />
           
-          <label for="role-input" class="input-label">Role</label>
+          <label for="role-input" class="input-label">Role (Optional)</label>
           <input
             id="role-input"
             class="input-base access-input typo-body"
             bind:value={role}
-            required
           />
         </div>
         
         <div class="form-column">
-          <label for="site-input" class="input-label">Site</label>
+          <label for="site-input" class="input-label">Site (Optional)</label>
           <div class="site-edit-container">
             <input
               id="site-input"
@@ -329,10 +328,10 @@
               on:input={(e) => {
                 const target = e.target as HTMLInputElement;
                 console.log('🔍 Site input changed to:', target.value);
+                site = e.target.value; // Update site value as user types
                 fetchSiteSuggestions();
               }}
               on:focus={fetchSiteSuggestions}
-              required
             />
             {#if site_suggestions.length > 0}
               <div class="suggestions">
@@ -369,6 +368,7 @@
 
         <button type="button" class="button cancel-button" on:click={() => {
           showFallbackFields = false;
+          accessCodeProcessed = false; // Reset processing state
           // Reset form fields when closing
           first_name = '';
           last_name = '';
@@ -560,7 +560,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
   }
 
   .form-buttons {
