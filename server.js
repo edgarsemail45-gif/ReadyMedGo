@@ -1182,13 +1182,17 @@ app.post('/api/submitEnquiry', async (req, res) => {
 
   try {
     let providerId = null;
+    let companyId = null;
     
-    // If this is a secure submission from a logged-in user, get their provider info
+    // If this is a secure submission from a logged-in user, get their provider and company info
     if (isSecureSubmission) {
       const token = req.cookies.session || req.cookies.token;
       if (token) {
         try {
           const decoded = jwt.verify(token, JWT_SECRET);
+          
+          // Set company_id from the user's company
+          companyId = decoded.company_id;
           
           // Check if user is a provider admin (either category='provider' OR category='admin' with provider company)
           let isProviderAdmin = false;
@@ -1212,16 +1216,27 @@ app.post('/api/submitEnquiry', async (req, res) => {
           console.log('JWT verification failed for secure enquiry submission:', jwtErr.message);
         }
       }
+    } else {
+      // For external submissions (from public contact form), try to lookup company_id by company name
+      if (company) {
+        const companyResult = await client.query(
+          'SELECT id FROM companies WHERE company_name = $1 AND is_archived = false LIMIT 1',
+          [company]
+        );
+        if (companyResult.rows.length > 0) {
+          companyId = companyResult.rows[0].id;
+        }
+      }
     }
 
     await client.query(
       `INSERT INTO enquiries 
-        (first_name, last_name, email, role, company, reason, message, provider_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [firstName, lastName, email, role, company, reason, message, providerId]
+        (first_name, last_name, email, role, company, reason, message, provider_id, company_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [firstName, lastName, email, role, company, reason, message, providerId, companyId]
     );
     
-    console.log('📝 Enquiry submitted:', { firstName, lastName, company, providerId });
+    console.log('📝 Enquiry submitted:', { firstName, lastName, company, providerId, companyId });
 
     res.status(200).json({ message: 'Enquiry submitted successfully.' });
   } catch (err) {
@@ -1257,7 +1272,7 @@ app.get('/api/enquiries/all', async (req, res) => {
     let query;
     let params = [];
 
-    if (userCategory === 'admin' && isAdmin) {
+    if (userCategory === 'admin' && isAdmin && decoded.company_category === 'platform') {
       // Platform admins can see all enquiries
       query = `
         SELECT id, first_name, last_name, email, role, company, reason, message, submitted_at, completed
@@ -1265,15 +1280,14 @@ app.get('/api/enquiries/all', async (req, res) => {
         ORDER BY submitted_at DESC
       `;
     } else if ((userCategory === 'provider' && isAdmin) || (userCategory === 'admin' && isAdmin && decoded.company_category === 'provider')) {
-      // Provider admins can see enquiries from linked client companies only
+      // Provider admins can see enquiries from linked client companies only (using company_id)
       console.log('🔍 Provider admin enquiry query for company_id:', decoded.company_id);
       query = `
         SELECT e.id, e.first_name, e.last_name, e.email, e.role, e.company, e.reason, e.message, e.submitted_at, e.completed
         FROM enquiries e
-        WHERE e.company IN (
-          SELECT c.company_name 
-          FROM companies c 
-          JOIN provider_clients pc ON c.id = pc.company_id 
+        WHERE e.company_id IN (
+          SELECT pc.company_id 
+          FROM provider_clients pc 
           WHERE pc.provider_id = $1
         )
         ORDER BY e.submitted_at DESC
@@ -1286,6 +1300,7 @@ app.get('/api/enquiries/all', async (req, res) => {
     }
 
     const result = await client.query(query, params);
+    console.log(`📊 Provider admin ${decoded.company_id} sees ${result.rows.length} enquiries`);
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching enquiries:', err);
