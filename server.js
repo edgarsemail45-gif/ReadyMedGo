@@ -6548,18 +6548,23 @@ app.post('/api/accessCodeLogin', async (req, res) => {
       }
     });
 
-    // Create assessment record for this referral case immediately
-    // Use ON CONFLICT to prevent duplicates if this referral already has an assessment record
-    await client.query(
-      `INSERT INTO assessments (
-        referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-      ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'initial')
-      ON CONFLICT (referral_id, stage, case_type) DO NOTHING`,
-      [
-        referralId,
-        '[]' // Empty drug data - will be populated on submission
-      ]
+    // Create assessment record for this referral case immediately (if it doesn't exist)
+    const existingAssessment = await client.query(
+      `SELECT id FROM assessments WHERE referral_id = $1 AND is_active = true LIMIT 1`,
+      [referralId]
     );
+
+    if (existingAssessment.rows.length === 0) {
+      await client.query(
+        `INSERT INTO assessments (
+          referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
+        ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'initial')`,
+        [
+          referralId,
+          '[]' // Empty drug data - will be populated on submission
+        ]
+      );
+    }
 
 
     // Get company information for the access code

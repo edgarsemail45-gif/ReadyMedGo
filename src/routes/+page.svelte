@@ -81,9 +81,9 @@
       return;
     }
 
-    // Validate required fields (role and site are now optional)
-    if (!first_name.trim() || !last_name.trim() || !email.trim() || !date_of_birth) {
-      errorMessage = 'Please fill in all required fields (First Name, Last Name, Email, and Date of Birth)';
+    // Validate required fields (site is optional)
+    if (!first_name.trim() || !last_name.trim() || !email.trim() || !role.trim() || !date_of_birth) {
+      errorMessage = 'Please fill in all required fields (First Name, Last Name, Email, Role, and Date of Birth)';
       showErrorDialog = true;
       return;
     }
@@ -309,21 +309,22 @@
             required
           />
           
-          <label for="role-input" class="input-label">Role (Optional)</label>
+          <label for="role-input" class="input-label">Role</label>
           <input
             id="role-input"
             class="input-base access-input typo-body"
             bind:value={role}
+            required
           />
         </div>
         
         <div class="form-column">
-          <label for="site-input" class="input-label">Site (Optional)</label>
+          <label for="site-input" class="input-label">Site</label>
           <div class="site-edit-container">
             <input
               id="site-input"
               class="input-base access-input typo-body"
-              placeholder="Type to search sites"
+              placeholder="Type to search sites (optional)"
               bind:value={site_search}
               on:input={(e) => {
                 const target = e.target as HTMLInputElement;
@@ -350,7 +351,7 @@
             {/if}
           </div>
 
-          <label for="dob-input" class="input-label">Date of Birth *</label>
+          <label for="dob-input" class="input-label">Date of Birth</label>
           <input
             id="dob-input"
             class="input-base access-input typo-body"
@@ -601,7 +602,7 @@
     }
     
     .form-column {
-      gap: 0.75rem;
+      gap: 1.25rem;
     }
 
     .site-edit-container {
