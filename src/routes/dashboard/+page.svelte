@@ -1329,7 +1329,9 @@ async function fetchWorkersWithAssessments() {
       });
     } else if (status === 'awaiting-employer-ok') {
       // Case awaiting approval (consult or retest)
-      const isConsult = emp.case_type === 'clinical';
+      // Use approval_type to determine if it's a retest or clinical approval
+      const isRetestApproval = emp.approval_type === 'retest';
+      const isClinicalApproval = emp.approval_type === 'consult' || emp.approval_type === 'clinical';
       
       steps.push(
         {
@@ -1346,7 +1348,7 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'current',
           date: undefined,
-          description: isRetest 
+          description: isRetestApproval 
             ? 'Retest approval required from employer' 
             : 'Clinical case approval required from employer'
         }
