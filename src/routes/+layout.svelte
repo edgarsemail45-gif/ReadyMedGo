@@ -3,6 +3,7 @@
   import BottomBar from '$lib/components/BottomBar.svelte';
   import UserStatusBar from '$lib/components/UserStatusBar.svelte';
   import { onMount } from 'svelte';
+  import { page } from '$app/stores';
   
   export let data: {
     branding: BrandingData | null;
@@ -23,6 +24,12 @@
 
   // Branding data processing
   let appliedBranding = false;
+
+  // Pages where bottom bar should be hidden
+  const noBottomBarPages = ['/tool', '/consent', '/questionnaire', '/thankyou'];
+  
+  // Reactive check if current page should hide bottom bar
+  $: hideBottomBar = noBottomBarPages.includes($page.url.pathname);
 
   onMount(() => {
     applyBranding();
@@ -60,4 +67,6 @@
 
 <UserStatusBar userInfo={data.userInfo} />
 <slot />
-<BottomBar />
+{#if !hideBottomBar}
+  <BottomBar />
+{/if}
