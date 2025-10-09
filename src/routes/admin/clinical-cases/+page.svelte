@@ -433,13 +433,7 @@
                     {/if}
                   </td>
                   <td class="typo-body">
-                    {#if record.stage}
-                      <span class="case-status-pill {getStageClass(record.stage)}">
-                        {record.stage}
-                      </span>
-                    {:else}
-                      —
-                    {/if}
+                    {record.stage || '—'}
                   </td>
                   <td class="typo-body">
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
