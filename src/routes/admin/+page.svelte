@@ -1513,7 +1513,11 @@ async function fetchCompanies() {
           <label class="input-label" for="u-approver">Approver Role</label>
           <div class="checkbox-field">
             <label class="checkbox-label">
-              <input id="u-approver" type="checkbox" bind:checked={editBuffer.is_approver} />
+              <input id="u-approver" type="checkbox" bind:checked={editBuffer.is_approver} on:change={(e) => {
+                if (!e.target.checked && editBuffer.notify_of_approvals) {
+                  editBuffer.notify_of_approvals = false;
+                }
+              }} />
               <span class="checkbox-text">Grant approval permissions</span>
             </label>
           </div>
