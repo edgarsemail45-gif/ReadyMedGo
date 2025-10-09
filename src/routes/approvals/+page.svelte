@@ -90,7 +90,7 @@
             return;
           }
 
-          showAlert(`Request ${actionText}d successfully`);
+          showAlert(`Request ${actionText}ed successfully`);
           await fetchApprovals(); // Refresh the data
           
         } catch (err) {

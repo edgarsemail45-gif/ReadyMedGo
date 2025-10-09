@@ -4702,6 +4702,82 @@ app.get('/api/worker/:workerId', async (req, res) => {
 });
 
 /**************************************************************************************************************************************************************************
+ * GET /api/worker/:workerId/journey – get complete assessment chain for worker's current journey
+ **************************************************************************************************************************************************************************/
+app.get('/api/worker/:workerId/journey', async (req, res) => {
+  const decoded = verifyToken(req, res);
+  if (!decoded) return;
+
+  const { workerId } = req.params;
+
+  try {
+    // Get the most recent active assessment for this worker
+    const latestAssessmentResult = await client.query(`
+      SELECT id, previous_assessment_id, stage, case_type, status, submitted_date, created_date, extra_json
+      FROM assessments
+      WHERE referral_id = $1
+      ORDER BY created_date DESC
+      LIMIT 1
+    `, [workerId]);
+
+    if (latestAssessmentResult.rows.length === 0) {
+      // No assessments yet - return empty journey
+      return res.json([]);
+    }
+
+    const latestAssessment = latestAssessmentResult.rows[0];
+    
+    // Build the complete chain by following previous_assessment_id backwards
+    const assessmentChain = [latestAssessment];
+    let currentAssessment = latestAssessment;
+    
+    // Follow the chain backwards until we reach the initial assessment (previous_assessment_id = null)
+    while (currentAssessment.previous_assessment_id) {
+      const previousResult = await client.query(`
+        SELECT id, previous_assessment_id, stage, case_type, status, submitted_date, created_date, extra_json
+        FROM assessments
+        WHERE id = $1
+      `, [currentAssessment.previous_assessment_id]);
+      
+      if (previousResult.rows.length === 0) break;
+      
+      const previousAssessment = previousResult.rows[0];
+      assessmentChain.unshift(previousAssessment); // Add to beginning of array
+      currentAssessment = previousAssessment;
+    }
+    
+    // Also fetch approval data for each assessment in the chain
+    const assessmentIds = assessmentChain.map(a => a.id);
+    const approvalsResult = await client.query(`
+      SELECT assessment_id, approval_type, approved, approval_date, status
+      FROM approvals
+      WHERE assessment_id = ANY($1)
+      ORDER BY created_date ASC
+    `, [assessmentIds]);
+    
+    // Map approvals to assessments
+    const approvalsByAssessment = {};
+    approvalsResult.rows.forEach(approval => {
+      if (!approvalsByAssessment[approval.assessment_id]) {
+        approvalsByAssessment[approval.assessment_id] = [];
+      }
+      approvalsByAssessment[approval.assessment_id].push(approval);
+    });
+    
+    // Add approval data to each assessment
+    const enrichedChain = assessmentChain.map(assessment => ({
+      ...assessment,
+      approvals: approvalsByAssessment[assessment.id] || []
+    }));
+    
+    res.json(enrichedChain);
+  } catch (error) {
+    console.error('Error fetching worker journey:', error);
+    res.status(500).json({ error: 'Failed to fetch worker journey' });
+  }
+});
+
+/**************************************************************************************************************************************************************************
  * GET /api/workers – list all workers (employees)
  **************************************************************************************************************************************************************************/
 app.get('/api/workers', async (req, res) => {

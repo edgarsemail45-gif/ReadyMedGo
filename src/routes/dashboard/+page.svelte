@@ -127,6 +127,7 @@
   let showJourneyModal = false;
   let activeJourneyEmployee: Employee | null = null;
   let journeyModalPosition = { x: 0, y: 0 };
+  let assessmentChain: any[] = []; // Store the complete assessment chain for the journey
 
   // Current Status modal state
   let showCurrentStatusModal = false;
@@ -1170,16 +1171,30 @@ async function fetchWorkersWithAssessments() {
   // Phase Status modal functions
   let phaseStatusTimeout: ReturnType<typeof setTimeout>;
   
-  function showPhaseStatus(emp: Employee, event: MouseEvent) {
+  async function showPhaseStatus(emp: Employee, event: MouseEvent) {
     // Clear any existing timeout
     if (phaseStatusTimeout) {
       clearTimeout(phaseStatusTimeout);
     }
     
     // Small delay to prevent rapid firing
-    phaseStatusTimeout = setTimeout(() => {
+    phaseStatusTimeout = setTimeout(async () => {
       activeJourneyEmployee = emp;
-      journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 250); // width: 300, height: 250 (smaller)
+      journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 400); // Increased height for longer journey
+      
+      // Fetch the complete assessment chain for this worker
+      try {
+        const res = await fetch(`${BASE_URL}/api/worker/${emp.id}/journey`, { credentials: 'include' });
+        if (res.ok) {
+          assessmentChain = await res.json();
+        } else {
+          assessmentChain = [];
+        }
+      } catch (err) {
+        console.error('Error fetching journey:', err);
+        assessmentChain = [];
+      }
+      
       showJourneyModal = true;
     }, 50);
   }
@@ -1274,19 +1289,8 @@ async function fetchWorkersWithAssessments() {
     return { x, y };
   }
 
-  // Get journey steps for a worker
+  // Get journey steps for a worker from the complete assessment chain
   function getJourneySteps(emp: Employee) {
-    // Determine the current status and build appropriate journey steps
-    // Use stage from assessments (most recent record, regardless of active status)
-    const status = emp.stage || 'awaiting-submission';
-    const caseType = emp.case_type || 'initial';
-    
-    // For retest cases, we need to be more careful about what we consider "completed"
-    // Only consider steps completed if they relate to the current assessment, not previous ones
-    const isRetest = caseType === 'retest';
-    const hasCurrentSubmission = status !== 'awaiting-submission' && emp.last_use_date;
-
-    // Build steps based on status
     let steps = [
       { 
         id: 'created', 
@@ -1294,257 +1298,109 @@ async function fetchWorkersWithAssessments() {
         status: 'completed', 
         date: emp.created_at,
         description: 'Worker has been created and is ready for use'
-      },
-      { 
-        id: 'awaiting', 
-        label: isRetest ? 'Awaiting Retest Submission' : 'Awaiting Submission', 
-        status: status === 'awaiting-submission' ? 'current' : 'completed', 
-        date: emp.created_at,
-        description: isRetest 
-          ? 'Retest case is waiting for user to submit the medication assessment tool'
-          : 'Worker is waiting for user to submit the medication assessment tool'
-      },
-      { 
-        id: 'submitted', 
-        label: isRetest ? 'Retest Complete' : 'Assessment Complete', 
-        status: hasCurrentSubmission ? 'completed' : (status === 'awaiting-submission' ? 'pending' : 'completed'), 
-        date: emp.last_use_date,
-        description: isRetest 
-          ? 'User has completed the retest medication assessment tool'
-          : 'User has completed the medication assessment tool'
       }
     ];
-
-    // Add status-specific steps
-    if (status === 'report-sent') {
-      // Standard report case (no approval needed)
+    
+    // If no assessments in chain, show awaiting submission
+    if (!assessmentChain || assessmentChain.length === 0) {
       steps.push({
-        id: 'report',
-        label: isRetest ? 'Retest Report Sent' : 'Report Sent',
+        id: 'awaiting',
+        label: 'Awaiting Submission',
         status: 'current',
-        date: emp.last_use_date,
-        description: isRetest 
-          ? 'Retest report has been generated and sent to the user'
-          : 'Report has been generated and sent to the user'
+        date: emp.created_at,
+        description: 'Worker is waiting to submit the medication assessment tool'
       });
-    } else if (status === 'awaiting-employer-ok') {
-      // Case awaiting approval (consult or retest)
-      // Use approval_type to determine if it's a retest or clinical approval
-      const isRetestApproval = emp.approval_type === 'retest';
-      const isClinicalApproval = emp.approval_type === 'consult' || emp.approval_type === 'clinical';
-      
-      steps.push(
-        {
-          id: 'report',
-          label: isRetest ? 'Retest Report Sent' : 'Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: isRetest 
-            ? 'Retest report has been generated and sent' 
-            : 'Report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'current',
-          date: undefined,
-          description: isRetestApproval 
-            ? 'Retest approval required from employer' 
-            : 'Clinical case approval required from employer'
-        }
-      );
-    } else if (status === 'consult-approved') {
-      // Consult case that was approved (either instantly or manually)
-      const isRetestApproval = emp.approval_type === 'retest';
-      
-      steps.push(
-        {
-          id: 'report',
-          label: 'Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: isRetestApproval 
-            ? 'Retest approval required from employer' 
-            : 'Clinical case approval required from employer'
-        },
-        {
-          id: 'consult-approved',
-          label: 'Consult Approved',
-          status: 'current',
-          date: emp.last_use_date,
-          description: 'Consultation case has been approved and is ready for completion'
-        }
-      );
-    } else if (status === 'consult-complete') {
-      // Consult case that has been marked as complete
-      const isRetestApproval = emp.approval_type === 'retest';
-      
-      steps.push(
-        {
-          id: 'report',
-          label: 'Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: isRetestApproval 
-            ? 'Retest approval required from employer' 
-            : 'Clinical case approval required from employer'
-        },
-        {
-          id: 'consult-approved',
-          label: 'Consult Approved',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Consultation case has been approved'
-        },
-        {
-          id: 'consult-complete',
-          label: 'Consult Complete',
-          status: 'current',
-          date: emp.last_use_date,
-          description: 'Consultation case has been completed'
-        }
-      );
-    } else if (status === 'retest-approved') {
-      // Retest case that was approved (either instantly or manually)
-      steps.push(
-        {
-          id: 'report',
-          label: 'Retest Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Retest report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Retest approval required from employer'
-        },
-        {
-          id: 'retest-approved',
-          label: 'Retest Approved',
-          status: 'current',
-          date: emp.last_use_date,
-          description: 'Retest case has been approved and completed'
-        }
-      );
-      
-      // Check if there's a new retest record created after approval
-      if (emp.status === 'awaiting-submission' && emp.case_type === 'retest') {
-        steps.push({
-          id: 'new-retest',
-          label: 'New Retest Created',
-          status: 'current',
-          date: undefined,
-          description: 'New retest case has been created and is awaiting submission'
-        });
-      }
-    } else if (status === 'consult-rejected') {
-      // Consult case that was rejected
-      steps.push(
-        {
-          id: 'report',
-          label: 'Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Clinical case approval required from employer'
-        },
-        {
-          id: 'consult-rejected',
-          label: 'Consult Rejected',
-          status: 'current',
-          date: emp.last_use_date,
-          description: 'Consultation case has been rejected'
-        }
-      );
-    } else if (status === 'retest-rejected') {
-      // Retest case that was rejected
-      steps.push(
-        {
-          id: 'report',
-          label: 'Retest Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Retest report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Retest approval required from employer'
-        },
-        {
-          id: 'retest-rejected',
-          label: 'Retest Rejected',
-          status: 'current',
-          date: emp.last_use_date,
-          description: 'Retest case has been rejected'
-        }
-      );
-    } else if (status === 'rejected') {
-      // General rejection case
-      const isRetestApproval = emp.approval_type === 'retest';
-      
-      steps.push(
-        {
-          id: 'report',
-          label: 'Report Sent',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: 'Report has been generated and sent'
-        },
-        {
-          id: 'approval',
-          label: 'Awaiting Approval',
-          status: 'completed',
-          date: emp.last_use_date,
-          description: isRetestApproval 
-            ? 'Retest approval required from employer' 
-            : 'Clinical case approval required from employer'
-        },
-        {
-          id: 'rejected',
-          label: 'Case Rejected',
-          status: 'current',
-          date: emp.last_use_date,
-          description: 'Case has been rejected'
-        }
-      );
-    } else if (hasCurrentSubmission) {
-      // Generic case - add basic "Report Sent" step
-      steps.push({
-        id: 'report',
-        label: isRetest ? 'Retest Report Sent' : 'Report Sent',
-        status: 'completed',
-        date: emp.last_use_date,
-        description: isRetest 
-          ? 'Retest report has been generated and sent'
-          : 'Report has been generated and sent'
-      });
+      return steps;
     }
+    
+    // Build steps from each assessment in the chain
+    assessmentChain.forEach((assessment, index) => {
+      const isLastAssessment = index === assessmentChain.length - 1;
+      const isRetest = assessment.case_type === 'retest';
+      const stage = assessment.stage;
+      const approvals = assessment.approvals || [];
+      const hasApproval = approvals.length > 0;
+      const approvalType = hasApproval ? approvals[0].approval_type : null;
+      
+      // 1. Awaiting Submission step
+      steps.push({
+        id: `awaiting-${assessment.id}`,
+        label: isRetest ? 'Awaiting Retest Submission' : 'Awaiting Submission',
+        status: (isLastAssessment && stage === 'awaiting-submission') ? 'current' : 'completed',
+        date: assessment.created_date,
+        description: isRetest 
+          ? 'Retest case waiting for submission'
+          : 'Assessment waiting for submission'
+      });
+      
+      // 2. Assessment Complete step (only if submitted)
+      if (assessment.submitted_date) {
+        steps.push({
+          id: `submitted-${assessment.id}`,
+          label: isRetest ? 'Retest Complete' : 'Assessment Complete',
+          status: 'completed',
+          date: assessment.submitted_date,
+          description: isRetest 
+            ? 'Retest medication assessment completed'
+            : 'Medication assessment completed'
+        });
+        
+        // 3. Report Sent step
+        steps.push({
+          id: `report-${assessment.id}`,
+          label: isRetest ? 'Retest Report Sent' : 'Report Sent',
+          status: (isLastAssessment && stage === 'report-sent') ? 'current' : 'completed',
+          date: assessment.submitted_date,
+          description: 'Report has been generated and sent'
+        });
+        
+        // 4. Approval steps (if approval was required)
+        if (hasApproval || stage === 'awaiting-employer-ok' || stage === 'consult-approved' || stage === 'consult-complete' || stage === 'retest-approved') {
+          const approvalDescription = approvalType === 'retest' 
+            ? 'Retest approval required from employer'
+            : 'Clinical case approval required from employer';
+          
+          steps.push({
+            id: `approval-${assessment.id}`,
+            label: 'Awaiting Approval',
+            status: (isLastAssessment && stage === 'awaiting-employer-ok') ? 'current' : 'completed',
+            date: assessment.submitted_date,
+            description: approvalDescription
+          });
+          
+          // 5. Approval result steps
+          if (stage === 'consult-approved' || stage === 'consult-complete') {
+            steps.push({
+              id: `consult-approved-${assessment.id}`,
+              label: 'Consult Approved',
+              status: (isLastAssessment && stage === 'consult-approved') ? 'current' : 'completed',
+              date: hasApproval ? approvals[0].approval_date : assessment.submitted_date,
+              description: 'Consultation case has been approved'
+            });
+          }
+          
+          if (stage === 'consult-complete') {
+            steps.push({
+              id: `consult-complete-${assessment.id}`,
+              label: 'Consult Complete',
+              status: 'current',
+              date: assessment.submitted_date,
+              description: 'Consultation case has been completed'
+            });
+          }
+          
+          if (stage === 'retest-approved') {
+            steps.push({
+              id: `retest-approved-${assessment.id}`,
+              label: 'Retest Approved',
+              status: isLastAssessment ? 'current' : 'completed',
+              date: hasApproval ? approvals[0].approval_date : assessment.submitted_date,
+              description: 'Retest has been approved'
+            });
+          }
+        }
+      }
+    });
     
     return steps;
   }
