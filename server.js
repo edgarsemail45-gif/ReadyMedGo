@@ -2722,7 +2722,9 @@ app.post('/api/updateCompany', async (req, res) => {
   if (!decoded) return;
   if (!decoded.is_admin) return res.status(403).json({ error: 'Admins only' });
 
-  const { oldName, newName, parentCompanyId, approvalRequiredForRetest, approvalRequiredForConsult, sendReportToReferral, accessCodePrefix } = req.body;
+  const { oldName, newName, parentCompanyId, approvalRequiredForRetest, approvalRequiredForConsult, sendReportToReferral, sendReportToWorker, accessCodePrefix } = req.body;
+  // Support both sendReportToReferral and sendReportToWorker (same thing, just different naming)
+  const finalSendReport = sendReportToWorker !== undefined ? sendReportToWorker : sendReportToReferral;
   if (!oldName || !newName) return res.status(400).json({ error: 'Missing fields' });
 
   try {
@@ -2830,12 +2832,12 @@ app.post('/api/updateCompany', async (req, res) => {
     if (finalAccessCode !== undefined) {
       await client.query(
         'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5, access_code = $6 WHERE company_name = $7', 
-        [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, sendReportToReferral === true, finalAccessCode, oldName]
+        [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, finalSendReport === true, finalAccessCode, oldName]
       );
     } else {
       await client.query(
         'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5 WHERE company_name = $6', 
-        [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, sendReportToReferral === true, oldName]
+        [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, finalSendReport === true, oldName]
       );
     }
 
