@@ -2670,7 +2670,7 @@ app.get('/api/companies', async (req, res) => {
         parent.company_name AS parent_company_name,
         c.approval_required_for_retest,
         c.approval_required_for_consult,
-        c.send_report_to_referral,
+        c.send_report_to_referral AS send_report_to_worker,
         COALESCE(usage_stats.usage, 0)::int AS usage,
         COALESCE(user_stats.user_count, 0)::int AS user_count,
         COALESCE(referral_stats.referral_count, 0)::int AS referral_count
