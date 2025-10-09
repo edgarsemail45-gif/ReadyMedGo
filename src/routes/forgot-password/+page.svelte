@@ -3,14 +3,15 @@
 
   const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
+  let username = '';
   let email = '';
   let isLoading = false;
   let message = '';
   let messageType: 'success' | 'error' | 'info' = 'info';
 
   async function requestPasswordReset() {
-    if (!email.trim()) {
-      message = 'Please enter your email address.';
+    if (!username.trim() || !email.trim()) {
+      message = 'Please enter both your username and email address.';
       messageType = 'error';
       return;
     }
@@ -30,7 +31,7 @@
       const res = await fetch(`${BASE_URL}/api/requestPasswordReset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim() })
+        body: JSON.stringify({ username: username.trim(), email: email.trim() })
       });
 
       const result = await res.json();
@@ -38,6 +39,7 @@
       if (res.ok) {
         message = result.message;
         messageType = 'success';
+        username = ''; // Clear the form
         email = ''; // Clear the form
       } else {
         message = result.error || 'Error sending password reset email. Please try again.';
@@ -71,7 +73,7 @@
 
   <div class="card form-card">
     <h2 class="typo-subtitle">Forgot Password</h2>
-    <p class="description">Enter your email address and we'll send you a link to reset your password.</p>
+    <p class="description">Enter your username and email address to reset your password.</p>
 
     {#if message}
       <div class="message {messageType}" in:fade out:fade>
@@ -80,6 +82,19 @@
     {/if}
 
     <form on:submit|preventDefault={requestPasswordReset}>
+      <div class="form-group">
+        <label class="typo-body input-label" for="username">Username</label>
+        <input 
+          id="username" 
+          type="text" 
+          class="input-base typo-body" 
+          bind:value={username} 
+          required 
+          disabled={isLoading}
+          placeholder="Enter your username"
+        />
+      </div>
+
       <div class="form-group">
         <label class="typo-body input-label" for="email">Email Address</label>
         <input 

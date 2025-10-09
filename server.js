@@ -7395,21 +7395,21 @@ app.get('/api/validateResetToken', async (req, res) => {
  **************************************************************************************************************************************************************************/
 
 app.post('/api/requestPasswordReset', async (req, res) => {
-  const { email } = req.body;
-  if (!email) {
-    return res.status(400).json({ error: 'Email required' });
+  const { username, email } = req.body;
+  if (!username || !email) {
+    return res.status(400).json({ error: 'Username and email required' });
   }
 
   try {
-    // Find user by email
+    // Find user by both username and email (must match)
     const userRes = await client.query(
-      'SELECT id, first_name, last_name, email, company_id FROM users WHERE email = $1 AND is_archived = false',
-      [email]
+      'SELECT id, first_name, last_name, email, company_id FROM users WHERE username = $1 AND email = $2 AND is_archived = false',
+      [username, email]
     );
 
     if (userRes.rows.length === 0) {
-      // Don't reveal if email exists or not for security
-      return res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+      // Don't reveal if username/email combination exists or not for security
+      return res.json({ message: 'If an account with that username and email exists, a password reset link has been sent.' });
     }
 
     const user = userRes.rows[0];
