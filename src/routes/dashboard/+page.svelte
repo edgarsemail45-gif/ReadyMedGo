@@ -1355,6 +1355,8 @@ async function fetchWorkersWithAssessments() {
       );
     } else if (status === 'consult-approved') {
       // Consult case that was approved (either instantly or manually)
+      const isRetestApproval = emp.approval_type === 'retest';
+      
       steps.push(
         {
           id: 'report',
@@ -1368,7 +1370,9 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Approval has been completed'
+          description: isRetestApproval 
+            ? 'Retest approval required from employer' 
+            : 'Clinical case approval required from employer'
         },
         {
           id: 'consult-approved',
@@ -1380,6 +1384,8 @@ async function fetchWorkersWithAssessments() {
       );
     } else if (status === 'consult-complete') {
       // Consult case that has been marked as complete
+      const isRetestApproval = emp.approval_type === 'retest';
+      
       steps.push(
         {
           id: 'report',
@@ -1393,7 +1399,9 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Approval has been completed'
+          description: isRetestApproval 
+            ? 'Retest approval required from employer' 
+            : 'Clinical case approval required from employer'
         },
         {
           id: 'consult-approved',
@@ -1425,7 +1433,7 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Approval has been completed'
+          description: 'Retest approval required from employer'
         },
         {
           id: 'retest-approved',
@@ -1461,7 +1469,7 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Approval process has been completed'
+          description: 'Clinical case approval required from employer'
         },
         {
           id: 'consult-rejected',
@@ -1486,7 +1494,7 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Approval process has been completed'
+          description: 'Retest approval required from employer'
         },
         {
           id: 'retest-rejected',
@@ -1498,6 +1506,8 @@ async function fetchWorkersWithAssessments() {
       );
     } else if (status === 'rejected') {
       // General rejection case
+      const isRetestApproval = emp.approval_type === 'retest';
+      
       steps.push(
         {
           id: 'report',
@@ -1511,7 +1521,9 @@ async function fetchWorkersWithAssessments() {
           label: 'Awaiting Approval',
           status: 'completed',
           date: emp.last_use_date,
-          description: 'Approval process has been completed'
+          description: isRetestApproval 
+            ? 'Retest approval required from employer' 
+            : 'Clinical case approval required from employer'
         },
         {
           id: 'rejected',
