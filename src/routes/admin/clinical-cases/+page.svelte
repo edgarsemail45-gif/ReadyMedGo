@@ -446,11 +446,11 @@
                       <button class="button small" on:click={() => viewDrugs(record.selected_drugs)}>
                         View Drugs ({record.selected_drugs?.length || 0})
                       </button>
-                      {#if record.is_complete}
+                      {#if record.stage === 'consult-complete'}
                         <button class="button small secondary" on:click={() => markCaseIncomplete(record.id)}>
                           Mark Incomplete
                         </button>
-                      {:else}
+                      {:else if record.stage === 'consult-approved'}
                         <button class="button small" on:click={() => markCaseComplete(record.id)}>
                           Mark Complete
                         </button>
