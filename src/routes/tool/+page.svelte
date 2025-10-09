@@ -671,18 +671,29 @@
 
     .search-container {
       margin: 0 0 1rem 0;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
     }
 
     .search-container input {
       font-size: 16px; /* Prevents zoom on iOS */
       padding: 0.75rem;
       border-radius: 8px;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
     }
 
     .dropdown {
       margin: 0;
       max-height: 150px;
       border-radius: 8px;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
+      left: 0;
+      right: 0;
     }
 
     .dropdown-item {
