@@ -81,9 +81,9 @@
       return;
     }
 
-    // Validate required fields (site is optional)
-    if (!first_name.trim() || !last_name.trim() || !email.trim() || !role.trim() || !date_of_birth) {
-      errorMessage = 'Please fill in all required fields (First Name, Last Name, Email, Role, and Date of Birth)';
+    // Validate required fields (site and role are optional)
+    if (!first_name.trim() || !last_name.trim() || !email.trim() || !date_of_birth) {
+      errorMessage = 'Please fill in all required fields (First Name, Last Name, Email, and Date of Birth)';
       showErrorDialog = true;
       return;
     }
@@ -314,7 +314,7 @@
             id="role-input"
             class="input-base access-input typo-body"
             bind:value={role}
-            required
+            placeholder="Optional"
           />
         </div>
         
@@ -585,11 +585,15 @@
       font-size: 0.95rem;
     }
 
+    .fallback-fields {
+      padding: 1.5rem 0;
+    }
+
     .fallback-fields input,
     .fallback-fields select {
       width: 100%;
       max-width: 100%;
-      margin-bottom: 1rem;
+      margin-bottom: 0;
       font-size: 16px;
       padding: 0.75rem;
       border-radius: 6px;
@@ -598,11 +602,11 @@
     /* Mobile: Stack columns vertically */
     .form-grid {
       flex-direction: column;
-      gap: 1rem;
+      gap: 0.5rem;
     }
     
     .form-column {
-      gap: 1.25rem;
+      gap: 0.75rem;
     }
 
     .site-edit-container {
