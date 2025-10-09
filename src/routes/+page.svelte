@@ -319,7 +319,7 @@
         </div>
         
         <div class="form-column">
-          <label for="site-input" class="input-label">Site</label>
+          <label for="site-input" class="input-label site-optional">Site</label>
           <div class="site-edit-container">
             <input
               id="site-input"
@@ -561,7 +561,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 2rem;
   }
 
   .form-buttons {
