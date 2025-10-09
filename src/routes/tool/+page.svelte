@@ -695,24 +695,56 @@
     }
 
     .drug-pill {
-      padding: 0.75rem;
-      margin: 0.5rem 0;
+      padding: 1rem;
+      margin: 0.75rem 0;
     }
 
     .pill-grid {
       grid-template-columns: 1fr;
-      gap: 0.5rem;
+      gap: 0.75rem;
     }
 
     .cell.name {
-      font-size: 1rem;
+      font-size: 1.1rem;
       font-weight: 600;
+    }
+
+    .cell.subtext {
+      font-size: 0.95rem;
+      line-height: 1.4;
     }
 
     .cell.remove button {
       width: 100%;
-      padding: 0.5rem;
-      font-size: 0.9rem;
+      padding: 0.75rem;
+      font-size: 1rem;
+      font-weight: 500;
+    }
+
+    .cell.radios {
+      display: flex;
+      justify-content: center;
+    }
+
+    .radio-group {
+      display: flex;
+      gap: 1.5rem;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .radio-group label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .radio-group input[type="radio"] {
+      width: 20px;
+      height: 20px;
+      cursor: pointer;
     }
 
     .buttons {
