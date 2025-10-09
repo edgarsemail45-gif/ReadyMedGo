@@ -1017,7 +1017,9 @@ app.post('/api/register', async (req, res) => {
             <h2>Password Reset Link</h2>
             <p>Hello ${firstName || 'there'},</p>
             <p>As requested during account creation, here is your password reset link:</p>
-            <p><a href="${resetLink}">${resetLink}</p>
+            <div style="text-align: left; margin: 30px 0;">
+              <a href="${resetLink}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Reset Password</a>
+            </div>
             <p>This link will expire in 1 hour.</p>
             <p>If you did not request this, you can ignore this email.</p>
             <br>
@@ -7190,8 +7192,10 @@ app.post('/api/resetPassword', async (req, res) => {
       html: `
         <p>Hello ${user.first_name || ''},</p>
         <p>An admin has requested a password reset for your account.</p>
-        <p>You can reset your password by clicking the link below:</p>
-        <p><a href="${link}">${link}</a></p>
+        <p>You can reset your password by clicking the button below:</p>
+        <div style="text-align: left; margin: 30px 0;">
+          <a href="${link}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Reset Password</a>
+        </div>
         <p>This link will expire in 1 hour.</p>
         <p>If you did not request this, you can ignore this email.</p>
         <p>— The ${companyBranding} Team</p>
@@ -7468,10 +7472,10 @@ app.post('/api/requestPasswordReset', async (req, res) => {
         <h2>Password Reset Request</h2>
         <p>Hello ${user.first_name || 'there'},</p>
         <p>You have requested to reset your password for your ${companyBranding} account.</p>
-        <p>Click the link below to reset your password:</p>
-        <p><a href="${resetLink}" style="background: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Reset Password</a></p>
-        <p>Or copy and paste this link into your browser:</p>
-        <p><a href="${resetLink}">${resetLink}</a></p>
+        <p>Click the button below to reset your password:</p>
+        <div style="text-align: left; margin: 30px 0;">
+          <a href="${resetLink}" style="display: inline-block; background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Reset Password</a>
+        </div>
         <p>This link will expire in 1 hour.</p>
         <p>If you did not request this password reset, you can safely ignore this email.</p>
         <br>
