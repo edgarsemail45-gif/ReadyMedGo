@@ -63,7 +63,6 @@
     
     <div class="loading-tips">
       <p>💡 This process typically takes 25-30 seconds</p>
-      <p>📧 Your report will be sent via email when complete</p>
       <p>⏳ Please don't close this window</p>
     </div>
   </div>

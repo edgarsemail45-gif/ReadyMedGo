@@ -275,6 +275,7 @@
             <label class="input-label">SMS Provider</label>
             <select class="input-base" bind:value={newRow.provider} on:change={() => handleNewRowProviderChange(newRow.provider)}>
               <option value="azure">Azure Communication Services</option>
+              <option value="infobip">Infobip</option>
               <option value="twilio">Twilio</option>
             </select>
           </div>
@@ -291,7 +292,7 @@
 
           {#if newRow.provider === 'azure'}
             <div class="form-group">
-              <label class="input-label">API Key</label>
+              <label class="input-label">API Key (Connection String)</label>
               <input 
                 class="input-base" 
                 type="password" 
@@ -308,6 +309,26 @@
                 placeholder="https://your-resource.communication.azure.com (will be extracted from connection string)"
               />
               <small class="form-help">The endpoint will be automatically extracted from your connection string, so this field is optional.</small>
+            </div>
+          {:else if newRow.provider === 'infobip'}
+            <div class="form-group">
+              <label class="input-label">API Key</label>
+              <input 
+                class="input-base" 
+                type="password" 
+                bind:value={newRow.api_key} 
+                placeholder="Your Infobip API Key"
+              />
+            </div>
+            <div class="form-group">
+              <label class="input-label">Base URL</label>
+              <input 
+                class="input-base" 
+                type="url" 
+                bind:value={newRow.endpoint_url} 
+                placeholder="https://api.infobip.com or your regional endpoint"
+              />
+              <small class="form-help">Default: https://api.infobip.com (use your regional endpoint if different)</small>
             </div>
           {:else if newRow.provider === 'twilio'}
             <div class="form-group">

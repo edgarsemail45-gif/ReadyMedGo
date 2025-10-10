@@ -1,4 +1,5 @@
 import { decrypt } from './crypto.js';
+import { SmsClient } from '@azure/communication-sms';
 
 /**
  * SMS utility functions for ReadyMedGo
@@ -54,6 +55,7 @@ export async function getSmsConfig(companyId, pg) {
 export async function sendSmsAzure(phoneNumber, message, config) {
   try {
     console.log(`📱 [sendSmsAzure] Sending SMS to ${phoneNumber}`);
+    console.log(`📱 [sendSmsAzure] From number: ${config.phone_number}`);
     
     const connectionString = (config.api_key && config.api_key !== '' && config.api_key !== null) ? decrypt(config.api_key) : '';
     
@@ -61,53 +63,119 @@ export async function sendSmsAzure(phoneNumber, message, config) {
       throw new Error('Azure SMS configuration incomplete - missing connection string');
     }
 
-    // Extract endpoint from connection string
-    // Format: endpoint=https://xxx.communication.azure.com/;accesskey=xxx
-    const endpointMatch = connectionString.match(/endpoint=(https:\/\/[^;]+)/);
-    if (!endpointMatch) {
-      throw new Error('Invalid Azure connection string format');
+    console.log(`📱 [sendSmsAzure] Using connection string (first 50 chars): ${connectionString.substring(0, 50)}...`);
+    
+    // Create SMS client using the connection string
+    const smsClient = new SmsClient(connectionString);
+    
+    console.log(`📱 [sendSmsAzure] SMS Client created, sending message...`);
+    
+    // Send SMS using the SDK
+    const sendResults = await smsClient.send({
+      from: config.phone_number,
+      to: [phoneNumber],
+      message: message
+    });
+    
+    console.log(`📱 [sendSmsAzure] Send results:`, JSON.stringify(sendResults, null, 2));
+    
+    // Check if the send was successful
+    const firstResult = sendResults[0];
+    if (firstResult && firstResult.successful) {
+      console.log(`✅ [sendSmsAzure] SMS sent successfully, messageId: ${firstResult.messageId}`);
+      return {
+        success: true,
+        messageId: firstResult.messageId,
+        provider: 'azure'
+      };
+    } else {
+      const errorMsg = firstResult?.errorMessage || firstResult?.httpStatusCode || 'Unknown error';
+      console.error(`❌ [sendSmsAzure] SMS send failed:`, errorMsg);
+      throw new Error(`Azure SMS send failed: ${errorMsg}`);
     }
+  } catch (error) {
+    console.error(`❌ [sendSmsAzure] Error sending SMS:`, error);
+    console.error(`❌ [sendSmsAzure] Error details:`, error.message);
+    console.error(`❌ [sendSmsAzure] Error stack:`, error.stack);
+    return {
+      success: false,
+      error: error.message || JSON.stringify(error),
+      provider: 'azure'
+    };
+  }
+}
+
+/**
+ * Send SMS using Infobip
+ * @param {string} phoneNumber - Recipient phone number (E.164 format)
+ * @param {string} message - SMS message content
+ * @param {object} config - SMS configuration
+ * @returns {object} Result object with success status and message
+ */
+export async function sendSmsInfobip(phoneNumber, message, config) {
+  try {
+    console.log(`📱 [sendSmsInfobip] Sending SMS to ${phoneNumber}`);
     
-    const endpoint = endpointMatch[1];
-    const accessKey = connectionString.match(/accesskey=([^;]+)/)?.[1];
+    const apiKey = (config.api_key && config.api_key !== '' && config.api_key !== null) ? decrypt(config.api_key) : '';
+    const baseUrl = config.endpoint_url || 'https://api.infobip.com';
     
-    if (!accessKey) {
-      throw new Error('Invalid Azure connection string - missing access key');
+    if (!apiKey) {
+      throw new Error('Infobip SMS configuration incomplete - missing API key');
     }
-    
-    const response = await fetch(`${endpoint}/sms/send`, {
+
+    const response = await fetch(`${baseUrl}/sms/2/text/advanced`, {
       method: 'POST',
       headers: {
+        'Authorization': `App ${apiKey}`,
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${accessKey}`,
-        'X-Microsoft-Communication-Client-Info': 'ReadyMedGo/1.0'
+        'Accept': 'application/json'
       },
       body: JSON.stringify({
-        from: config.phone_number,
-        to: [phoneNumber],
-        message: message
+        messages: [
+          {
+            from: config.phone_number,
+            destinations: [
+              {
+                to: phoneNumber
+              }
+            ],
+            text: message
+          }
+        ]
       })
     });
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error(`Azure SMS API error: ${response.status} - ${errorData.message || response.statusText}`);
+      throw new Error(`Infobip SMS API error: ${response.status} - ${errorData.requestError?.serviceException?.text || response.statusText}`);
     }
 
     const result = await response.json();
-    console.log(`✅ [sendSmsAzure] SMS sent successfully:`, result);
+    console.log(`✅ [sendSmsInfobip] SMS sent successfully:`, result);
+    
+    const firstMessage = result.messages?.[0];
+    const messageStatus = firstMessage?.status;
+    
+    console.log(`📱 [sendSmsInfobip] Message status:`, {
+      groupId: messageStatus?.groupId,
+      groupName: messageStatus?.groupName,
+      id: messageStatus?.id,
+      name: messageStatus?.name,
+      description: messageStatus?.description
+    });
     
     return {
       success: true,
-      messageId: result.messages?.[0]?.messageId,
-      provider: 'azure'
+      messageId: firstMessage?.messageId,
+      status: messageStatus,
+      provider: 'infobip'
     };
   } catch (error) {
-    console.error(`❌ [sendSmsAzure] Error sending SMS:`, error.message);
+    console.error(`❌ [sendSmsInfobip] Error sending SMS:`, error.message);
     return {
       success: false,
       error: error.message,
-      provider: 'azure'
+      provider: 'infobip'
     };
   }
 }
@@ -179,6 +247,8 @@ export async function sendSms(phoneNumber, message, config) {
   switch (config.provider) {
     case 'azure':
       return await sendSmsAzure(phoneNumber, message, config);
+    case 'infobip':
+      return await sendSmsInfobip(phoneNumber, message, config);
     case 'twilio':
       return await sendSmsTwilio(phoneNumber, message, config);
     default:

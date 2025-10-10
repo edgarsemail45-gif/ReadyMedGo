@@ -2338,7 +2338,7 @@ app.post('/api/resendWorkerLink', async (req, res) => {
       userId: decoded.userId,
       action: 'resend_worker_link',
       targetTable: 'referrals',
-      targetId: referralId,
+      targetId: workerId,
       metadata: {
         email: referral.email,
         phoneNumber: method === 'sms' || method === 'both' ? formatPhoneNumber(phoneNumber) : null,
@@ -3851,7 +3851,7 @@ function registerSendReportRoute(app) {
               referralId,
               '[]', // Empty drug data for new retest
               retestDate,
-              fitnessStatus, // Use the same fitness status as the original assessment
+              null, // New retest has no status until submitted
               currentAssessmentId // Link to the previous assessment
             ]
           );
@@ -4672,6 +4672,7 @@ app.get('/api/worker/:workerId', async (req, res) => {
         r.created_at,
         r.referrer_id,
         r.used_at as last_use_date,
+        r.phone_number,
         COALESCE(c.company_name, u.company) as company,
         s.name as site,
         ref.first_name || ' ' || ref.last_name as referrer
@@ -4881,6 +4882,7 @@ app.get('/api/workers', async (req, res) => {
         r.token,
         r.access_code,
         r.created_at AS created_at,
+        r.phone_number,
         COALESCE(
           (SELECT h.stage 
            FROM assessments h 

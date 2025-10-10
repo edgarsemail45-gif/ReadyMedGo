@@ -441,6 +441,7 @@
       font-size: 0.85rem;
       line-height: 1.4;
       padding: 0 0.5rem;
+      font-weight: 500;
     }
 
     .action-buttons {
@@ -450,10 +451,11 @@
     .action-buttons .button {
       width: 100%;
       max-width: 100%;
-      padding: 0.875rem 1.25rem;
-      font-size: 0.9rem;
-      border-radius: 6px;
+      padding: 1.25rem 1.5rem;
+      font-size: 1.1rem;
+      border-radius: 8px;
       min-width: auto;
+      font-weight: 600;
     }
 
     .error-message {
@@ -530,6 +532,7 @@
     .checkbox-text {
       font-size: 0.8rem;
       padding: 0 0.25rem;
+      font-weight: 500;
     }
 
     .action-buttons {
@@ -537,8 +540,9 @@
     }
 
     .action-buttons .button {
-      padding: 0.75rem 1rem;
-      font-size: 0.85rem;
+      padding: 1rem 1.25rem;
+      font-size: 1rem;
+      font-weight: 600;
     }
 
     .error-message {

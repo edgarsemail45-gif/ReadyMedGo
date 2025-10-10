@@ -77,6 +77,8 @@
   company?: string;
   referrer?: string;
   referrer_id?: number;
+  referrer_name?: string;
+  phone_number?: string;
   last_use_date?: string;
   showInteractions?: boolean;
   interactions?: Interaction[];
@@ -744,63 +746,17 @@ async function loadAccessCode() {
   let resendEmployee: Employee | null = null;
   let resendEmail = true;
   let resendSms = false;
-  let resendPhoneNumber = '';
   let isResending = false;
 
   function openResendModal(emp: Employee) {
     resendEmployee = emp;
     resendEmail = true; // Default to email
     resendSms = false; // Default to no SMS
-    resendPhoneNumber = emp.phone_number || ''; // Use existing phone if available
     showResendModal = true;
-  }
-
-  function updateResendMethod() {
-    // This function can be used to update communication method if needed
-  }
-
-  function validateResendPhoneNumber(phone: string): boolean {
-    if (!phone) return false;
-    const e164Regex = /^\+[1-9]\d{1,14}$/;
-    return e164Regex.test(phone);
-  }
-
-  function formatResendPhoneNumber(phone: string): string {
-    if (!phone) return '';
-    
-    const digits = phone.replace(/\D/g, '');
-    
-    if (phone.startsWith('+')) {
-      return validateResendPhoneNumber(phone) ? phone : '';
-    }
-    
-    if (digits.length === 10) {
-      return `+1${digits}`;
-    } else if (digits.length === 11 && digits.startsWith('1')) {
-      return `+${digits}`;
-    } else if (digits.length >= 10) {
-      return `+${digits}`;
-    }
-    
-    return '';
   }
 
   async function sendWorkerLink() {
     if (!resendEmployee) return;
-
-    // Validate phone number if SMS is selected
-    if (resendSms) {
-      if (!resendPhoneNumber) {
-        showAlert('Please enter a phone number for SMS.');
-        return;
-      }
-      
-      const formattedPhone = formatResendPhoneNumber(resendPhoneNumber);
-      if (!formattedPhone || !validateResendPhoneNumber(formattedPhone)) {
-        showAlert('Please enter a valid phone number (e.g., +1234567890).');
-        return;
-      }
-    }
 
     isResending = true;
 
@@ -813,7 +769,7 @@ async function loadAccessCode() {
           workerId: resendEmployee.id,
           emailWorker: resendEmail,
           smsWorker: resendSms,
-          phoneNumber: resendSms ? formatResendPhoneNumber(resendPhoneNumber) : null
+          phoneNumber: resendSms ? resendEmployee.phone_number : null
         })
       });
 
@@ -2212,63 +2168,39 @@ async function fetchWorkersWithAssessments() {
 <!-- Resend Tool Modal -->
 {#if showResendModal && resendEmployee}
   <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" style="max-width: 500px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+    <div class="card modal-window typo-body" style="max-width: 400px;" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
       <h3>Resend Tool</h3>
       <p><strong>{resendEmployee.first_name} {resendEmployee.last_name}</strong></p>
       
       <div class="form-group">
         <div class="checkbox-field">
-          <label class="checkbox-label" for="resend-email">
+          <label class="checkbox-label {!resendEmployee.email ? 'disabled' : ''}" for="resend-email">
             <input 
               id="resend-email" 
               type="checkbox" 
               bind:checked={resendEmail}
-              on:change={updateResendMethod}
+              disabled={!resendEmployee.email}
             />
-            <span class="checkbox-text">Email tool to worker</span>
+            <span class="checkbox-text">Email tool to worker{!resendEmployee.email ? ' (no email)' : ''}</span>
           </label>
         </div>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="resend-sms">
+          <label class="checkbox-label {!resendEmployee.phone_number ? 'disabled' : ''}" for="resend-sms">
             <input 
               id="resend-sms" 
               type="checkbox" 
               bind:checked={resendSms}
-              on:change={updateResendMethod}
+              disabled={!resendEmployee.phone_number}
             />
-            <span class="checkbox-text">SMS tool to worker</span>
+            <span class="checkbox-text">SMS tool to worker{!resendEmployee.phone_number ? ' (no phone)' : ''}</span>
           </label>
         </div>
-        {#if resendSms && !resendPhoneNumber}
-          <p class="typo-caption" style="color: #ff6b6b; margin-top: 8px;">
-            ⚠️ Phone number required for SMS
-          </p>
-        {/if}
       </div>
-
-      {#if resendSms}
-        <div class="form-group">
-          <label class="input-label" for="resend-phone">Phone Number</label>
-          <input 
-            id="resend-phone" 
-            class="input-base typo-body" 
-            type="tel" 
-            bind:value={resendPhoneNumber} 
-            placeholder="+1234567890"
-            on:input={() => {
-              const formatted = formatResendPhoneNumber(resendPhoneNumber);
-              if (formatted && formatted !== resendPhoneNumber) {
-                resendPhoneNumber = formatted;
-              }
-            }}
-          />
-        </div>
-      {/if}
 
       <div class="modal-buttons">
         <button 
           class="button small" 
-          disabled={isResending || (resendSms && !resendPhoneNumber)}
+          disabled={isResending || (!resendEmail && !resendSms)}
           on:click={sendWorkerLink}
         >
           {isResending ? 'Sending...' : 'Send'}
@@ -3364,6 +3296,63 @@ async function fetchWorkersWithAssessments() {
   select[readonly] {
     background-color: #f6f6f6;
     color: #555;
+  }
+
+  /* Standardized checkbox styling */
+  .checkbox-field {
+    margin-top: 0.5rem;
+    display: flex;
+    justify-content: center;
+  }
+
+  .checkbox-label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .checkbox-label input[type="checkbox"] {
+    margin: 0;
+    margin-top: 0.125rem;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    accent-color: #007bff;
+  }
+
+  .checkbox-text {
+    color: #666;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-align: center;
+    max-width: 100%;
+  }
+
+  /* Mobile responsive checkbox styling */
+  @media (max-width: 768px) {
+    .checkbox-label input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+    }
+    
+    .checkbox-text {
+      font-size: 0.85rem;
+    }
+  }
+
+  /* Disabled checkbox label styling */
+  .checkbox-label.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .checkbox-label.disabled input[type="checkbox"] {
+    cursor: not-allowed;
+  }
+
+  .checkbox-label.disabled .checkbox-text {
+    color: #999;
   }
 
 </style>

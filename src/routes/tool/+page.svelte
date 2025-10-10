@@ -70,7 +70,7 @@
 
   let showDrugNotFoundModal = false;
   let newDrugName = '';
-  let showSuccessMessage = false;
+  let showModalSuccess = false;
   
   // Standardized modal system
   let showAlertModal = false;
@@ -91,7 +91,7 @@
   }
   
   function openDrugNotFoundModal() { showDrugNotFoundModal = true; }
-  function closeDrugNotFoundModal() { showDrugNotFoundModal = false; newDrugName = ''; }
+  function closeDrugNotFoundModal() { showDrugNotFoundModal = false; newDrugName = ''; showModalSuccess = false; }
 
   async function submitNewDrug() {
     try {
@@ -102,10 +102,14 @@
       if (!res.ok) {
         const err = await res.json(); showAlert(err.error || 'Error submitting drug'); return;
       }
-      showSuccessMessage = true;
-      showDrugNotFoundModal = false;
+      // Show success message in modal
+      showModalSuccess = true;
       newDrugName = '';
-      setTimeout(() => showSuccessMessage = false, 2000);
+      // Close modal after showing success for 1.5 seconds
+      setTimeout(() => {
+        showDrugNotFoundModal = false;
+        showModalSuccess = false;
+      }, 1500);
     } catch (e) {
       console.error(e);
       showAlert('Server error submitting drug');
@@ -388,7 +392,6 @@
     {/if}
 
     <button class="button absolute-top-left" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
-    {#if showSuccessMessage}<div class="success-message"><p>Success!</p></div>{/if}
     
     <!-- Dynamic header based on worker branding -->
     {#if $workerBrandingStore.branding?.logoUrl}
@@ -510,21 +513,28 @@
   <div class="modal-backdrop" in:fade out:fade>
     <div class="card modal-window typo-body" in:fly={{ x: 100 }} out:fly={{ x: 100 }}>
       <h3>Request New Drug</h3>
-      <input
-        class="input-base"
-        type="text"
-        bind:value={newDrugName}
-        placeholder="Enter drug name..."
-      />
+      
+      {#if showModalSuccess}
+        <div class="modal-success-message">
+          <p>✓ Success! Drug request submitted.</p>
+        </div>
+      {:else}
+        <input
+          class="input-base"
+          type="text"
+          bind:value={newDrugName}
+          placeholder="Enter drug name..."
+        />
 
-      <div class="modal-buttons">
-        <button class="button" on:click={submitNewDrug}>
-          Submit
-        </button>
-        <button class="button" on:click={closeDrugNotFoundModal}>
-          Cancel
-        </button>
-      </div>
+        <div class="modal-buttons">
+          <button class="button" on:click={submitNewDrug}>
+            Submit
+          </button>
+          <button class="button" on:click={closeDrugNotFoundModal}>
+            Cancel
+          </button>
+        </div>
+      {/if}
     </div>
   </div>
 {/if}
@@ -587,6 +597,18 @@
     background: #eee;
     outline: 2px solid #007bff;
     outline-offset: -2px;
+  }
+
+  .modal-success-message {
+    text-align: center;
+    padding: 2rem 1rem;
+    color: var(--color-success, #10b981);
+    font-size: 1.2rem;
+    font-weight: 500;
+  }
+
+  .modal-success-message p {
+    margin: 0;
   }
   
   .submitting-note {
@@ -712,8 +734,9 @@
     }
 
     .pill-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr auto;
       gap: 0.75rem;
+      align-items: center;
     }
 
     .cell.name {
@@ -727,22 +750,22 @@
     }
 
     .cell.remove button {
-      width: 100%;
-      padding: 0.75rem;
+      padding: 0.75rem 1rem;
       font-size: 1rem;
       font-weight: 500;
+      white-space: nowrap;
     }
 
     .cell.radios {
       display: flex;
-      justify-content: center;
+      justify-content: flex-end;
+      align-items: center;
     }
 
     .radio-group {
       display: flex;
-      gap: 1.5rem;
-      width: 100%;
-      justify-content: center;
+      gap: 1rem;
+      justify-content: flex-end;
     }
 
     .radio-group label {

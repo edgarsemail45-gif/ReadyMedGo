@@ -232,7 +232,7 @@
     .center-button {
       width: 100%;
       padding: 1.25rem 1.5rem;
-      font-size: 1.2rem;
+      font-size: 1.1rem;
       border-radius: 8px;
       margin-top: 2rem;
       margin-bottom: 2rem;
@@ -287,8 +287,9 @@
 
     .center-button {
       padding: 1rem 1.25rem;
-      font-size: 1.1rem;
+      font-size: 1rem;
       margin-bottom: 1.5rem;
+      font-weight: 600;
     }
   }
 </style>
