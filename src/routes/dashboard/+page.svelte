@@ -128,6 +128,10 @@
   let activeJourneyEmployee: Employee | null = null;
   let journeyModalPosition = { x: 0, y: 0 };
   let assessmentChain: any[] = []; // Store the complete assessment chain for the journey
+  let journeySteps: any[] = []; // Computed journey steps
+  
+  // Reactive journey steps - recomputes whenever assessmentChain or activeJourneyEmployee changes
+  $: journeySteps = (assessmentChain, activeJourneyEmployee) ? getJourneySteps(activeJourneyEmployee) : [];
 
   // Current Status modal state
   let showCurrentStatusModal = false;
@@ -874,9 +878,20 @@ async function fetchWorkersWithAssessments() {
     }
     const data: Employee[] = await res.json();
     
-
+    // Sort by last_use_date: blank first, then newest to oldest
+    employees = data.sort((a, b) => {
+      const aDate = a.last_use_date;
+      const bDate = b.last_use_date;
+      
+      // Blank dates go to top
+      if (!aDate && !bDate) return 0;
+      if (!aDate) return -1;
+      if (!bDate) return 1;
+      
+      // Otherwise, newest first (descending)
+      return new Date(bDate).getTime() - new Date(aDate).getTime();
+    });
     
-    employees = data;
     filteredEmployees = [...employees]; // Initialize filtered employees
   } catch (err) {
     console.error('Error fetching workers', err);
@@ -1169,42 +1184,45 @@ async function fetchWorkersWithAssessments() {
   }
 
   // Phase Status modal functions
-  let phaseStatusTimeout: ReturnType<typeof setTimeout>;
-  
   async function showPhaseStatus(emp: Employee, event: MouseEvent) {
-    // Clear any existing timeout
-    if (phaseStatusTimeout) {
-      clearTimeout(phaseStatusTimeout);
+    // Toggle: if clicking same employee, close modal
+    if (showJourneyModal && activeJourneyEmployee?.id === emp.id) {
+      showJourneyModal = false;
+      activeJourneyEmployee = null;
+      assessmentChain = [];
+      return;
     }
     
-    // Small delay to prevent rapid firing
-    phaseStatusTimeout = setTimeout(async () => {
-      activeJourneyEmployee = emp;
-      journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 400); // Increased height for longer journey
-      
-      // Fetch the complete assessment chain for this worker
-      try {
-        const res = await fetch(`${BASE_URL}/api/worker/${emp.id}/journey`, { credentials: 'include' });
-        if (res.ok) {
-          assessmentChain = await res.json();
-        } else {
+    // Clear old journey data immediately to prevent showing stale data
+    assessmentChain = [];
+    
+    // Show modal at click position
+    activeJourneyEmployee = emp;
+    journeyModalPosition = calculateModalPosition(event.clientX, event.clientY, 300, 450);
+    showJourneyModal = true;
+    
+    // Store the worker ID we're fetching for to prevent race conditions
+    const fetchingForWorkerId = emp.id;
+    
+    // Fetch the complete assessment chain for this worker
+    try {
+      const res = await fetch(`${BASE_URL}/api/worker/${emp.id}/journey`, { credentials: 'include' });
+      if (res.ok) {
+        const journeyData = await res.json();
+        // Only update if we're still showing the same worker (prevent race condition)
+        if (activeJourneyEmployee?.id === fetchingForWorkerId) {
+          assessmentChain = journeyData;
+        }
+      } else {
+        if (activeJourneyEmployee?.id === fetchingForWorkerId) {
           assessmentChain = [];
         }
-      } catch (err) {
-        console.error('Error fetching journey:', err);
+      }
+    } catch (err) {
+      console.error('Error fetching journey:', err);
+      if (activeJourneyEmployee?.id === fetchingForWorkerId) {
         assessmentChain = [];
       }
-      
-      showJourneyModal = true;
-    }, 50);
-  }
-
-  function hidePhaseStatus() {
-    showJourneyModal = false;
-    activeJourneyEmployee = null;
-    // Clear timeout when hiding
-    if (phaseStatusTimeout) {
-      clearTimeout(phaseStatusTimeout);
     }
   }
 
@@ -1614,9 +1632,8 @@ async function fetchWorkersWithAssessments() {
                 </div>
               </td>
               <td class="typo-body phase-status-cell" 
-                  on:mouseenter={(e) => showPhaseStatus(emp, e)}
-                  on:mouseleave={hidePhaseStatus}
-                  title="Stage from most recent submitted assessment record: {emp.stage || '—'}">
+                  on:click={(e) => showPhaseStatus(emp, e)}
+                  title="Click to view journey: {emp.stage || '—'}">
                 <span class="phase-status-text">{emp.stage || '—'}</span>
               </td>
               <td class="typo-body" title="{emp.access_code || '—'}">{emp.access_code || '—'}</td>
@@ -2053,25 +2070,29 @@ async function fetchWorkersWithAssessments() {
 
 <!-- Phase Status Modal -->
 {#if showJourneyModal && activeJourneyEmployee}
+  <!-- Backdrop to close modal -->
+  <div class="modal-backdrop" on:click={() => { showJourneyModal = false; activeJourneyEmployee = null; }}></div>
   <div class="journey-modal" 
        style="left: {journeyModalPosition.x}px; top: {journeyModalPosition.y}px"
        in:fly={{ y: -10, duration: 200 }} 
-       out:fly={{ y: -10, duration: 200 }}>
+       out:fly={{ y: -10, duration: 200 }}
+       on:click|stopPropagation
+       role="dialog">
     <div class="journey-header">
       <h4>Worker Journey</h4>
       <p class="journey-subtitle">{activeJourneyEmployee.first_name} {activeJourneyEmployee.last_name}</p>
       
       <!-- Current Stage Indicator -->
-      {#if getCurrentStage(activeJourneyEmployee)}
+      {#if journeySteps.find(step => step.status === 'current')}
         <div class="current-stage-indicator">
           <span class="current-stage-label">Current Stage:</span>
-          <span class="current-stage-name">{getCurrentStage(activeJourneyEmployee)?.label}</span>
+          <span class="current-stage-name">{journeySteps.find(step => step.status === 'current')?.label}</span>
         </div>
       {/if}
     </div>
     
     <div class="journey-timeline">
-      {#each getJourneySteps(activeJourneyEmployee) as step, index}
+      {#each journeySteps as step, index}
         <div class="journey-step {step.status}">
           <div class="step-indicator">
             {#if step.status === 'completed'}
@@ -2091,7 +2112,7 @@ async function fetchWorkersWithAssessments() {
               <div class="step-date">—</div>
             {/if}
           </div>
-          {#if index < getJourneySteps(activeJourneyEmployee).length - 1}
+          {#if index < journeySteps.length - 1}
             <div class="step-connector"></div>
           {/if}
         </div>
@@ -2208,13 +2229,12 @@ async function fetchWorkersWithAssessments() {
           </label>
         </div>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="resend-sms" style="opacity: 0.5; pointer-events: none;">
+          <label class="checkbox-label" for="resend-sms">
             <input 
               id="resend-sms" 
               type="checkbox" 
               bind:checked={resendSms}
               on:change={updateResendMethod}
-              disabled
             />
             <span class="checkbox-text">SMS tool to worker</span>
           </label>
@@ -2801,12 +2821,15 @@ async function fetchWorkersWithAssessments() {
 
   .phase-status-text {
     display: inline-block;
-    pointer-events: none;
     user-select: none;
   }
 
   .phase-status-cell:hover {
-    background-color: rgba(0, 123, 255, 0.05);
+    background-color: rgba(0, 123, 255, 0.1);
+  }
+  
+  .phase-status-cell:active {
+    background-color: rgba(0, 123, 255, 0.15);
   }
 
   .status-cell {
@@ -2830,7 +2853,7 @@ async function fetchWorkersWithAssessments() {
     padding: 8px; /* Further reduced padding */
     min-width: 240px; /* Smaller minimum width */
     max-width: 300px; /* Smaller max width */
-    max-height: 70vh; /* Smaller max height */
+    max-height: 450px; /* Max height for ~6-7 journey steps, then scroll */
     overflow-y: auto; /* Allow scrolling if content exceeds height */
   }
 

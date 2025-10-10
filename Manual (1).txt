@@ -1490,6 +1490,52 @@ Archived records are excluded from user access but remain in the database for co
 
 **Note:** Manual database exports can also be performed from Azure Database for PostgreSQL as needed.
 
+10.3.4.	Generated Report Storage and Management
+**Storage Infrastructure:**
+-	Reports are stored in the Azure App Service local file system at `/home/site/wwwroot/reports/generated`
+-	Total storage capacity: 10 GB on Azure App Service
+-	Current usage: Approximately 7% of available storage (689 MB used, 9.4 GB available as of October 2025)
+-	Average report size: ~140 KB per .docx file
+-	Storage capacity: Can store approximately 73,000 reports before reaching limits
+
+**Report File Details:**
+-	File format: .docx files (Microsoft Word documents)
+-	Naming convention: `report_{workerId}_{workerName}_{reportType}_{timestamp}.docx`
+-	Persistence: Files survive app restarts and deployments
+-	Backup: Reports included in Azure App Service automatic backups
+-	Retention: Reports stored indefinitely unless manually deleted
+
+**Viewing Azure Storage:**
+1.	Access Kudu Console:
+   -	Azure Portal → App Service → Advanced Tools (Kudu)
+   -	Debug Console → CMD or PowerShell
+   -	Navigate to `/home/site/wwwroot/reports/generated`
+2.	Check Storage Usage:
+   -	Run `df -h /home` to view total disk usage
+   -	Run `du -sh /home/site/wwwroot/reports/generated` for report folder size
+   -	Run `ls -lh /home/site/wwwroot/reports/generated` to list all reports
+
+**Managing Report Storage:**
+-	Delete all reports: `rm -f /home/site/wwwroot/reports/generated/*`
+-	Delete specific worker reports: `rm -f /home/site/wwwroot/reports/generated/report_{workerId}_*`
+-	Delete temporary files: `rm -f /home/site/wwwroot/reports/generated/temp_*`
+-	Delete old reports: `find /home/site/wwwroot/reports/generated -name "*.docx" -mtime +30 -delete`
+
+**Report Display in UI:**
+Reports shown on worker pages and dashboard display severity icons based on report type:
+-	Green (✓): Report types 0, 2, 5, 8 - Fit for Duty
+-	Yellow (—): Report types 3, 6, 9, 11, 12 - Fit with Precautions
+-	Red (✕): Report types 1, 4, 7, 10, 13 - Unfit for Duty
+
+**Storage Sustainability:**
+-	Current setup sustainable for years at typical usage rates
+-	No immediate migration needed to cloud storage (Azure Blob Storage)
+-	Monitor storage usage quarterly to plan for future scaling needs
+-	Consider Azure Blob Storage migration when:
+  -	Storage usage exceeds 5 GB (50% capacity)
+  -	Scaling to multiple app instances
+  -	Need for geo-redundancy or CDN distribution
+
 ## 11.	Troubleshooting
 
 **11.1.	Purpose**

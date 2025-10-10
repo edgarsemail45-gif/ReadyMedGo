@@ -3141,7 +3141,8 @@ function registerSendReportRoute(app) {
 
     const levelValues = pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.map(d => Number(d.level_value)).filter(n => !isNaN(n)) : [];
     const hadSymptoms = responses && Object.values(responses).includes('Yes');
-    const anyRecent = pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.some(d => d.recentUse) : false;
+    // Only consider recent use for drugs with level_value > 0
+    const anyRecent = pickedDrugs && pickedDrugs.length > 0 ? pickedDrugs.some(d => Number(d.level_value) > 0 && d.recentUse) : false;
     const reportType = pickReportTemplate(levelValues, hadSymptoms, anyRecent);
     
     console.log('🔍 Report generation debug:', {
@@ -3794,7 +3795,8 @@ function registerSendReportRoute(app) {
         }
         
         // Update the most recent assessment record for this referral that is awaiting submission
-        await client.query(
+        // and get its ID so we can link the retest to it
+        const updateResult = await client.query(
           `UPDATE assessments SET 
             selected_drugs = $1, 
             stage = $2,
@@ -3807,7 +3809,8 @@ function registerSendReportRoute(app) {
              SELECT id FROM assessments 
              WHERE referral_id = $7 AND is_active = true
              ORDER BY created_date DESC LIMIT 1
-           )`,
+           )
+           RETURNING id`,
           [
             JSON.stringify(pickedDrugs || []),
             newStatus,
@@ -3825,6 +3828,8 @@ function registerSendReportRoute(app) {
           ]
         );
         
+        const currentAssessmentId = updateResult.rows.length > 0 ? updateResult.rows[0].id : null;
+        
         // If retest is approved (no approval needed or already approved), create new retest record
         if (shouldCreateRetestRecord) {
           // Deactivate any existing retest records for this referral
@@ -3840,13 +3845,14 @@ function registerSendReportRoute(app) {
           await client.query(
             `INSERT INTO assessments (
               referral_id, selected_drugs, created_date, submitted_date, is_active, stage, 
-              case_type, retest_date, status
-            ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'retest', $3, $4)`,
+              case_type, retest_date, status, previous_assessment_id
+            ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NULL, true, 'awaiting-submission', 'retest', $3, $4, $5)`,
             [
               referralId,
               '[]', // Empty drug data for new retest
               retestDate,
-              fitnessStatus // Use the same fitness status as the original assessment
+              fitnessStatus, // Use the same fitness status as the original assessment
+              currentAssessmentId // Link to the previous assessment
             ]
           );
           
@@ -4452,12 +4458,22 @@ app.get('/api/workerReports', async (req, res) => {
         const filePath = path.join(reportsDir, file);
         const stats = fs.statSync(filePath);
         
-        // Try to determine severity from filename or default to 'Minor'
-        let severity = 'Minor';
-        if (file.toLowerCase().includes('major')) {
-          severity = 'Major';
-        } else if (file.toLowerCase().includes('moderate')) {
-          severity = 'Moderate';
+        // Extract report type from filename (e.g., report_126_ReportType_0_13_...)
+        let severity = 'Minor'; // Default
+        const reportTypeMatch = file.match(/_(\d+)_\d{4}-\d{2}-\d{2}/);
+        if (reportTypeMatch) {
+          const reportType = parseInt(reportTypeMatch[1]);
+          // Map report types to severity based on color coding
+          if ([1, 4, 7, 10, 13].includes(reportType)) {
+            // RED reports (Consult)
+            severity = 'Major';
+          } else if ([3, 6, 9, 11, 12].includes(reportType)) {
+            // YELLOW reports (Retest)
+            severity = 'Moderate';
+          } else if ([0, 2, 5, 8].includes(reportType)) {
+            // GREEN reports (Fit)
+            severity = 'Minor';
+          }
         }
         
         return {
@@ -4999,16 +5015,18 @@ app.post('/api/reactivateWorker', async (req, res) => {
 
     let newAssessmentResult = null;
     if (!referral.can_submit || referral.used_at) {
+      // Deactivate ALL active assessments (not just retests - could be consults too)
       await client.query(
         `UPDATE assessments SET is_active = false 
-         WHERE referral_id = $1 AND case_type = 'retest' AND is_active = true`,
+         WHERE referral_id = $1 AND is_active = true`,
         [referralId]
       );
 
+      // Create a new INITIAL assessment (reset gives worker a fresh start)
       newAssessmentResult = await client.query(
         `INSERT INTO assessments (
           referral_id, selected_drugs, created_date, submitted_date, is_active, stage, case_type
-        ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NOW() AT TIME ZONE \'UTC\', true, 'awaiting-submission', 'retest')
+        ) VALUES ($1, $2, NOW() AT TIME ZONE \'UTC\', NULL, true, 'awaiting-submission', 'initial')
         RETURNING id`,
         [
           referralId,

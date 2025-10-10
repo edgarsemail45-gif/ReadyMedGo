@@ -173,7 +173,8 @@
 
 
     const levelValues = pickedDrugs.map(d => d.level_value);
-    const anyRecent = pickedDrugs.some(d => d.recentUse);
+    // Only consider recent use for drugs with level_value > 0
+    const anyRecent = pickedDrugs.some(d => d.level_value > 0 && d.recentUse);
 
     const summary = getSeveritySummary(levelValues, false, anyRecent);
     const level = summary.overallLevel;

@@ -751,13 +751,12 @@
           </label>
         </div>
         <div class="checkbox-field">
-          <label class="checkbox-label" for="smsWorker" style="opacity: 0.5; pointer-events: none;">
+          <label class="checkbox-label" for="smsWorker">
             <input 
               id="smsWorker" 
               type="checkbox" 
               bind:checked={smsWorker}
               on:change={updateCommunicationMethod}
-              disabled
             />
             <span class="checkbox-text">SMS tool to worker</span>
           </label>

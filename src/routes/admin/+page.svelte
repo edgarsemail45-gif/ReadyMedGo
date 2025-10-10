@@ -1970,10 +1970,11 @@ async function fetchCompanies() {
         <label class="input-label" for="edit-company-category">Category</label>
         <input 
           id="edit-company-category" 
-          class="input-base typo-body" 
+          class="input-base typo-body category-readonly" 
           value={activeCompany?.category || ''} 
           disabled 
           readonly
+          style="background-color: #f6f6f6 !important; color: #555 !important; cursor: not-allowed !important;"
         />
       </div>
       <div class="form-group">

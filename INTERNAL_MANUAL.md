@@ -334,3 +334,82 @@ The system supports three email authentication methods per company:
 - **Provider Admin (esmith)**: `canPickClient = false` → Logo section hidden for all companies
 - **Clean Removal**: No UI elements or notices - just clean absence of logo section
 - **Re-enablement**: Change condition back when picture merge is fixed
+
+## Generated Report Storage
+
+### Current Storage Implementation
+- **Storage Location**: Local file system in `reports/generated` folder
+- **File Format**: .docx files (Word documents)
+- **Naming Convention**: `report_{workerId}_{workerName}_{reportType}_{timestamp}.docx`
+- **Local Storage**: Reports stored on server's local disk
+- **Azure Storage**: Reports stored in App Service file system at `/home/site/wwwroot/reports/generated`
+
+### Storage Capacity
+- **Azure App Service**: 10 GB total disk space
+- **Current Usage**: ~27 MB in Azure, ~5 MB locally (as of October 2025)
+- **Average Report Size**: ~140 KB per report
+- **Capacity**: Can store approximately 73,000 reports before reaching storage limits
+- **Sustainability**: Current setup sustainable for years at typical usage rates
+
+### Report File Management
+- **Persistence**: Files survive app restarts and deployments
+- **Backup**: Included in Azure App Service automatic backups
+- **Retention**: Reports stored indefinitely unless manually deleted
+- **Access**: Reports accessible via `/api/downloadReport` and `/api/workerReports` endpoints
+
+### Viewing Azure Storage
+**Method 1 - Kudu Console (Recommended):**
+1. Azure Portal → App Service → Advanced Tools (Kudu)
+2. Debug Console → CMD or PowerShell
+3. Navigate to `/home/site/wwwroot/reports/generated`
+4. View all report files with sizes and dates
+
+**Method 2 - Check Disk Usage:**
+```bash
+df -h /home  # Shows total, used, and available storage
+du -sh /home/site/wwwroot/reports/generated  # Shows report folder size
+ls -lh /home/site/wwwroot/reports/generated  # Lists all reports with details
+```
+
+### Deleting Reports
+**Delete All Reports:**
+```bash
+rm -f /home/site/wwwroot/reports/generated/*
+```
+
+**Delete Reports for Specific Worker:**
+```bash
+rm -f /home/site/wwwroot/reports/generated/report_{workerId}_*
+```
+
+**Delete Temporary Files:**
+```bash
+rm -f /home/site/wwwroot/reports/generated/temp_*
+```
+
+**Delete Reports Older Than 30 Days:**
+```bash
+find /home/site/wwwroot/reports/generated -name "*.docx" -mtime +30 -delete
+```
+
+### Report Severity Icons
+Reports displayed in UI show severity based on report type:
+- **Minor (✓ - Green)**: Report types 0, 2, 5, 8 → Fit for Duty
+- **Moderate (— - Yellow)**: Report types 3, 6, 9, 11, 12 → Fit with Precautions
+- **Major (✕ - Red)**: Report types 1, 4, 7, 10, 13 → Unfit for Duty
+
+Severity is extracted from filename pattern and mapped to fitness status for display purposes.
+
+### Future Storage Considerations
+**When to Consider Azure Blob Storage:**
+- Scaling to multiple app instances (file sync issues)
+- Storage usage exceeds 5 GB (50% of capacity)
+- Need for geo-redundancy and CDN distribution
+- Requirement for advanced backup and retention policies
+
+**Benefits of Azure Blob Storage:**
+- Unlimited scalable storage (~$0.02/GB/month)
+- Built-in redundancy and geo-replication
+- CDN integration for faster global downloads
+- Better disaster recovery capabilities
+- Independent scaling from compute resources

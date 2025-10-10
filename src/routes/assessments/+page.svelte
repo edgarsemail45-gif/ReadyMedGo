@@ -109,7 +109,20 @@
       }
 
       const data = await res.json();
-      assessmentRecords = data;
+      
+      // Sort by submitted_date: blank first, then newest to oldest
+      assessmentRecords = data.sort((a, b) => {
+        const aDate = a.submitted_date;
+        const bDate = b.submitted_date;
+        
+        // Blank dates go to top
+        if (!aDate && !bDate) return 0;
+        if (!aDate) return -1;
+        if (!bDate) return 1;
+        
+        // Otherwise, newest first (descending)
+        return new Date(bDate).getTime() - new Date(aDate).getTime();
+      });
       
       // Apply pre-filter if specified
       if (preFilterWorkerId) {

@@ -35,10 +35,23 @@
   let showConfirmModal = false;
   let confirmMessage = '';
   let confirmCallback: (() => void) | null = null;
+  let userData: any = null;
 
   onMount(async () => {
+    await fetchUserData();
     await fetchApprovals();
   });
+  
+  async function fetchUserData() {
+    try {
+      const res = await fetch(`${BASE_URL}/api/me`, { credentials: 'include' });
+      if (res.ok) {
+        userData = await res.json();
+      }
+    } catch (err) {
+      console.error('Failed to fetch user data:', err);
+    }
+  }
 
   async function fetchApprovals() {
     isLoading = true;
@@ -110,7 +123,8 @@
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: userData?.timezone || 'UTC'
     });
   }
 

@@ -510,6 +510,33 @@ ReadyMedGo provides extensive white-labeling capabilities:
 - **Audit Logging**: Comprehensive logging of backup and recovery activities
 - **Compliance**: Backup procedures aligned with regulatory requirements
 
+#### **Generated Report Storage**
+- **Storage Location**: Azure App Service local file system at `/home/site/wwwroot/reports/generated`
+- **Storage Capacity**: 10 GB total disk space on Azure App Service
+- **Current Usage**: Approximately 7% of available storage (689 MB used, 9.4 GB available)
+- **Report Retention**: Reports stored indefinitely unless manually deleted
+- **File Persistence**: Reports survive app restarts and deployments
+- **Backup Integration**: Reports included in Azure App Service automatic backups
+
+#### **Report File Specifications**
+- **File Format**: .docx files (Microsoft Word documents)
+- **Average File Size**: ~140 KB per report
+- **Naming Convention**: `report_{workerId}_{workerName}_{reportType}_{timestamp}.docx`
+- **Storage Capacity**: Can store approximately 73,000 reports at current average size
+- **Sustainability**: Current storage solution sustainable for years at typical usage rates
+
+#### **Report Storage Management**
+- **Access Methods**: Kudu console, Azure CLI, or direct file system access via SSH
+- **Monitoring**: Storage usage monitored via Azure Portal and Kudu tools
+- **Cleanup**: Manual deletion of test reports and temporary files via Kudu console
+- **Disk Usage Commands**: `df -h /home` for total usage, `du -sh` for folder-specific sizes
+
+#### **Future Scalability Considerations**
+- **Current Solution**: Local file system adequate for current scale and usage patterns
+- **Migration Trigger**: Consider Azure Blob Storage when usage exceeds 5 GB or multi-instance scaling needed
+- **Blob Storage Benefits**: Unlimited storage (~$0.02/GB/month), geo-redundancy, CDN integration
+- **Migration Path**: Straightforward migration to Azure Blob Storage using `@azure/storage-blob` package
+
 ## Hosting
 
 ### 1. Please provide documentation on the hosted solution and the self hosted solution

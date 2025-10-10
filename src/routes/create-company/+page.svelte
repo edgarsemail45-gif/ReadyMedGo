@@ -201,18 +201,28 @@
       
       <div class="form-group">
         <label class="typo-body">Category</label>
-        <select 
-          class="input-base typo-body" 
-          bind:value={selectedCategory}
-          disabled={isProviderAdmin}
-          required
-        >
-          <option value="client" selected={isProviderAdmin}>Client</option>
-          {#if isPlatformAdmin}
-            <option value="provider">Provider</option>
-            <option value="platform">Platform</option>
-          {/if}
-        </select>
+        {#if isProviderAdmin}
+          <input 
+            class="input-base typo-body" 
+            value="client"
+            disabled
+            readonly
+            required
+            style="background-color: #f6f6f6 !important; color: #555 !important; cursor: not-allowed !important;"
+          />
+        {:else}
+          <select 
+            class="input-base typo-body" 
+            bind:value={selectedCategory}
+            required
+          >
+            <option value="client">Client</option>
+            {#if isPlatformAdmin}
+              <option value="provider">Provider</option>
+              <option value="platform">Platform</option>
+            {/if}
+          </select>
+        {/if}
       </div>
       
       <div class="form-group">
@@ -248,7 +258,6 @@
       </div>
       
       <div class="form-group">
-        <label class="typo-body">Company Settings</label>
         <div class="checkbox-field">
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={approvalRequiredForRetest} />
@@ -412,10 +421,16 @@
     font-style: italic;
   }
   
-  input[disabled], select[disabled] {
-    background-color: #f6f6f6;
-    color: #555;
-    cursor: not-allowed;
+  input[readonly] {
+    background-color: #f6f6f6 !important;
+    color: #555 !important;
+    border: 1px solid #ccc !important;
+  }
+
+  select[readonly] {
+    background-color: #f6f6f6 !important;
+    color: #555 !important;
+    border: 1px solid #ccc !important;
   }
   
   .checkbox-field {

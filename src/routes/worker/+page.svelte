@@ -15,6 +15,7 @@
   let loading = true;
   let worker: any = null;
   let assessments: any[] = [];
+  let generatedReports: any[] = [];
   let error = '';
 
   // Modal states
@@ -57,6 +58,15 @@
       const allAssessments = await assessmentsRes.json();
       // Filter assessments for this specific worker
       assessments = allAssessments.filter(assessment => assessment.referral_id === parseInt(workerId));
+      
+      // Load generated reports
+      const reportsRes = await fetch(`${BASE_URL}/api/workerReports?workerId=${workerId}`, {
+        credentials: 'include'
+      });
+      
+      if (reportsRes.ok) {
+        generatedReports = await reportsRes.json();
+      }
       
     } catch (err) {
       console.error('Error loading worker data:', err);
@@ -304,6 +314,57 @@
         </div>
       </div>
 
+      <!-- Generated Reports Section -->
+      <div class="reports-section">
+        <h2 class="section-title">Generated Reports</h2>
+        
+        {#if generatedReports.length > 0}
+          <div class="reports-grid">
+            {#each generatedReports as report}
+              <div class="report-card">
+                <div class="report-icon {report.severity.toLowerCase()}">
+                  {#if report.severity === 'Minor'}
+                    ✓
+                  {:else if report.severity === 'Moderate'}
+                    —
+                  {:else if report.severity === 'Major'}
+                    ✕
+                  {:else}
+                    ?
+                  {/if}
+                </div>
+                <div class="report-details">
+                  <div class="report-date">{formatDateOnly(report.created_at)}</div>
+                  <div class="report-type-label">
+                    {#if report.severity === 'Minor'}
+                      Fit for Duty
+                    {:else if report.severity === 'Moderate'}
+                      Fit with Precautions
+                    {:else if report.severity === 'Major'}
+                      Unfit for Duty
+                    {:else}
+                      Unknown Status
+                    {/if}
+                  </div>
+                </div>
+                <a 
+                  class="button small download-button" 
+                  href={`${BASE_URL}${report.download_url}`} 
+                  target="_blank" 
+                  rel="noopener"
+                >
+                  Download
+                </a>
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <div class="no-reports">
+            <p>No reports generated yet.</p>
+          </div>
+        {/if}
+      </div>
+
       <!-- Assessments Section -->
       <div class="assessments-section">
         <h2 class="section-title">Assessment History</h2>
@@ -460,6 +521,13 @@
     padding: 8px 0;
   }
 
+  .reports-section {
+    margin-top: 30px;
+    margin-bottom: 40px;
+    padding-bottom: 30px;
+    border-bottom: 2px solid #e9ecef;
+  }
+
   .assessments-section {
     margin-top: 30px;
   }
@@ -469,6 +537,84 @@
     font-weight: 600;
     color: #2c3e50;
     margin: 0 0 25px 0;
+  }
+
+  .reports-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+  }
+
+  .report-card {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 20px;
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    transition: all 0.2s;
+  }
+
+  .report-card:hover {
+    background: #e9ecef;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+
+  .report-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    font-weight: bold;
+    flex-shrink: 0;
+  }
+
+  .report-icon.minor {
+    background: #d4edda;
+    color: #28a745;
+  }
+
+  .report-icon.moderate {
+    background: #fff3cd;
+    color: #ffc107;
+  }
+
+  .report-icon.major {
+    background: #f8d7da;
+    color: #dc3545;
+  }
+
+  .report-details {
+    flex: 1;
+  }
+
+  .report-date {
+    font-weight: 600;
+    color: #2c3e50;
+    font-size: 1rem;
+    margin-bottom: 4px;
+  }
+
+  .report-type-label {
+    font-size: 0.85rem;
+    color: #6c757d;
+  }
+
+  .download-button {
+    flex-shrink: 0;
+    text-decoration: none;
+  }
+
+  .no-reports {
+    text-align: center;
+    padding: 40px;
+    color: #6c757d;
+    font-style: italic;
   }
 
   .assessments-table-container {
