@@ -21,3 +21,9 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Ignore build artefacts and dependencies
+dist/
+build/
+node_modules/
+.svelte-kit/
