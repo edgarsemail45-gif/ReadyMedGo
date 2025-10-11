@@ -296,7 +296,7 @@
       <h2 class="typo-subtitle pb-5">Invoice Settings</h2>
       
       <div class="form-grid">
-        <div class="form-group">
+        <div class="form-group full-width">
           <label>Client</label>
           <select bind:value={selectedCompany} class="input-base">
             <option value="">Select a client</option>
@@ -316,7 +316,7 @@
           <input type="date" bind:value={endDate} class="input-base" />
         </div>
 
-        <div class="form-group">
+        <div class="form-group full-width">
           <label>Specific Clients (Optional)</label>
           <select multiple bind:value={selectedClients} class="input-base">
             {#each getClientOptions() as client}
@@ -326,7 +326,7 @@
           <small>Leave empty to include all clients for this company</small>
         </div>
 
-        <div class="form-group">
+        <div class="form-group full-width">
           <label>Invoice Type</label>
           <div class="radio-group">
             <label class="radio-option">
@@ -519,6 +519,10 @@
 
   .form-group {
     margin-bottom: 1rem;
+  }
+
+  .form-group.full-width {
+    grid-column: 1 / -1;
   }
 
   .form-group label {
@@ -767,5 +771,61 @@
   .invoice-type-badge.itemised {
     background-color: #fff3cd;
     color: #856404;
+  }
+
+  /* Mobile Responsiveness */
+  @media (max-width: 768px) {
+    .form-grid {
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+    }
+
+    .form-group.full-width {
+      grid-column: 1;
+    }
+
+    .form-actions {
+      flex-direction: column;
+    }
+
+    .form-actions .button {
+      width: 100%;
+    }
+
+    .preview-summary {
+      grid-template-columns: 1fr;
+    }
+
+    .history-table {
+      font-size: 0.85rem;
+    }
+
+    .history-table th,
+    .history-table td {
+      padding: 0.5rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .card {
+      padding: 1rem;
+    }
+
+    .form-grid {
+      gap: 0.5rem;
+    }
+
+    .form-group label {
+      font-size: 0.9rem;
+    }
+
+    .history-table {
+      font-size: 0.75rem;
+    }
+
+    .history-table th,
+    .history-table td {
+      padding: 0.375rem;
+    }
   }
 </style> 

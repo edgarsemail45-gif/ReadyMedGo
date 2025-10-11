@@ -311,8 +311,16 @@
     justify-content: center;
   }
 
+  .checkbox-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .checkbox-label input[type="checkbox"] {
     margin: 0;
+    margin-top: 0.125rem;
+    flex-shrink: 0;
     width: 22px;
     height: 22px;
     cursor: pointer;
@@ -346,6 +354,7 @@
     font-size: 1.2rem;
     padding: 1.25rem 2.5rem;
     min-width: 300px;
+    min-height: 60px;
     border-radius: 8px;
     font-weight: 600;
     background: var(--color-primary, #007bff);
@@ -451,10 +460,11 @@
     .action-buttons .button {
       width: 100%;
       max-width: 100%;
-      padding: 1.25rem 1.5rem;
-      font-size: 1.1rem;
+      padding: 1.5rem 1.75rem;
+      font-size: 1.2rem;
       border-radius: 8px;
       min-width: auto;
+      min-height: 70px;
       font-weight: 600;
     }
 
@@ -540,9 +550,10 @@
     }
 
     .action-buttons .button {
-      padding: 1rem 1.25rem;
-      font-size: 1rem;
+      padding: 1.25rem 1.5rem;
+      font-size: 1.1rem;
       font-weight: 600;
+      min-height: 65px;
     }
 
     .error-message {

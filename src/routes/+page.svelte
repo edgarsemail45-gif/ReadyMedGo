@@ -506,12 +506,14 @@
 
     .container {
       padding: 0.75rem;
-      min-height: calc(100vh - 120px);
+      min-height: calc(100vh - 180px);
+      padding-bottom: 8rem;
+      overflow-y: auto;
     }
 
     .card-wrapper {
       height: auto;
-      min-height: 60vh;
+      min-height: auto;
       padding: 0.75rem 0;
     }
 
@@ -520,19 +522,22 @@
       width: 100%;
       max-width: 100%;
       margin: 0;
+      max-height: calc(100vh - 250px);
+      overflow-y: auto;
     }
 
     .login-card .button {
       width: 100%;
       max-width: 300px;
-      padding: 0.75rem 1rem;
-      font-size: 1rem;
-      margin: 0.5rem auto;
+      padding: 1rem 1.5rem;
+      font-size: 1.1rem;
+      margin: 1rem auto;
       display: block;
+      min-height: 50px;
     }
 
     .divider {
-      margin: 1.5rem auto;
+      margin: 2rem auto;
       width: 80%;
     }
 
@@ -540,8 +545,8 @@
       width: 100%;
       max-width: 300px;
       font-size: 16px;
-      padding: 0.75rem;
-      margin: 0.5rem auto;
+      padding: 0.875rem;
+      margin: 1.25rem auto;
       display: block;
     }
 
@@ -567,26 +572,27 @@
   .form-buttons {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.5rem;
     align-items: center;
+    margin-top: 1rem;
   }
 
     .fallback-fields h2 {
-      font-size: 1.25rem;
-      margin-bottom: 1.5rem;
+      font-size: 1.1rem;
+      margin-bottom: 1rem;
       text-align: center;
     }
 
     .fallback-fields .input-label {
       display: block;
       text-align: left;
-      margin-bottom: 0.5rem;
+      margin-bottom: 0.25rem;
       font-weight: 500;
-      font-size: 0.95rem;
+      font-size: 0.85rem;
     }
 
     .fallback-fields {
-      padding: 1.5rem 0;
+      padding: 1rem 0.5rem;
     }
 
     .fallback-fields input,
@@ -595,18 +601,18 @@
       max-width: 100%;
       margin-bottom: 0;
       font-size: 16px;
-      padding: 0.75rem;
+      padding: 0.5rem;
       border-radius: 6px;
     }
 
     /* Mobile: Stack columns vertically */
     .form-grid {
       flex-direction: column;
-      gap: 0.5rem;
+      gap: 0.25rem;
     }
     
     .form-column {
-      gap: 0.75rem;
+      gap: 0.5rem;
     }
 
     .site-edit-container {
@@ -630,10 +636,12 @@
     .fallback-fields .button {
       width: 100%;
       max-width: 100%;
-      padding: 0.875rem 1rem;
-      font-size: 1rem;
-      margin: 0.5rem 0;
-      border-radius: 6px;
+      padding: 1.25rem 1.5rem;
+      font-size: 1.15rem;
+      margin: 0.75rem 0;
+      border-radius: 8px;
+      min-height: 60px;
+      font-weight: 600;
     }
 
     .cancel-button {
@@ -684,6 +692,8 @@
 
     .container {
       padding: 0.5rem;
+      padding-bottom: 8rem;
+      overflow-y: auto;
     }
 
     .card-wrapper {
@@ -692,33 +702,43 @@
 
     .login-card {
       padding: 1rem;
+      max-height: calc(100vh - 250px);
+      overflow-y: auto;
     }
 
     .login-card .button {
-      padding: 0.75rem 0.875rem;
-      font-size: 0.95rem;
+      padding: 1rem 1.25rem;
+      font-size: 1.05rem;
       max-width: 280px;
+      min-height: 50px;
+      margin: 1rem auto;
     }
 
     .access-input {
-      padding: 0.75rem;
+      padding: 0.875rem;
       max-width: 280px;
+      margin: 1.25rem auto;
+    }
+    
+    .divider {
+      margin: 2rem auto;
     }
 
     .fallback-fields h2 {
-      font-size: 1.1rem;
-      margin-bottom: 1.25rem;
+      font-size: 1rem;
+      margin-bottom: 0.75rem;
     }
 
     .fallback-fields .input-label {
-      font-size: 0.9rem;
+      font-size: 0.8rem;
+      margin-bottom: 0.2rem;
     }
 
     .fallback-fields input,
     .fallback-fields select {
-      padding: 0.75rem;
+      padding: 0.5rem;
       font-size: 16px;
-      margin-bottom: 0.75rem;
+      margin-bottom: 0;
     }
 
     .suggestion-item {
@@ -727,9 +747,19 @@
     }
 
     .fallback-fields .button {
-      padding: 0.75rem 0.875rem;
-      font-size: 0.95rem;
-      margin: 0.5rem 0;
+      padding: 1.25rem 1.5rem;
+      font-size: 1.1rem;
+      margin: 0.75rem 0;
+      min-height: 58px;
+      font-weight: 600;
+    }
+    
+    .form-column {
+      gap: 0.4rem;
+    }
+    
+    .form-grid {
+      gap: 0.2rem;
     }
 
     .redirecting-message {

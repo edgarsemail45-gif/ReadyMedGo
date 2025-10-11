@@ -219,10 +219,10 @@
           </button>
           {#if selectedRecords.size > 0}
             <button class="button small success" on:click={() => markSelectedAsCompleted(true)}>
-              Mark as Completed
+              Mark as Actioned
             </button>
             <button class="button small warning" on:click={() => markSelectedAsCompleted(false)}>
-              Mark as Uncompleted
+              Mark as Unactioned
             </button>
           {/if}
         </div>
@@ -294,7 +294,7 @@
             <td class="typo-body">{new Date(e.submitted_at).toLocaleString()}</td>
             <td class="typo-body">
               <span class="status-badge {e.completed ? 'completed' : 'pending'}">
-                {e.completed ? 'Completed' : 'Pending'}
+                {e.completed ? 'Actioned' : 'Pending'}
               </span>
             </td>
           </tr>
@@ -323,12 +323,65 @@
    </div>
  {/if}
 <style>
+  /* Match dashboard table styling */
   .table-container {
     max-height: 60vh;
     overflow-y: auto;
     overflow-x: auto;
     border: 1px solid #ddd;
     border-radius: 8px;
+    width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* Set table to fixed width for proper column sizing - match dashboard */
+  .employer-table {
+    width: 1200px !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    font-size: 0.75rem !important;
+  }
+
+  /* Override typo-body class for table body cells - match dashboard */
+  .employer-table td.typo-body {
+    font-size: 0.75rem !important;
+  }
+
+  /* Table header styling - match dashboard */
+  .employer-table th {
+    padding: 6px 4px !important;
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
+    text-align: left;
+    white-space: normal !important;
+    word-wrap: break-word !important;
+    hyphens: auto !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Override typo-body class for table headers - match dashboard */
+  .employer-table th.typo-body {
+    font-size: 0.7rem !important;
+  }
+
+  /* Table body cell styling - match dashboard */
+  .employer-table td {
+    padding: 6px 6px !important;
+    white-space: nowrap !important;
+    text-align: left;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Row height constraints - match dashboard */
+  .employer-table tbody tr {
+    min-height: 50px !important;
+    max-height: 50px !important;
+    height: 50px !important;
   }
 
   /* Custom scrollbar styling */
@@ -430,11 +483,64 @@
     background-color: #e0a800;
   }
 
+  /* Column widths for enquiries table */
+  .employer-table th:nth-child(1),
+  .employer-table td:nth-child(1) {
+    width: 50px;
+    text-align: center;
+  }
+
+  .employer-table th:nth-child(2),
+  .employer-table td:nth-child(2) {
+    width: 60px;
+  }
+
+  .employer-table th:nth-child(3),
+  .employer-table td:nth-child(3) {
+    width: 120px;
+  }
+
+  .employer-table th:nth-child(4),
+  .employer-table td:nth-child(4) {
+    width: 150px;
+  }
+
+  .employer-table th:nth-child(5),
+  .employer-table td:nth-child(5) {
+    width: 100px;
+  }
+
+  .employer-table th:nth-child(6),
+  .employer-table td:nth-child(6) {
+    width: 120px;
+  }
+
+  .employer-table th:nth-child(7),
+  .employer-table td:nth-child(7) {
+    width: 100px;
+  }
+
+  .employer-table th:nth-child(8),
+  .employer-table td:nth-child(8) {
+    width: 250px;
+  }
+
+  .employer-table th:nth-child(9),
+  .employer-table td:nth-child(9) {
+    width: 150px;
+  }
+
+  .employer-table th:nth-child(10),
+  .employer-table td:nth-child(10) {
+    width: 100px;
+    text-align: center;
+  }
+
   /* Status badge styling */
   .status-badge {
     padding: 0.25rem 0.5rem;
     border-radius: 4px;
-    font-size: 0.875rem;
+    font-size: 0.7rem;
     font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -484,6 +590,58 @@
     display: flex;
     justify-content: center;
     gap: 1rem;
+  }
+
+  /* Responsive table adjustments - match dashboard */
+  @media (max-width: 1300px) {
+    .table-container {
+      width: 95vw !important;
+      max-width: 95vw !important;
+    }
+    
+    .employer-table {
+      width: 95vw !important;
+      font-size: 0.7rem !important;
+    }
+    
+    .employer-table th {
+      font-size: 0.7rem !important;
+    }
+    
+    .employer-table th.typo-body {
+      font-size: 0.7rem !important;
+    }
+  }
+
+  /* Mobile responsiveness */
+  @media (max-width: 768px) {
+    .selection-controls {
+      flex-direction: column;
+      gap: 1rem;
+      align-items: stretch;
+    }
+
+    .selection-actions {
+      flex-direction: column;
+    }
+
+    .selection-actions .button {
+      width: 100%;
+    }
+
+    .table-container {
+      font-size: 0.65rem;
+    }
+
+    .employer-table {
+      font-size: 0.65rem !important;
+    }
+
+    .employer-table th,
+    .employer-table td {
+      padding: 4px 2px !important;
+      font-size: 0.65rem !important;
+    }
   }
 </style>
 

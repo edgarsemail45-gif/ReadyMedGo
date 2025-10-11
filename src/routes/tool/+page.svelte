@@ -623,7 +623,7 @@
   .submit-section {
     position: sticky;
     bottom: 0;
-    background: var(--color-background, white);
+    background: #fafafa;
     padding: 1.5rem 0;
     margin-top: 2rem;
     border-top: 1px solid var(--color-border, #e5e7eb);
@@ -693,9 +693,9 @@
     }
 
     .search-container {
-      margin: 0 0 1rem 0;
-      width: 100%;
-      max-width: 100%;
+      margin: 0 1rem 1rem 1rem;
+      width: calc(100% - 2rem);
+      max-width: calc(100% - 2rem);
       box-sizing: border-box;
     }
 

@@ -2,7 +2,7 @@
   // You can add any necessary script logic here if needed.
 </script>
 
-<div class="form-screen">
+<div class="form-screen release-notes-screen">
   <div class="card form-card">
     <h2 class="typo-subtitle">Release Notes</h2>
     <div class="typo-body">
@@ -92,4 +92,28 @@
       </div>
     </div>
   </div>
-</div> 
+</div>
+
+<style>
+  /* Release notes specific mobile styling */
+  .release-notes-screen {
+    padding-bottom: 8rem;
+  }
+
+  @media (max-width: 768px) {
+    .release-notes-screen {
+      padding: 6rem 1rem 10rem;
+      min-height: calc(100vh - 80px);
+    }
+
+    .release-notes-screen .form-card {
+      margin-bottom: 2rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .release-notes-screen {
+      padding: 5rem 0.5rem 10rem;
+    }
+  }
+</style> 
