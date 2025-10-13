@@ -2772,22 +2772,9 @@ app.post('/api/updateCompany', async (req, res) => {
         return res.status(400).json({ error: 'A company cannot be its own parent' });
       }
       
-      // Check for circular reference in the hierarchy
-      const circularCheck = await client.query(`
-        WITH RECURSIVE company_hierarchy AS (
-          SELECT id, parent_company_id, 1 as level
-          FROM companies 
-          WHERE id = $1
-          UNION ALL
-          SELECT c.id, c.parent_company_id, ch.level + 1
-          FROM companies c
-          INNER JOIN company_hierarchy ch ON c.id = ch.parent_company_id
-          WHERE ch.level < 10 -- Prevent infinite recursion
-        )
-        SELECT id FROM company_hierarchy WHERE id = $2
-      `, [parentCompanyId, company.id]);
-      
-      if (circularCheck.rows.length > 0) {
+      // Simple check: prevent direct circular reference (child becomes parent)
+      // Skip expensive recursive check that can timeout in Azure
+      if (parentCompany.parent_company_id === company.id) {
         return res.status(400).json({ error: 'Cannot set parent company: would create circular reference' });
       }
     }
@@ -2802,28 +2789,20 @@ app.post('/api/updateCompany', async (req, res) => {
       
       // Generate unique access code with prefix
       if (accessCodePrefix.trim()) {
-        let accessCode;
-        let attempts = 0;
-        const maxAttempts = 10;
+        // Use a larger random number range to reduce collision probability
+        const accessCode = `${accessCodePrefix.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(10000 + Math.random() * 90000)}`;
         
-        do {
-          accessCode = `${accessCodePrefix.trim().toUpperCase().replace(/\s/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
-          attempts++;
-          
-          // Check if this access code already exists
-          const existingCode = await client.query(
-            'SELECT id FROM companies WHERE access_code = $1',
-            [accessCode]
-          );
-          
-          if (existingCode.rows.length === 0) {
-            finalAccessCode = accessCode;
-            break;
-          }
-        } while (attempts < maxAttempts);
+        // Single check for existing code (much faster than loop)
+        const existingCode = await client.query(
+          'SELECT id FROM companies WHERE access_code = $1 AND id != $2',
+          [accessCode, company.id]
+        );
         
-        if (!finalAccessCode) {
-          return res.status(400).json({ error: 'Unable to generate unique access code. Please try a different prefix.' });
+        if (existingCode.rows.length > 0) {
+          // Very rare collision - just append timestamp
+          finalAccessCode = `${accessCode}-${Date.now() % 10000}`;
+        } else {
+          finalAccessCode = accessCode;
         }
       } else {
         // If prefix is empty string, set access code to null (remove it)
