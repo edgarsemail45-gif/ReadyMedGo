@@ -142,7 +142,6 @@
       </div>
 
       <div class="consent-section">
-        <h3 class="typo-subtitle">Assessment Scope</h3>
         <p class="typo-body">
           This assessment will evaluate:
         </p>
@@ -155,7 +154,6 @@
       </div>
 
       <div class="consent-section">
-        <h3 class="typo-subtitle">Declaration & Authority to Release Medical Information</h3>
         <div class="consent-paragraphs">
           <p class="typo-body">
             I authorise <strong>{#if isClient && $workerBrandingStore.branding?.providerInfo?.providerName}{$workerBrandingStore.branding.providerInfo.providerName}{:else}ReadyMedGo{/if}</strong> to collect and process my medication information for this assessment.
@@ -174,14 +172,11 @@
 
       <div class="consent-checkbox">
         <label class="checkbox-label">
-          <div class="checkbox-container">
-            <input
-              type="checkbox"
-              bind:checked={hasConsented}
-              on:change={handleConsentChange}
-            />
-            <span class="checkmark"></span>
-          </div>
+          <input
+            type="checkbox"
+            bind:checked={hasConsented}
+            on:change={handleConsentChange}
+          />
           <span class="checkbox-text">
             I have read and understood this consent form. I consent to proceed with the medication assessment.
           </span>
@@ -199,7 +194,7 @@
           disabled={!hasConsented || isSubmitting}
           on:click={proceedToTool}
         >
-          {isSubmitting ? 'Processing...' : 'I Agree - Proceed to Assessment'}
+          {isSubmitting ? 'Processing...' : 'Proceed to Assessment'}
         </button>
       </div>
     </div>
@@ -234,7 +229,7 @@
   }
 
   .consent-intro p {
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     line-height: 1.5;
     color: #444;
     text-align: left;
@@ -272,7 +267,7 @@
     line-height: 1.5;
     color: #444;
     text-align: left;
-    font-size: 0.85rem;
+    font-size: 0.95rem;
   }
 
   .consent-list {
@@ -282,9 +277,9 @@
 
   .consent-list li {
     margin-bottom: 0.5rem;
-    line-height: 1.4;
+    line-height: 1.5;
     color: #444;
-    font-size: 0.85rem;
+    font-size: 0.95rem;
   }
 
   .consent-checkbox {
@@ -300,29 +295,16 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.25rem;
+    gap: 0.75rem;
     cursor: pointer;
     width: 100%;
   }
 
-  .checkbox-container {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .checkbox-container {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
   .checkbox-label input[type="checkbox"] {
     margin: 0;
-    margin-top: 0.125rem;
     flex-shrink: 0;
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     cursor: pointer;
     accent-color: var(--color-primary, #007bff);
   }
@@ -330,10 +312,10 @@
   .checkbox-text {
     color: #333;
     font-size: 0.95rem;
-    line-height: 1.6;
+    line-height: 1.5;
     text-align: center;
     max-width: 100%;
-    font-weight: 500;
+    font-weight: 400;
     padding: 0 0.5rem;
   }
 
@@ -418,7 +400,8 @@
 
     .consent-paragraphs p {
       margin-bottom: 0.75rem;
-      line-height: 1.4;
+      line-height: 1.5;
+      font-size: 0.95rem;
     }
 
     .consent-list {
@@ -428,7 +411,8 @@
 
     .consent-list li {
       margin-bottom: 0.5rem;
-      line-height: 1.3;
+      line-height: 1.5;
+      font-size: 0.95rem;
     }
 
     .consent-checkbox {
@@ -438,19 +422,19 @@
     }
 
     .checkbox-label {
-      gap: 0.75rem;
+      gap: 1rem;
     }
 
     .checkbox-label input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
+      width: 28px;
+      height: 28px;
     }
 
     .checkbox-text {
-      font-size: 0.85rem;
-      line-height: 1.4;
+      font-size: 0.95rem;
+      line-height: 1.5;
       padding: 0 0.5rem;
-      font-weight: 500;
+      font-weight: 400;
     }
 
     .action-buttons {
@@ -458,14 +442,16 @@
     }
 
     .action-buttons .button {
-      width: 100%;
-      max-width: 100%;
-      padding: 1.5rem 1.75rem;
-      font-size: 1.2rem;
-      border-radius: 8px;
-      min-width: auto;
-      min-height: 70px;
-      font-weight: 600;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.5rem 2rem !important;
+      font-size: 1.3rem !important;
+      border-radius: 8px !important;
+      min-width: auto !important;
+      min-height: 70px !important;
+      height: 70px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
 
     .error-message {
@@ -511,8 +497,8 @@
 
     .consent-paragraphs p {
       margin-bottom: 0.5rem;
-      font-size: 0.8rem;
-      line-height: 1.3;
+      font-size: 0.95rem;
+      line-height: 1.5;
     }
 
     .consent-list {
@@ -522,7 +508,8 @@
 
     .consent-list li {
       margin-bottom: 0.375rem;
-      font-size: 0.8rem;
+      font-size: 0.95rem;
+      line-height: 1.5;
     }
 
     .consent-checkbox {
@@ -535,14 +522,15 @@
     }
 
     .checkbox-label input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
+      width: 26px;
+      height: 26px;
     }
 
     .checkbox-text {
-      font-size: 0.8rem;
+      font-size: 0.95rem;
       padding: 0 0.25rem;
-      font-weight: 500;
+      font-weight: 400;
+      line-height: 1.5;
     }
 
     .action-buttons {
@@ -550,10 +538,14 @@
     }
 
     .action-buttons .button {
-      padding: 1.25rem 1.5rem;
-      font-size: 1.1rem;
-      font-weight: 600;
-      min-height: 65px;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.5rem 1.75rem !important;
+      font-size: 1.2rem !important;
+      font-weight: 600 !important;
+      min-height: 68px !important;
+      height: 68px !important;
+      line-height: 1.2 !important;
     }
 
     .error-message {

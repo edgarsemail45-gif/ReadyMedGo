@@ -157,6 +157,39 @@
     font-style: italic;
   }
 
+  /* Desktop question row - larger font and spacing */
+  .question-row > span {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-size: 1.1rem !important;
+  }
+
+  /* Desktop radio button labels - larger font */
+  .question-row label {
+    font-size: 1.05rem !important;
+  }
+
+  /* Desktop radio buttons - larger size */
+  .question-row label input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+  }
+
+  /* Desktop submit button styling */
+  .center-button {
+    width: 100% !important;
+    padding: 1.5rem 2rem !important;
+    font-size: 16px !important;
+    border-radius: 8px !important;
+    margin-top: 2rem !important;
+    margin-bottom: 2rem !important;
+    font-weight: 600 !important;
+    min-height: 70px !important;
+    height: 70px !important;
+    line-height: 1.2 !important;
+  }
+
   /* Mobile Responsiveness */
   @media (max-width: 768px) {
     .form-screen {
@@ -230,13 +263,16 @@
     }
 
     .center-button {
-      width: 100%;
-      padding: 1.25rem 1.5rem;
-      font-size: 1.1rem;
-      border-radius: 8px;
-      margin-top: 2rem;
-      margin-bottom: 2rem;
-      font-weight: 600;
+      width: 100% !important;
+      padding: 1.5rem 2rem !important;
+      font-size: 16px !important;
+      border-radius: 8px !important;
+      margin-top: 2rem !important;
+      margin-bottom: 2rem !important;
+      font-weight: 600 !important;
+      min-height: 70px !important;
+      height: 70px !important;
+      line-height: 1.2 !important;
     }
 
     .submitting-note {
@@ -286,10 +322,13 @@
     }
 
     .center-button {
-      padding: 1rem 1.25rem;
-      font-size: 1rem;
-      margin-bottom: 1.5rem;
-      font-weight: 600;
+      padding: 1rem 1rem !important;
+      font-size: 20px !important;
+      margin-bottom: 1.5rem !important;
+      font-weight: 600 !important;
+      min-height: 68px !important;
+      height: 68px !important;
+      line-height: 1.2 !important;
     }
   }
 </style>
@@ -300,7 +339,7 @@
     <WorkerBranding accessCode={sessionStorage.getItem('accessCode')} baseUrl={BASE_URL} />
     
     <div class="card form-card">
-      <h2 class="typo-title">Questionnaire</h2>
+      
       <h2 class="subtitle typo-subtitle">
         In the past two weeks, have you experienced:
       </h2>

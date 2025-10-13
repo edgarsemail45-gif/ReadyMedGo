@@ -284,7 +284,6 @@
 <!-- CONTENT -->
 <div class="content-container">
   <div class="employer-panel">
-    <h2 class="typo-subtitle pb-5">Generate Xero Invoice</h2>
 
     {#if loading}
       <div class="loading">
@@ -293,7 +292,7 @@
     {:else}
     <!-- Invoice Generation Form -->
     <div class="card">
-      <h2 class="typo-subtitle pb-5">Invoice Settings</h2>
+      <h2 class="typo-subtitle pb-5">Invoice Generation</h2>
       
       <div class="form-grid">
         <div class="form-group full-width">

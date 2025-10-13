@@ -74,7 +74,7 @@
 </div>
 
 <style>
-  /* Container styles matching the createaccount page */
+  /* Container styles matching the create-user page */
   .container {
     max-width: 500px;
     margin: 50px auto;

@@ -5,14 +5,32 @@
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
   const tableOptions = [
+    'approvals',
+    'assessments',
+    'audit_trail',
+    'branding_settings',
     'brands',
+    'companies',
+    'company_hierarchy',
     'drugs',
     'drugs_not_found',
+    'enquiries',
     'generics',
-    'assessments',
     'interactions',
+    'invoice_details',
+    'invoice_generation_history',
+    'oauth_app_config',
+    'oauth_credentials',
+    'password_resets',
+    'provider_clients',
+    'provider_logos',
     'referrals',
-    'users'
+    'sites',
+    'sms_settings',
+    'smtp_settings',
+    'users',
+    'xero_config',
+    'xero_contact_mapping'
   ];
 
   let selectedTable = 'drugs';

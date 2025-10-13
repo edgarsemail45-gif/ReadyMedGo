@@ -779,11 +779,11 @@ async function loadAccessCode() {
         // Show appropriate success message
         let successMessage = 'Worker link sent';
         if (resData.emailSent && resData.smsSent) {
-          successMessage = `Worker link sent via email and SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
+          successMessage = `Worker link sent via email and SMS to <span style="font-weight: 700;">${resendEmployee.first_name} ${resendEmployee.last_name}</span>`;
         } else if (resData.emailSent) {
-          successMessage = `Worker link sent via email to **${resendEmployee.first_name} ${resendEmployee.last_name}** (${resendEmployee.email})`;
+          successMessage = `Worker link sent via email to <span style="font-weight: 700;">${resendEmployee.first_name} ${resendEmployee.last_name}</span> (${resendEmployee.email})`;
         } else if (resData.smsSent) {
-          successMessage = `Worker link sent via SMS to **${resendEmployee.first_name} ${resendEmployee.last_name}**`;
+          successMessage = `Worker link sent via SMS to <span style="font-weight: 700;">${resendEmployee.first_name} ${resendEmployee.last_name}</span>`;
         } else {
           successMessage = 'Worker link sent (communication not sent - check configuration)';
         }
@@ -1999,10 +1999,9 @@ async function fetchWorkersWithAssessments() {
 
 <!-- Alert Modal -->
 {#if showAlertModal}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
-      <h3>Notification</h3>
-      <p>{alertMessage}</p>
+  <div class="modal-backdrop alert-modal-backdrop" in:fade out:fade>
+    <div class="card modal-window alert-modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+      <p>{@html alertMessage}</p>
       <div class="modal-buttons">
         <button class="button small" on:click={() => showAlertModal = false}>OK</button>
       </div>
@@ -2012,8 +2011,8 @@ async function fetchWorkersWithAssessments() {
 
 <!-- Confirm Modal -->
 {#if showConfirmModal}
-  <div class="modal-backdrop" in:fade out:fade>
-    <div class="card modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
+  <div class="modal-backdrop alert-modal-backdrop" in:fade out:fade>
+    <div class="card modal-window alert-modal-window typo-body" in:fly={{ x: 100, duration: 300 }} out:fly={{ x: 100, duration: 300 }}>
       <h3>Confirm Action</h3>
       <p>{confirmMessage}</p>
       <div class="modal-buttons">
@@ -3353,6 +3352,27 @@ async function fetchWorkersWithAssessments() {
 
   .checkbox-label.disabled .checkbox-text {
     color: #999;
+  }
+
+  /* Alert modal higher z-index to appear above other modals */
+  .alert-modal-backdrop {
+    z-index: 2000 !important;
+  }
+
+  .alert-modal-window {
+    z-index: 2001 !important;
+  }
+
+  /* Ensure strong tags work in modal despite typo-body font shorthand */
+  .alert-modal-window p strong,
+  .alert-modal-window p b {
+    font-weight: 700 !important;
+    font-family: inherit;
+  }
+  
+  /* Override typo-body on modal paragraph to allow strong tags */
+  .alert-modal-window p {
+    font-weight: 400;
   }
 
 </style>

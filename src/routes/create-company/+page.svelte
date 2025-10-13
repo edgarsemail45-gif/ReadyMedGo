@@ -7,7 +7,7 @@
   const BASE_URL = import.meta.env.VITE_API_URL ?? '';
   let companyName = '';
   $: preset = $page.url.searchParams.get('name');
-  $: from = $page.url.searchParams.get('from') ?? '/createaccount';
+  $: from = $page.url.searchParams.get('from') ?? '/create-user';
   if (preset && !companyName) companyName = preset;
 
   // Modal state
@@ -201,28 +201,18 @@
       
       <div class="form-group">
         <label class="typo-body">Category</label>
-        {#if isProviderAdmin}
-          <input 
-            class="input-base typo-body" 
-            value="client"
-            disabled
-            readonly
-            required
-            style="background-color: #f6f6f6 !important; color: #555 !important; cursor: not-allowed !important;"
-          />
-        {:else}
-          <select 
-            class="input-base typo-body" 
-            bind:value={selectedCategory}
-            required
-          >
-            <option value="client">Client</option>
-            {#if isPlatformAdmin}
-              <option value="provider">Provider</option>
-              <option value="platform">Platform</option>
-            {/if}
-          </select>
-        {/if}
+        <select 
+          class="input-base typo-body category-select" 
+          bind:value={selectedCategory}
+          disabled={isProviderAdmin}
+          required
+        >
+          <option value="client">Client</option>
+          {#if isPlatformAdmin}
+            <option value="provider">Provider</option>
+            <option value="platform">Platform</option>
+          {/if}
+        </select>
       </div>
       
       <div class="form-group">
@@ -421,16 +411,33 @@
     font-style: italic;
   }
   
-  input[readonly] {
-    background-color: #f6f6f6 !important;
-    color: #555 !important;
-    border: 1px solid #ccc !important;
+  input[readonly],
+  input[disabled],
+  select[disabled],
+  .input-base[disabled] {
+    background-color: #f5f5f5 !important;
+    color: #666 !important;
+    cursor: not-allowed !important;
+    opacity: 0.6 !important;
+    border-color: #ddd !important;
   }
-
-  select[readonly] {
-    background-color: #f6f6f6 !important;
-    color: #555 !important;
-    border: 1px solid #ccc !important;
+  
+  /* Additional specificity for select elements */
+  select.input-base[disabled],
+  select.typo-body[disabled] {
+    background-color: #f5f5f5 !important;
+    color: #666 !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    pointer-events: none !important;
+  }
+  
+  /* Override any input-base focus styles for disabled fields */
+  .input-base[disabled]:focus,
+  select[disabled]:focus {
+    border-color: #ddd !important;
+    box-shadow: none !important;
   }
   
   .checkbox-field {

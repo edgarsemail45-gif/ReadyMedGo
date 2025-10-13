@@ -12,6 +12,8 @@ declare module '@sveltejs/kit' {
       company_id: number | null;
       company_category?: string;
       is_approver?: boolean;
+      isImpersonation?: boolean;
+      originalAdminId?: number;
     } | null;
   }
 }

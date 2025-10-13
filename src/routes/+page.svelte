@@ -16,6 +16,7 @@
   let site_suggestions: string[] = [];
   let company_id: number | null = null;
   let date_of_birth = '';
+  let phone_number = '';
   let showFallbackFields = false;
   let shake = false;
   let showErrorDialog = false;
@@ -102,7 +103,8 @@
           email,
           role,
           site,
-          date_of_birth
+          date_of_birth,
+          phone_number
         })
       });
 
@@ -261,7 +263,7 @@
   <div class="card-wrapper">
     <div class="card login-card {shake ? 'shake' : ''}">
       {#if !showFallbackFields}
-      <button class="button" on:click={loginAsPortal}>
+      <button class="button portal-login-btn" on:click={loginAsPortal}>
         Portal Login
       </button>
       <hr class="divider" />
@@ -280,7 +282,6 @@
       
   {#if showFallbackFields && !hasBeenRedirected}
     <form class="fallback-fields" transition:fade on:submit|preventDefault={loginWithFallback}>
-      <h2 class="typo-subtitle">Enter Details</h2>
       
       <div class="form-grid">
         <div class="form-column">
@@ -351,6 +352,15 @@
             {/if}
           </div>
 
+          <label for="phone-input" class="input-label site-optional">Phone Number</label>
+          <input
+            id="phone-input"
+            class="input-base access-input typo-body"
+            type="tel"
+            bind:value={phone_number}
+            placeholder="+61412345678"
+          />
+
           <label for="dob-input" class="input-label">Date of Birth</label>
           <input
             id="dob-input"
@@ -379,6 +389,7 @@
           site_search = '';
           site_suggestions = [];
           date_of_birth = '';
+          phone_number = '';
         }}>
           Cancel
         </button>
@@ -412,9 +423,6 @@
     </div>
   </div>
 {/if}
-
-
-
 
 <style>
   /* Site dropdown styling */
@@ -475,79 +483,101 @@
 
   /* Mobile Responsiveness */
   @media (max-width: 768px) {
-    .top-bar {
-      padding: 0.5rem 0.75rem;
-      flex-direction: column;
-      gap: 0.75rem;
-      height: auto;
-      min-height: 80px;
-    }
-
-    .top-bar-left,
-    .top-bar-right {
-      width: 100%;
-      justify-content: center;
-      gap: 0.5rem;
-    }
-
-    .top-bar .button {
-      font-size: 0.9rem;
-      padding: 0.5rem 1rem;
-      min-width: auto;
-      flex: 1;
-      max-width: 200px;
-    }
-
-    .logo {
-      font-size: 1.5rem;
-      order: -1;
-      margin-bottom: 0.5rem;
+    /* Hide header and bottom bar on mobile */
+    :global(.top-bar),
+    :global(.bottom-bar) {
+      display: none !important;
     }
 
     .container {
-      padding: 0.75rem;
-      min-height: calc(100vh - 180px);
-      padding-bottom: 8rem;
+      padding: 1.5rem 1rem;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       overflow-y: auto;
     }
 
     .card-wrapper {
       height: auto;
       min-height: auto;
-      padding: 0.75rem 0;
+      padding: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .login-card {
-      padding: 1.5rem;
-      width: 100%;
-      max-width: 100%;
-      margin: 0;
-      max-height: calc(100vh - 250px);
+      padding: 1.5rem 1.5rem;
+      width: calc(100% - 2rem);
+      max-width: 400px;
+      margin: 0 1rem;
+      max-height: 90vh;
       overflow-y: auto;
     }
 
-    .login-card .button {
-      width: 100%;
-      max-width: 300px;
-      padding: 1rem 1.5rem;
-      font-size: 1.1rem;
-      margin: 1rem auto;
-      display: block;
-      min-height: 50px;
+    /* Portal Login as small text link on mobile */
+    .portal-login-btn {
+      width: auto !important;
+      max-width: none !important;
+      padding: 0 !important;
+      font-size: 0.95rem !important;
+      margin: 0 auto 0.5rem auto !important;
+      display: block !important;
+      min-height: auto !important;
+      height: auto !important;
+      font-weight: 400 !important;
+      background: none !important;
+      color: #007bff !important;
+      box-shadow: none !important;
+      text-decoration: underline !important;
+      text-transform: none !important;
+      border: none !important;
+      line-height: 1.4 !important;
     }
 
+    .portal-login-btn:hover {
+      color: #0056b3 !important;
+      background: none !important;
+      transform: none !important;
+    }
+
+    .portal-login-btn:active {
+      color: #004085 !important;
+      background: none !important;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    /* Hide divider on mobile */
     .divider {
-      margin: 2rem auto;
-      width: 80%;
+      display: none !important;
+    }
+
+    /* Make Submit Access Code button large */
+    .login-card > .button:not(.portal-login-btn) {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.5rem 2rem !important;
+      font-size: 1.3rem !important;
+      margin: 0.5rem auto 0 auto !important;
+      display: block !important;
+      min-height: 70px !important;
+      height: 70px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
 
     .access-input {
-      width: 100%;
-      max-width: 300px;
-      font-size: 16px;
-      padding: 0.875rem;
-      margin: 1.25rem auto;
-      display: block;
+      width: 100% !important;
+      max-width: 100% !important;
+      font-size: 18px !important;
+      padding: 1.25rem !important;
+      margin: 1rem auto 0.5rem auto !important;
+      display: block !important;
+      min-height: 55px !important;
+      height: auto !important;
     }
 
       .fallback-fields {
@@ -569,54 +599,85 @@
     gap: 2rem;
   }
 
-  .form-buttons {
+    .form-buttons {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    align-items: center;
-    margin-top: 1rem;
+    align-items: stretch;
+    width: 100%;
   }
 
     .fallback-fields h2 {
-      font-size: 1.1rem;
-      margin-bottom: 1rem;
+      font-size: 1.15rem;
+      margin-bottom: 0.75rem;
       text-align: center;
     }
 
     .fallback-fields .input-label {
       display: block;
       text-align: left;
-      margin-bottom: 0.25rem;
-      font-weight: 500;
-      font-size: 0.85rem;
+      margin-top: 0px;
+      margin-bottom: 0px;
+      font-weight: 600;
+      font-size: 1rem;
+      width: 100%;
+    }
+    
+    .fallback-fields .input-label:first-of-type {
+      margin-top: 1;
     }
 
     .fallback-fields {
-      padding: 1rem 0.5rem;
-    }
-
-    .fallback-fields input,
-    .fallback-fields select {
+      padding: 1rem 0;
       width: 100%;
-      max-width: 100%;
-      margin-bottom: 0;
-      font-size: 16px;
-      padding: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    
+    .fallback-fields input,
+    .fallback-fields select,
+    .fallback-fields .access-input,
+    .fallback-fields input.access-input {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin-top: 4px !important;
+      margin-bottom: 16px !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      font-size: 14px !important;
+      padding: 0.7rem !important;
       border-radius: 6px;
+      box-sizing: border-box !important;
+      display: block !important;
     }
 
     /* Mobile: Stack columns vertically */
     .form-grid {
-      flex-direction: column;
-      gap: 0.25rem;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.15rem;
+      margin-bottom: 1rem;
+      width: 100% !important;
+      align-items: stretch !important;
     }
     
     .form-column {
-      gap: 0.5rem;
+      gap: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
     }
 
     .site-edit-container {
-      width: 100%;
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    
+    .site-edit-container input {
+      width: 100% !important;
+      max-width: 100% !important;
     }
 
     .suggestions {
@@ -634,14 +695,16 @@
     }
 
     .fallback-fields .button {
-      width: 100%;
-      max-width: 100%;
-      padding: 1.25rem 1.5rem;
-      font-size: 1.15rem;
-      margin: 0.75rem 0;
-      border-radius: 8px;
-      min-height: 60px;
-      font-weight: 600;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.5rem 2rem !important;
+      font-size: 1.3rem !important;
+      margin: 0.75rem 0 !important;
+      border-radius: 8px !important;
+      min-height: 70px !important;
+      height: 70px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
 
     .cancel-button {
@@ -650,12 +713,12 @@
     }
 
     .redirecting-message {
-      padding: 1.5rem;
+      padding: 1rem;
     }
 
     .redirecting-message h2 {
-      font-size: 1.25rem;
-      margin-bottom: 1rem;
+      font-size: 1.15rem;
+      margin-bottom: 0.75rem;
     }
 
     .modal-window {
@@ -673,72 +736,136 @@
     }
   }
 
-  @media (max-width: 480px) {
-    .top-bar {
-      padding: 0.5rem 0.5rem;
-      gap: 0.5rem;
-    }
-
-    .top-bar .button {
-      font-size: 0.85rem;
-      padding: 0.5rem 0.75rem;
-      max-width: 150px;
-    }
-
-    .logo {
-      font-size: 1.25rem;
-      margin-bottom: 0.25rem;
-    }
-
+  /* Desktop-only: Add spacing below fallback form fields */
+  @media (min-width: 769px) {
+    /* Account for fixed header and footer on desktop */
     .container {
-      padding: 0.5rem;
-      padding-bottom: 8rem;
-      overflow-y: auto;
+      padding-top: 140px;
+      padding-bottom: 100px;
+    }
+    
+    .fallback-fields {
+      margin-top: 2rem;
+    }
+    
+    .fallback-fields input,
+    .fallback-fields select,
+    .fallback-fields .access-input {
+      margin-bottom: 1.5rem;
+    }
+  }
+
+  @media (max-width: px) {
+    .container {
+      padding: 1rem;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .card-wrapper {
-      padding: 0.5rem 0;
+      padding: 0;
+      width: 100%;
     }
 
     .login-card {
-      padding: 1rem;
-      max-height: calc(100vh - 250px);
+      padding: 1.5rem 1.25rem;
+      max-height: 95vh;
+      max-width: 100%;
+      width: calc(100% - 2rem);
+      margin: 0 1rem;
       overflow-y: auto;
     }
 
-    .login-card .button {
-      padding: 1rem 1.25rem;
-      font-size: 1.05rem;
-      max-width: 280px;
-      min-height: 50px;
-      margin: 1rem auto;
+    /* Portal Login as small text link on mobile */
+    .portal-login-btn {
+      width: auto !important;
+      max-width: none !important;
+      padding: 0 !important;
+      font-size: 0.9rem !important;
+      margin: 0 auto 0.5rem auto !important;
+      display: block !important;
+      min-height: auto !important;
+      height: auto !important;
+      font-weight: 400 !important;
+      background: none !important;
+      color: #007bff !important;
+      box-shadow: none !important;
+      text-decoration: underline !important;
+      text-transform: none !important;
+      border: none !important;
+      line-height: 1.4 !important;
+    }
+
+    .portal-login-btn:hover,
+    .portal-login-btn:active {
+      background: none !important;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    /* Hide divider on mobile */
+    .divider {
+      display: none !important;
+    }
+
+    /* Make Submit Access Code button large */
+    .login-card > .button:not(.portal-login-btn) {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.5rem 1.75rem !important;
+      font-size: 1.2rem !important;
+      margin: 0.5rem auto 0 auto !important;
+      display: block !important;
+      min-height: 68px !important;
+      height: 68px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
 
     .access-input {
-      padding: 0.875rem;
-      max-width: 280px;
-      margin: 1.25rem auto;
-    }
-    
-    .divider {
-      margin: 2rem auto;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.25rem !important;
+      margin: 1rem auto 0.5rem auto !important;
+      font-size: 18px !important;
+      min-height: 55px !important;
+      height: auto !important;
+      display: block !important;
     }
 
     .fallback-fields h2 {
-      font-size: 1rem;
+      font-size: 1.1rem;
       margin-bottom: 0.75rem;
     }
 
     .fallback-fields .input-label {
-      font-size: 0.8rem;
-      margin-bottom: 0.2rem;
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 0rem;
+      margin-bottom: 0rem;
+      width: 100%;
+    }
+    
+    .fallback-fields .input-label:first-of-type {
+      margin-top: 0;
     }
 
     .fallback-fields input,
-    .fallback-fields select {
-      padding: 0.5rem;
-      font-size: 16px;
-      margin-bottom: 0;
+    .fallback-fields select,
+    .fallback-fields .access-input,
+    .fallback-fields input.access-input {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin-top: 4px !important;
+      margin-bottom: 8px !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      padding: 0.7rem !important;
+      font-size: 14px !important;
+      box-sizing: border-box !important;
+      display: block !important;
     }
 
     .suggestion-item {
@@ -747,19 +874,33 @@
     }
 
     .fallback-fields .button {
-      padding: 1.25rem 1.5rem;
-      font-size: 1.1rem;
-      margin: 0.75rem 0;
-      min-height: 58px;
-      font-weight: 600;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 1.5rem 1.75rem !important;
+      font-size: 1.2rem !important;
+      margin: 0.75rem 0 !important;
+      border-radius: 8px !important;
+      min-height: 68px !important;
+      height: 68px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
     
     .form-column {
-      gap: 0.4rem;
+      gap: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
     }
     
     .form-grid {
-      gap: 0.2rem;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.15rem;
+      margin-bottom: 0.75rem;
+      width: 100% !important;
+      align-items: stretch !important;
     }
 
     .redirecting-message {
@@ -777,6 +918,3 @@
     }
   }
 </style>
-
-
-

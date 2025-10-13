@@ -1655,7 +1655,7 @@ async function fetchCompanies() {
           </button>
          <button
            class="button small"
-           on:click={() => (window.location.href = '/createaccount')}
+           on:click={() => (window.location.href = '/create-user')}
          >
            New User
          </button>

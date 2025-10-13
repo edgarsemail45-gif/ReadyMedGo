@@ -164,6 +164,7 @@
 
   async function submitWorker() {
     if (!workerToken) { showAlert('No worker token.'); return; }
+    if (selectedDrugs.length === 0) { showAlert('Please select at least one medication before submitting.'); return; }
     const anyUnset = selectedDrugs.some(d => d.recentUse == null);
     if (anyUnset) { showAlert('Please answer recent use for all drugs.'); return; }
 
@@ -405,7 +406,7 @@
     {/if}
     
     {#if workerToken}
-      <p class="typo-body worker-mode-message" style="color: var(--color-black);">
+      <p class="typo-body worker-mode-message">
         Worker mode active for {workerContext?.firstName || 'Employee'}.
         {#if $workerBrandingStore.branding?.companyName}
           <br><small>Company: {$workerBrandingStore.branding.companyName}</small>
@@ -480,8 +481,8 @@
 <!-- Fixed submit section that's always visible -->
 <div class="submit-section">
   <div class="buttons">
-    <button on:click={() => {selectedDrugs = []; interactionResults = []; hasFetchedInteractions = false;}}>Clear</button>
     {#if workerToken}<button on:click={handleSubmit} disabled={isSubmitting}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>{/if}
+    <button class="clear-btn" on:click={() => {selectedDrugs = []; interactionResults = []; hasFetchedInteractions = false;}}>Clear All</button>
   </div>
   
   {#if isSubmitting}
@@ -651,12 +652,10 @@
   
   .tool-header {
     text-align: center;
-    margin-bottom: 2rem;
-    padding: 1rem;
   }
   
   .tool-title {
-    font-size: 2rem;
+    font-size: 2.5rem;
     font-weight: 600;
     color: var(--color-primary, #2563eb);
     margin: 0;
@@ -670,16 +669,46 @@
     padding: 0.5rem 0;
   }
 
+  .worker-mode-message {
+    text-align: center;
+    color: #10b981 !important;
+    font-weight: 600;
+    font-size: 10px;
+    background: #ecfdf5;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin: 1rem auto;
+    max-width: 600px;
+    border: 2px solid #10b981;
+  }
+
+  .worker-mode-message small {
+    color: #059669;
+    font-weight: 500;
+  }
+
+  /* Clear All button - lighter green */
+  .clear-btn {
+    background: #86efac !important;
+    color: #166534 !important;
+  }
+
+  .clear-btn:hover {
+    background: #6ee7b7 !important;
+  }
+
+  .clear-btn:active {
+    background: #4ade80 !important;
+  }
+
   /* Mobile Responsiveness */
   @media (max-width: 768px) {
     .tool-title {
-      font-size: 1.5rem;
+      font-size: 2rem;
       padding: 0.25rem 0;
     }
 
     .tool-header {
-      margin-bottom: 1rem;
-      padding: 0.5rem;
     }
 
     .container {
@@ -785,15 +814,21 @@
     .buttons {
       flex-direction: column;
       gap: 0.75rem;
-      margin: 1rem 0;
+      margin: 1rem 1rem;
+      align-items: center;
     }
 
-    .buttons .button {
-      width: 100%;
-      padding: 1rem 1.5rem;
-      font-size: 1.1rem;
-      border-radius: 8px;
-      font-weight: 600;
+    .buttons button {
+      width: calc(100% - 2rem) !important;
+      max-width: calc(100% - 2rem) !important;
+      padding: 1.5rem 2rem !important;
+      font-size: 1.7rem !important;
+      margin: 0.75rem 0 !important;
+      border-radius: 8px !important;
+      min-height: 70px !important;
+      height: 70px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
 
     .modal-window {
@@ -816,20 +851,22 @@
 
     /* Fix for Drugs Not Found button on mobile */
     .button.absolute-top-left {
-      position: relative;
-      top: auto;
+      position: fixed;
+      top: 10px;
+      right: 10px;
       left: auto;
-      margin: 0.5rem 0;
-      width: 100%;
-      max-width: 300px;
+      margin: 0;
+      width: auto;
+      max-width: none;
       padding: 0.75rem 1rem;
-      font-size: 1rem;
+      font-size: 0.9rem;
       border-radius: 8px;
       background: var(--color-primary, #2563eb);
       color: white;
       border: none;
       cursor: pointer;
       transition: background-color 0.2s ease;
+      z-index: 100;
     }
 
     .button.absolute-top-left:hover {
@@ -843,7 +880,7 @@
 
   @media (max-width: 480px) {
     .tool-title {
-      font-size: 1.25rem;
+      font-size: 1.75rem;
     }
 
     .container {
@@ -867,9 +904,22 @@
       padding: 0.5rem;
     }
 
-    .buttons .button {
-      padding: 0.5rem 0.75rem;
-      font-size: 0.9rem;
+    .buttons {
+      margin: 1rem 1rem;
+      align-items: center;
+    }
+
+    .buttons button {
+      width: calc(100% - 2rem) !important;
+      max-width: calc(100% - 2rem) !important;
+      padding: 1rem 1rem !important;
+      font-size: 1.8rem !important;
+      margin: 0.75rem 0 !important;
+      border-radius: 8px !important;
+      min-height: 68px !important;
+      height: 68px !important;
+      font-weight: 600 !important;
+      line-height: 1.2 !important;
     }
   }
 </style>

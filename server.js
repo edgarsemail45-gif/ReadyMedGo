@@ -61,8 +61,12 @@ const CONSULT_REPORTS = [1, 4, 7, 10, 13]; // Reports requiring consultation
 const RETEST_REPORTS = [1, 3, 4, 6, 7, 9, 10, 11, 12, 13]; // Reports requiring retest
 
 const VALID_TABLES = new Set([
-    'brands', 'drugs', 'drugs_not_found', 'generics',
-    'assessments', 'interactions', 'referrals', 'users', 'smtp_settings', 'sms_settings', 'password_resets', 'provider_clients', 'provider_logos', 'branding_settings', 'auth_type'
+    'approvals', 'assessments', 'audit_trail', 'branding_settings', 'brands',
+    'companies', 'company_hierarchy', 'drugs', 'drugs_not_found', 'enquiries',
+    'generics', 'interactions', 'invoice_details', 'invoice_generation_history',
+    'oauth_app_config', 'oauth_credentials', 'password_resets', 'provider_clients',
+    'provider_logos', 'referrals', 'sites', 'sms_settings', 'smtp_settings',
+    'users', 'xero_config', 'xero_contact_mapping'
 ]);
 
 // ─── Path Helpers ────────────────────────────────────────────────────────────
@@ -2178,6 +2182,7 @@ app.post('/api/resendWorkerLink', async (req, res) => {
     smsWorker = false, 
     phoneNumber 
   } = req.body;
+  
   if (!workerId) return res.status(400).json({ error: 'Missing worker ID' });
 
   // Validate communication method
@@ -2202,29 +2207,27 @@ app.post('/api/resendWorkerLink', async (req, res) => {
   try {
     let referral;
 
-    if (decoded.category === 'admin' && decoded.is_admin && decoded.company_category === 'platform') {
+    if (decoded.is_admin && decoded.company_category === 'platform') {
       // Platform admins can resend any referral
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
-        JOIN users u ON r.referrer_id = u.id
+        LEFT JOIN users u ON r.referrer_id = u.id
         WHERE r.id = $1
       `, [workerId]);
 
       if (!result.rows.length) return res.status(404).json({ error: 'Worker not found' });
       referral = result.rows[0];
 
-    } else if (decoded.category === 'provider' && decoded.is_admin) {
+    } else if (decoded.is_admin && decoded.company_category === 'provider') {
       // Provider admins can resend workers from any company they're linked to
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
-        JOIN users u ON r.referrer_id = u.id
+        LEFT JOIN users u ON r.referrer_id = u.id
         JOIN provider_clients pc ON pc.company_id = r.company_id
-        WHERE r.id = $1 AND pc.provider_id = (
-          SELECT company_id FROM users WHERE id = $2
-        )
-      `, [workerId, decoded.userId]);
+        WHERE r.id = $1 AND pc.provider_id = $2
+      `, [workerId, decoded.company_id]);
 
       if (!result.rows.length) return res.status(404).json({ error: 'Worker not found or not under your clients' });
       referral = result.rows[0];
@@ -2234,12 +2237,12 @@ app.post('/api/resendWorkerLink', async (req, res) => {
       const result = await client.query(`
         SELECT r.*, u.company_id
         FROM referrals r
-        JOIN users u ON r.referrer_id = u.id
+        LEFT JOIN users u ON r.referrer_id = u.id
         WHERE r.id = $1 AND (
           r.referrer_id = $2 OR 
-          u.company_id = (SELECT company_id FROM users WHERE id = $2)
+          r.company_id = $3
         )
-      `, [workerId, decoded.userId]);
+      `, [workerId, decoded.userId, decoded.company_id]);
 
       if (!result.rows.length) return res.status(404).json({ error: 'Worker not found' });
       referral = result.rows[0];
@@ -3206,7 +3209,7 @@ function registerSendReportRoute(app) {
         console.log('🔍 Stored referralEmail for report sending:', referralEmail);
         
         const emp = await client.query(
-          `SELECT email, company, company_id, first_name, last_name
+          `SELECT email as referrer_email_from_users, company, company_id, first_name, last_name
            FROM users WHERE id = $1`, [r.rows[0].referrer_id]
         );
         if (emp.rows.length) {
@@ -3214,13 +3217,20 @@ function registerSendReportRoute(app) {
           referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
           
           // Store referrer's email for later use in sending referrer copy
-          referrerEmail = emp.rows[0].email;
+          referrerEmail = emp.rows[0].referrer_email_from_users;
           console.log('🔍 Stored referrerEmail for referrer copy:', referrerEmail);
         }
         
         // Set email to worker's email for the main email send
-        email = referralEmail;
-        console.log('🔍 Final email variable set to:', email);
+        // CRITICAL FIX: Always use referral's email, do NOT fallback to referrer's email
+        email = referralEmail;  // This should be the worker's email from referrals.email field
+        console.log('🔍 Final email variable set to worker email:', email);
+        console.log('🔍 Referrer email (for copy only):', referrerEmail);
+        
+        if (!referralEmail) {
+          console.warn('⚠️ WARNING: Worker has no email address in referrals table! Referral ID:', referralId);
+          console.warn('⚠️ Report will only be sent to referrer, not to worker');
+        }
       }
 
       if (workerToken) {
@@ -3252,7 +3262,7 @@ function registerSendReportRoute(app) {
         console.log('🔍 Stored referralEmail for report sending:', referralEmail);
         
         const emp = await client.query(
-          `SELECT email, company, company_id, first_name, last_name
+          `SELECT email as referrer_email_from_users, company, company_id, first_name, last_name
            FROM users WHERE id = $1`, [r.rows[0].referrer_id]
         );
         if (emp.rows.length) {
@@ -3260,17 +3270,74 @@ function registerSendReportRoute(app) {
           referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
           
           // Store referrer's email for later use in sending referrer copy
-          referrerEmail = emp.rows[0].email;
+          referrerEmail = emp.rows[0].referrer_email_from_users;
           console.log('🔍 Stored referrerEmail for referrer copy:', referrerEmail);
         }
         
         // Set email to worker's email for the main email send
-        email = referralEmail;
-        console.log('🔍 Final email variable set to:', email);
+        // CRITICAL FIX: Always use referral's email, do NOT fallback to referrer's email
+        email = referralEmail;  // This should be the worker's email from referrals.email field
+        console.log('🔍 Final email variable set to worker email:', email);
+        console.log('🔍 Referrer email (for copy only):', referrerEmail);
+        
+        if (!referralEmail) {
+          console.warn('⚠️ WARNING: Worker has no email address in referrals table! Referral ID:', referralId);
+          console.warn('⚠️ Report will only be sent to referrer, not to worker');
+        }
       }
 
-      if (!referralId && rawReferralId) referralId = rawReferralId;
-      if (!email || (!token && !referralToken && !workerToken && !referralId)) {
+      // Handle rawReferralId case - fetch referral data if not already fetched
+      if (!referralId && rawReferralId) {
+        referralId = rawReferralId;
+        
+        // Fetch referral data if email is not yet set
+        if (!email) {
+          const r = await client.query(
+            `SELECT r.id, r.first_name, r.last_name, r.date_of_birth, r.role, r.site_id, r.referrer_id, r.email as referral_email, r.company_id, s.name as site_name
+             FROM referrals r 
+             LEFT JOIN sites s ON r.site_id = s.id 
+             WHERE r.id = $1`, [rawReferralId]
+          );
+          
+          if (r.rows.length) {
+            referralId = r.rows[0].id;
+            first_name = r.rows[0].first_name;
+            last_name = r.rows[0].last_name;
+            date_of_birth = r.rows[0].date_of_birth;
+            role = r.rows[0].role;
+            site = r.rows[0].site_name || r.rows[0].site_id;
+            clientId = r.rows[0].company_id;
+            const referral_email = r.rows[0].referral_email;
+            
+            console.log('🔍 [rawReferralId] Extracted worker_email:', referral_email);
+            
+            // Get referrer info
+            const emp = await client.query(
+              `SELECT email as referrer_email_from_users, company, company_id, first_name, last_name
+               FROM users WHERE id = $1`, [r.rows[0].referrer_id]
+            );
+            if (emp.rows.length) {
+              ({ company, company_id: clientId } = emp.rows[0]);
+              referrer = `${emp.rows[0].first_name} ${emp.rows[0].last_name}`.trim();
+              referrerEmail = emp.rows[0].referrer_email_from_users;
+              console.log('🔍 [rawReferralId] Stored referrerEmail for referrer copy:', referrerEmail);
+            }
+            
+            // Set email to worker's email
+            email = referral_email;
+            console.log('🔍 [rawReferralId] Final email variable set to worker email:', email);
+            console.log('🔍 [rawReferralId] Referrer email (for copy only):', referrerEmail);
+            
+            if (!referral_email) {
+              console.warn('⚠️ WARNING: Worker has no email address in referrals table! Referral ID:', referralId);
+              console.warn('⚠️ Report will only be sent to referrer, not to worker');
+            }
+          }
+        }
+      }
+      
+      // Allow submission to proceed even if worker has no email - will skip worker email send
+      if (!email && !token && !referralToken && !workerToken && !referralId) {
         return res.status(401).json({ error: 'Unauthorized' });
       }
 
@@ -3678,9 +3745,9 @@ function registerSendReportRoute(app) {
       const fromAddress = await getFromEmailAddress(providerId, client);
       console.log(`📧 [sendReport] Using from address: ${fromAddress}`);
 
-      // Send report to the referral (person who took the test) - only if company setting allows it
-      if (sendReportToReferral) {
-        console.log('📧 Sending report to referral at email:', email);
+      // Send report to the referral (person who took the test) - only if company setting allows it AND worker has email
+      if (sendReportToReferral && email) {
+        console.log('📧 Sending report to referral (worker) at email:', email);
         await transporter.sendMail({
           from: fromAddress,
           to: email,
@@ -3689,6 +3756,8 @@ function registerSendReportRoute(app) {
           attachments: [{ filename: path.basename(attachmentPath), path: attachmentPath }]
         });
         console.log('✅ Report sent to worker successfully');
+      } else if (sendReportToReferral && !email) {
+        console.warn('⚠️ sendReportToReferral is enabled but worker has no email address - skipping worker email');
       } else {
         console.log('⚠️ sendReportToReferral is false, skipping referral email');
       }
@@ -5894,11 +5963,16 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
         COALESCE(r.first_name, referrer.first_name) AS first_name,
         COALESCE(r.last_name, referrer.last_name) AS last_name,
         h.submitted_date as timestamp,
-        COALESCE(referrer.company, c.company_name) as client_company
+        COALESCE(referrer.company, c.company_name) as client_company,
+        referrer.company_id,
+        c.company_name as referrer_company_name,
+        s.name as site,
+        s.id as site_id
       FROM assessments h
       LEFT JOIN referrals r ON h.referral_id = r.id
       LEFT JOIN users referrer ON r.referrer_id = referrer.id
       LEFT JOIN companies c ON referrer.company_id = c.id AND c.is_archived = false
+      LEFT JOIN sites s ON r.site_id = s.id
       WHERE COALESCE(referrer.company, c.company_name) = $1
         AND h.submitted_date >= $2
         AND h.submitted_date <= $3
@@ -5920,18 +5994,21 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
       providerCompanyId = providerResult.rows[0].provider_id;
     }
 
-    // Get billing rates using the provider company ID
+    // Get billing rates and xero contact names using the provider company ID
     const ratesResult = await client.query(
-      'SELECT client_company, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
+      'SELECT client_company, xero_contact_name, billing_rate FROM xero_contact_mapping WHERE company_id = $1',
       [providerCompanyId]
     );
 
     const rates = {};
+    const contactNames = {};
     ratesResult.rows.forEach(row => {
       rates[row.client_company] = parseFloat(row.billing_rate) || 0;
+      contactNames[row.client_company] = row.xero_contact_name;
     });
     
     console.log('💰 Billing rates found:', rates);
+    console.log('📇 Contact names found:', contactNames);
     console.log('🏢 Company being invoiced:', company);
 
     // Calculate total
@@ -5960,30 +6037,23 @@ app.post('/api/xero/generate-invoice', async (req, res) => {
         AccountCode: '200' // Revenue account code
       }];
     } else {
-      // Multiple line items for itemised invoice
-      const clientBreakdown = {};
+      // Multiple line items for itemised invoice - one per assessment
       result.rows.forEach(row => {
-        const clientName = row.client_company || 'Unknown';
-        if (!clientBreakdown[clientName]) {
-          clientBreakdown[clientName] = {
-            assessments: 0,
-            rate: rates[clientName] || 0
-          };
-        }
-        clientBreakdown[clientName].assessments++;
+        const clientCompany = row.client_company || 'Unknown';
+        const rate = rates[clientCompany] || 0;
+        const patientName = `${row.first_name || ''} ${row.last_name || ''}`.trim() || 'Unknown Patient';
+        const site = row.site || 'No Site';
+        const date = new Date(row.timestamp).toLocaleDateString();
+        
+        lineItems.push({
+          Description: `Drug Interaction Assessment - ${patientName} - ${site} (${date})`,
+          Quantity: 1,
+          UnitAmount: rate,
+          AccountCode: '200' // Revenue account code
+        });
       });
 
-      // Create line items for each client
-      Object.entries(clientBreakdown).forEach(([clientName, data]) => {
-        if (data.assessments > 0) {
-          lineItems.push({
-            Description: `Drug Interaction Assessments - ${clientName} (${startDate} to ${endDate})`,
-            Quantity: data.assessments,
-            UnitAmount: data.rate,
-            AccountCode: '200' // Revenue account code
-          });
-        }
-      });
+      console.log(`📊 Created ${lineItems.length} line items for itemised invoice`);
     }
 
     const invoiceData = {
@@ -6462,8 +6532,12 @@ const result = await client.query(`
 app.get('/api/tables/:table', async (req, res) => {
   const { table } = req.params;
   const SAFE_TABLES = [
-    'brands', 'drugs', 'drugs_not_found', 'generics',
-    'assessments', 'interactions', 'referrals', 'users', 'smtp_settings', 'password_resets', 'provider_', 'provider_logos', 'branding_settings', 'auth_type'
+    'approvals', 'assessments', 'audit_trail', 'branding_settings', 'brands',
+    'companies', 'company_hierarchy', 'drugs', 'drugs_not_found', 'enquiries',
+    'generics', 'interactions', 'invoice_details', 'invoice_generation_history',
+    'oauth_app_config', 'oauth_credentials', 'password_resets', 'provider_clients',
+    'provider_logos', 'referrals', 'sites', 'sms_settings', 'smtp_settings',
+    'users', 'xero_config', 'xero_contact_mapping'
   ];
   if (!SAFE_TABLES.includes(table)) {
     return res.status(403).json({ error: 'Table access not allowed' });
@@ -6479,8 +6553,17 @@ app.get('/api/tables/:table', async (req, res) => {
         LEFT JOIN generics g ON d.generic_id = g.id
         ORDER BY d.id
       `);
+    } else if (table === 'provider_clients') {
+      // provider_clients doesn't have an id column - use composite key
+      result = await client.query(`SELECT * FROM ${table} ORDER BY provider_id, company_id`);
     } else {
-      result = await client.query(`SELECT * FROM ${table} ORDER BY id`);
+      // Try to order by id, fall back to no order if id doesn't exist
+      try {
+        result = await client.query(`SELECT * FROM ${table} ORDER BY id`);
+      } catch (orderErr) {
+        // If ORDER BY id fails, try without ordering
+        result = await client.query(`SELECT * FROM ${table}`);
+      }
     }
     res.json(result.rows);
   } catch (err) {
@@ -6494,8 +6577,12 @@ app.put('/api/tables/:table', async (req, res) => {
   const { id, field, value } = req.body;
 
   const SAFE_TABLES = [
-    'brands', 'drugs', 'drugs_not_found', 'generics',
-    'assessments', 'interactions', 'referrals', 'users'
+    'approvals', 'assessments', 'audit_trail', 'branding_settings', 'brands',
+    'companies', 'company_hierarchy', 'drugs', 'drugs_not_found', 'enquiries',
+    'generics', 'interactions', 'invoice_details', 'invoice_generation_history',
+    'oauth_app_config', 'oauth_credentials', 'password_resets', 'provider_clients',
+    'provider_logos', 'referrals', 'sites', 'sms_settings', 'smtp_settings',
+    'users', 'xero_config', 'xero_contact_mapping'
   ];
   if (!SAFE_TABLES.includes(table)) {
     return res.status(403).json({ error: 'Table access not allowed' });
@@ -7127,18 +7214,46 @@ app.get('/api/auditTrail', async (req, res) => {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
-    const result = await client.query(`
-      SELECT
-        at.*,
-        u.username,
-        u.category AS user_category,
-        c.company_name AS user_company
-      FROM audit_trail at
-      LEFT JOIN users u ON u.id = at.user_id
-      LEFT JOIN companies c ON u.company_id = c.id AND c.is_archived = false
-      ORDER BY at.timestamp DESC
-      LIMIT 200
-    `);
+    let result;
+
+    // Platform admins can see all audit records
+    if (decoded.is_admin && decoded.company_category === 'platform') {
+      result = await client.query(`
+        SELECT
+          at.*,
+          u.username,
+          u.category AS user_category,
+          c.company_name AS user_company
+        FROM audit_trail at
+        LEFT JOIN users u ON u.id = at.user_id
+        LEFT JOIN companies c ON u.company_id = c.id AND c.is_archived = false
+        ORDER BY at.timestamp DESC
+        LIMIT 500
+      `);
+    } else if (decoded.is_admin && decoded.company_category === 'provider') {
+      // Provider admins can only see audit records from their provider and linked clients
+      result = await client.query(`
+        SELECT
+          at.*,
+          u.username,
+          u.category AS user_category,
+          c.company_name AS user_company
+        FROM audit_trail at
+        LEFT JOIN users u ON u.id = at.user_id
+        LEFT JOIN companies c ON u.company_id = c.id AND c.is_archived = false
+        WHERE u.company_id = $1
+           OR u.company_id IN (
+             SELECT company_id 
+             FROM provider_clients 
+             WHERE provider_id = $1
+           )
+        ORDER BY at.timestamp DESC
+        LIMIT 500
+      `, [decoded.company_id]);
+    } else {
+      // Regular referrers should not have access to audit trail
+      return res.status(403).json({ error: 'Forbidden' });
+    }
 
     res.json(result.rows);
   } catch (err) {
@@ -9350,7 +9465,7 @@ app.post('/api/loginAs', async (req, res) => {
 
     // Get the target user's details
     const targetRes = await client.query(
-      'SELECT id, username, first_name, last_name, category, company_id, is_approver FROM users WHERE id = $1',
+      'SELECT id, username, first_name, last_name, category, company_id, is_approver, is_admin FROM users WHERE id = $1',
       [targetUserId]
     );
 
@@ -9361,6 +9476,18 @@ app.post('/api/loginAs', async (req, res) => {
 
     const targetUser = targetRes.rows[0];
     console.log(`✅ [loginAs] Target user found:`, { id: targetUser.id, username: targetUser.username, category: targetUser.category, company_id: targetUser.company_id });
+
+    // Get target user's company category for branding
+    let targetCompanyCategory = null;
+    if (targetUser.company_id) {
+      const targetCompanyRes = await client.query(
+        'SELECT category FROM companies WHERE id = $1',
+        [targetUser.company_id]
+      );
+      if (targetCompanyRes.rows.length > 0) {
+        targetCompanyCategory = targetCompanyRes.rows[0].category;
+      }
+    }
 
     // Check permissions based on admin type
     if (admin.category === 'admin') {
@@ -9396,8 +9523,10 @@ app.post('/api/loginAs', async (req, res) => {
       {
         userId: targetUser.id,
         username: targetUser.username,
-        is_admin: false, // Always false for impersonation
+        is_admin: targetUser.is_admin, // Preserve target user's admin status
         category: targetUser.category,
+        company_id: targetUser.company_id,
+        company_category: targetCompanyCategory,
         originalAdminId: admin.id,
         isImpersonation: true,
         is_approver: targetUser.is_approver
@@ -9445,9 +9574,9 @@ app.post('/api/stopImpersonation', async (req, res) => {
       return res.status(400).json({ error: 'Not in impersonation mode' });
     }
 
-    // Get the original admin user
+    // Get the original admin user with all necessary fields
     const adminRes = await client.query(
-      'SELECT id, username, is_admin, category FROM users WHERE id = $1',
+      'SELECT id, username, is_admin, category, company_id, is_approver FROM users WHERE id = $1',
       [decoded.originalAdminId]
     );
 
@@ -9456,6 +9585,18 @@ app.post('/api/stopImpersonation', async (req, res) => {
     }
 
     const admin = adminRes.rows[0];
+    
+    // Get company category if admin has a company
+    let company_category = null;
+    if (admin.company_id) {
+      const companyRes = await client.query(
+        'SELECT category FROM companies WHERE id = $1',
+        [admin.company_id]
+      );
+      if (companyRes.rows.length > 0) {
+        company_category = companyRes.rows[0].category;
+      }
+    }
 
     // Create new session for the original admin
     const adminToken = jwt.sign(
@@ -9463,7 +9604,10 @@ app.post('/api/stopImpersonation', async (req, res) => {
         userId: admin.id,
         username: admin.username,
         is_admin: admin.is_admin,
-        category: admin.category
+        category: admin.category,
+        company_id: admin.company_id,
+        company_category: company_category,
+        is_approver: admin.is_approver
       },
       JWT_SECRET,
       { expiresIn: '24h' }

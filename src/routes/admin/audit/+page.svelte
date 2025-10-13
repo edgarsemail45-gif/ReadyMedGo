@@ -104,10 +104,7 @@
         }
       }
 
-      const isViewingAsProviderAdmin = data.userCategory === 'provider' && data.isAdmin;
-      const isAdminAdminAction = log.user_category === 'admin';
-
-      return isMatch && dateInRange && !(isViewingAsProviderAdmin && isAdminAdminAction);
+      return isMatch && dateInRange;
     })
     .sort((a, b) => {
       const valA = a[sortField];
@@ -157,11 +154,12 @@
 </div>
 
 
-<!-- Page Title & Search -->
+<!-- CONTENT -->
 <div class="content-container">
-  <h2 class="typo-subtitle pt-5 pb-5">Audit Trail</h2>
   <div class="employer-panel">
-    <div class="table-section">
+    <div class="card">
+      <h2 class="typo-subtitle pb-5">Audit Trail</h2>
+      <div class="table-section">
       <div class="table-header-bar">
         <input
           type="text"
@@ -251,13 +249,39 @@
         {/if}
       </div>
     </div>
+    </div>
   </div>
-  
-  <!-- Add bottom padding to prevent content from being cut off by bottom bar -->
-  <div style="height: 100px;"></div>
 </div>
 
 <style>
+  .content-container {
+    padding: 8rem 20px 100px 20px !important; /* Top: 8rem for top bar, Right: 20px, Bottom: 100px, Left: 20px */
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* Force top spacing with more specific selector */
+  div.content-container {
+    padding-top: 8rem !important;
+    margin-top: 0 !important;
+  }
+
+  .employer-panel {
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    padding: 30px;
+  }
+
+  .card {
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 25px;
+    margin-bottom: 25px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+
   /* Table container with fixed height and scrollbar */
   .table-section {
     max-height: 70vh;

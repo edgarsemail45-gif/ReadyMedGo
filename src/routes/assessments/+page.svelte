@@ -77,9 +77,9 @@
     date_to: ''
   };
 
-  // Sorting
-  let sortColumn: string | null = null;
-  let sortAscending = true;
+  // Sorting - default to submitted_date descending
+  let sortColumn: string | null = 'submitted_date';
+  let sortAscending = false;
 
   // Search
   let searchTerm = '';
@@ -111,7 +111,7 @@
       const data = await res.json();
       
       // Sort by submitted_date: blank first, then newest to oldest
-      assessmentRecords = data.sort((a, b) => {
+      assessmentRecords = data.sort((a: any, b: any) => {
         const aDate = a.submitted_date;
         const bDate = b.submitted_date;
         
@@ -178,7 +178,6 @@
   }
 
   function sortBy(column: string) {
-    console.log('Sorting by column:', column);
     if (sortColumn === column) {
       sortAscending = !sortAscending;
     } else {
@@ -190,8 +189,18 @@
     filteredAssessmentRecords = [...filteredAssessmentRecords].sort((a, b) => {
       let aVal: any = (a as any)[column];
       let bVal: any = (b as any)[column];
-      
-      console.log(`Sorting ${column}: aVal =`, aVal, 'bVal =', bVal);
+
+      // Special handling for submitted_date: blank dates always come first
+      if (column === 'submitted_date') {
+        if (!aVal && !bVal) return 0;
+        if (!aVal) return -1; // Blank dates always first
+        if (!bVal) return 1;  // Blank dates always first
+        
+        // Both have dates - sort by date
+        const aTime = new Date(aVal).getTime();
+        const bTime = new Date(bVal).getTime();
+        return sortAscending ? aTime - bTime : bTime - aTime;
+      }
 
       // Handle boolean fields (like is_active)
       if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
@@ -223,9 +232,6 @@
       if (aVal > bVal) return sortAscending ? 1 : -1;
       return 0;
     });
-    
-    console.log(`Sorted ${filteredAssessmentRecords.length} records by ${column} (${sortAscending ? 'asc' : 'desc'})`);
-    console.log('First few records:', filteredAssessmentRecords.slice(0, 3));
   }
 
   function filterWorkers() {

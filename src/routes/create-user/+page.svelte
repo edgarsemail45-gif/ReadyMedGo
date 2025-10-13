@@ -25,8 +25,6 @@
   let firstName = '';
   let lastName = '';
   let category = '';
-  let categoryOptions: string[] = [];
-  let selectedCompanyCategory = '';
 
   let twoFactorEnabled = false;
   let loginNotifications = false;
@@ -176,59 +174,12 @@
       siteSuggestions = [];
       selectedSiteId = null;
       
-      // Update category options based on company selection
-      updateCategoryOptions(name);
       // Load sites for the selected company
       await loadSitesForCompany();
     }
   }
 
-  async function updateCategoryOptions(companyName: string) {
-    try {
-      // Get company category from API
-      const companyRes = await fetch(`${BASE_URL}/api/clients?query=${encodeURIComponent(companyName)}`, { credentials: 'include' });
-      const companyData = await companyRes.json();
-      const company = companyData.find((c: any) => c.company_name === companyName);
-      const companyCategory = company?.category;
-      
-      console.log('Company category for', companyName, ':', companyCategory);
-      
-      if (companyCategory) {
-        selectedCompanyCategory = companyCategory;
-        
-        // Set category options based on company category
-        switch (companyCategory) {
-          case 'client':
-            categoryOptions = ['referrer'];
-            break;
-          case 'provider':
-            categoryOptions = ['admin', 'provider'];
-            break;
-          case 'platform':
-            categoryOptions = ['admin'];
-            break;
-          default:
-            categoryOptions = [];
-        }
-        
-        // Reset category if current selection is not valid for this company
-        if (category && !categoryOptions.includes(category)) {
-          category = '';
-        }
-      } else {
-        selectedCompanyCategory = '';
-        categoryOptions = [];
-        category = '';
-      }
-    } catch (err) {
-      console.error('Error fetching company category:', err);
-      selectedCompanyCategory = '';
-      categoryOptions = [];
-      category = '';
-    }
-  }
-
-  async function createAccount() {
+  async function createUser() {
     // Validate required fields
     if (!firstName?.trim()) {
       showAlert('First name is required');
@@ -386,7 +337,7 @@
   <div class="card form-card compact-form" style="margin-top: 3rem !important;">
     <h2 class="typo-subtitle" style="margin-bottom: 1rem;">Create New User</h2>
 
-    <form on:submit|preventDefault={createAccount}>
+    <form on:submit|preventDefault={createUser}>
       <div class="form-row">
         <div class="form-group half-width">
           <label class="input-label">First Name</label>
@@ -410,7 +361,7 @@
             on:focus={fetchClientSuggestions}
             required
           />
-                      {#if company}
+                    {#if company}
               <span 
                 class="remove-company-btn" 
                 on:click={() => { 
@@ -454,20 +405,20 @@
         </div>
 
         <div class="form-group half-width">
-          <label class="input-label">Category {#if !company}{/if}</label>
-          <select class="input-base typo-body" bind:value={category} required disabled={!company}>
-            <option value="" disabled selected>
-              {#if !company}
-                Select a company first
-              {:else if categoryOptions.length === 0}
-                No categories available
-              {:else}
-                Select a category
-              {/if}
-            </option>
-            {#each categoryOptions as option}
-              <option value={option}>{option}</option>
-            {/each}
+          <label class="input-label">Category</label>
+          <select class="input-base typo-body" bind:value={category} required>
+            <option value="" disabled selected>Select a category</option>
+            {#if isPlatformAdmin}
+              <option value="admin">admin</option>
+              <option value="provider">provider</option>
+              <option value="referrer">referrer</option>
+            {:else if isProviderAdmin || isProvider}
+              <option value="admin">admin</option>
+              <option value="provider">provider</option>
+              <option value="referrer">referrer</option>
+            {:else}
+              <option value="referrer">referrer</option>
+            {/if}
           </select>
         </div>
       </div>
@@ -478,7 +429,6 @@
           class="input-base typo-body"
           bind:value={site}
           disabled={!company}
-          style={!company ? "background-color: #f5f5f5; color: #666;" : ""}
         >
           <option value="">Select a site</option>
           {#each siteSuggestions as suggestion}
@@ -607,7 +557,7 @@
       </div>
 
       <button class="button small typo-button center-button" type="submit">
-        Create Account
+        Create User
       </button>
     </form>
   </div>
@@ -782,10 +732,13 @@
     outline-offset: -2px;
   }
 
-  input[disabled] {
-    background-color: #f6f6f6;
-    color: #555;
-    cursor: not-allowed;
+  input[disabled],
+  select[disabled] {
+    background-color: #f5f5f5 !important;
+    color: #666 !important;
+    cursor: not-allowed !important;
+    opacity: 0.6;
+    border-color: #ddd !important;
   }
 
   .form-group {
@@ -886,3 +839,4 @@
     margin-top: 1.5rem;
   }
 </style>
+

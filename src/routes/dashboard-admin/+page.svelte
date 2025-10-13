@@ -223,7 +223,7 @@
           </button>
           <button
             class="create-user-button"
-            on:click={() => (window.location.href = '/createaccount')}
+            on:click={() => (window.location.href = '/create-user')}
           >
             Create User
           </button>
