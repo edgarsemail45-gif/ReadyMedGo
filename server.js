@@ -10032,30 +10032,22 @@ app.post('/api/checkCompanyDuplicates', authenticateAdmin, async (req, res) => {
     let params;
 
     if (u.category === 'provider') {
-      // For provider admins, check companies created by users from their company OR linked via provider_clients
+      // For provider admins, simplified query - just check exact name match
+      // Provider admins can only create client companies, so filter by category
       query = `
-        SELECT DISTINCT c.*, 
-               creator.company as created_by_company
+        SELECT c.id, c.company_name, c.created_by, c.category, c.created_at
         FROM companies c
-        LEFT JOIN users creator ON c.created_by = creator.id
         WHERE c.company_name ILIKE $1 
-        AND (
-          creator.company_id = $2 
-          OR c.id IN (
-            SELECT company_id 
-            FROM provider_clients 
-            WHERE provider_id = $2
-          )
-        )`;
-      params = [companyName.trim(), u.company_id];
+        AND c.category = 'client'
+        LIMIT 10`;
+      params = [companyName.trim()];
     } else {
-      // For admin users, check all companies with the same name
+      // For platform admins, check all companies with the same name
       query = `
-        SELECT c.*, 
-               creator.company as created_by_company
+        SELECT c.id, c.company_name, c.created_by, c.category, c.created_at
         FROM companies c
-        LEFT JOIN users creator ON c.created_by = creator.id
-        WHERE c.company_name ILIKE $1`;
+        WHERE c.company_name ILIKE $1
+        LIMIT 10`;
       params = [companyName.trim()];
     }
 
