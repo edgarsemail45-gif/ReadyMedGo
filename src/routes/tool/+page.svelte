@@ -391,16 +391,16 @@
     {:else if !workerToken}
       <button on:click={() => showCodeEntry = true}>Have an access code?</button>
     {/if}
-
-    <button class="button absolute-top-left" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
     
     <!-- Dynamic header based on worker branding -->
     {#if $workerBrandingStore.branding?.logoUrl}
       <div class="tool-header">
+        <button class="button drug-not-found-btn" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
         <img src={$workerBrandingStore.branding.logoUrl} alt="Company Logo" class="company-logo" />
       </div>
     {:else}
       <div class="tool-header">
+        <button class="button drug-not-found-btn" on:click={openDrugNotFoundModal}>Drug Not Found?</button>
         <h1 class="tool-title">Submit Medication Here</h1>
       </div>
     {/if}
@@ -701,6 +701,17 @@
     background: #4ade80 !important;
   }
 
+  /* Drug Not Found button - desktop: positioned top right */
+  .button.drug-not-found-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+    border-radius: 8px;
+    z-index: 100;
+  }
+
   /* Mobile Responsiveness */
   @media (max-width: 768px) {
     .tool-title {
@@ -840,41 +851,33 @@
 
     .modal-buttons {
       flex-direction: column;
-      gap: 0.5rem;
+      gap: 0.75rem;
     }
 
     .modal-buttons .button {
       width: 100%;
+      padding: 1.25rem 1.5rem !important;
+      font-size: 1.3rem !important;
+      min-height: 55px !important;
+      font-weight: 600 !important;
+    }
+
+    /* Drug Not Found button on mobile - positioned above title */
+    .tool-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .button.drug-not-found-btn {
+      width: calc(100% - 2rem);
+      max-width: 400px;
       padding: 0.75rem 1rem;
       font-size: 1rem;
-    }
-
-    /* Fix for Drugs Not Found button on mobile */
-    .button.absolute-top-left {
-      position: fixed;
-      top: 10px;
-      right: 10px;
-      left: auto;
-      margin: 0;
-      width: auto;
-      max-width: none;
-      padding: 0.75rem 1rem;
-      font-size: 0.9rem;
       border-radius: 8px;
-      background: var(--color-primary, #2563eb);
-      color: white;
-      border: none;
-      cursor: pointer;
-      transition: background-color 0.2s ease;
-      z-index: 100;
-    }
-
-    .button.absolute-top-left:hover {
-      background: var(--color-primary-dark, #1d4ed8);
-    }
-
-    .button.absolute-top-left:active {
-      background: var(--color-primary-darker, #1e40af);
+      margin: 0.5rem 1rem 0 1rem;
+      order: -1; /* Ensure button appears above logo/title */
     }
   }
 

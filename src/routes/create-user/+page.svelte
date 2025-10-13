@@ -51,9 +51,6 @@
       isProvider = user.category === 'provider';
       isPlatformAdmin = user.category === 'admin' && user.is_admin && user.company_category === 'platform';
       providerId = user.company_id;
-
-      // Category options will be set based on company selection
-      categoryOptions = [];
     } catch (err) {
       console.error('Auth error', err);
       showAlert('You must be logged in');
