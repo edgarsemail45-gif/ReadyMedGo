@@ -2832,24 +2832,33 @@ app.post('/api/updateCompany', async (req, res) => {
     }
 
     // Update companies table - conditionally update access_code
+    console.log('📝 [updateCompany] Updating company:', { oldName, newName, parentCompanyId, finalSendReport, finalAccessCode });
+    
     if (finalAccessCode !== undefined) {
-      await client.query(
-        'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5, access_code = $6 WHERE company_name = $7', 
+      const updateResult = await client.query(
+        'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5, access_code = $6 WHERE company_name = $7 RETURNING id', 
         [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, finalSendReport === true, finalAccessCode, oldName]
       );
+      console.log('✅ [updateCompany] Update completed, rows affected:', updateResult.rowCount);
     } else {
-      await client.query(
-        'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5 WHERE company_name = $6', 
+      const updateResult = await client.query(
+        'UPDATE companies SET company_name = $1, parent_company_id = $2, approval_required_for_retest = $3, approval_required_for_consult = $4, send_report_to_referral = $5 WHERE company_name = $6 RETURNING id', 
         [newName, parentCompanyId || null, approvalRequiredForRetest || false, approvalRequiredForConsult || false, finalSendReport === true, oldName]
       );
+      console.log('✅ [updateCompany] Update completed, rows affected:', updateResult.rowCount);
     }
 
-    await logAudit(client, {
-      userId: decoded.userId,
-      action: 'update_company',
-      targetTable: 'companies',
-      targetId: null
-    });
+    try {
+      await logAudit(client, {
+        userId: decoded.userId,
+        action: 'update_company',
+        targetTable: 'companies',
+        targetId: company.id
+      });
+    } catch (auditErr) {
+      console.error('⚠️ [updateCompany] Audit logging failed (non-critical):', auditErr);
+      // Don't fail the request if audit logging fails
+    }
 
     const response = { 
       ok: true, 
@@ -2864,7 +2873,13 @@ app.post('/api/updateCompany', async (req, res) => {
     res.json(response);
   } catch (err) {
     console.error('❌ /api/updateCompany error:', err);
-    res.status(500).json({ error: 'Server error updating company' });
+    console.error('❌ Error details:', {
+      message: err.message,
+      stack: err.stack,
+      code: err.code,
+      detail: err.detail
+    });
+    res.status(500).json({ error: 'Server error updating company: ' + err.message });
   }
 });
 
@@ -7994,6 +8009,8 @@ app.post('/api/archiveCompany', authenticateAdmin, async (req, res) => {
   if (!company) return res.status(400).json({ error: 'Missing company name' });
 
   try {
+    console.log('🗑️ [archiveCompany] Archiving company:', company);
+    
     // Check if company exists and get its ID
     const companyResult = await client.query(
       `SELECT id, company_name FROM companies WHERE company_name = $1 AND is_archived = false`,
@@ -8001,10 +8018,12 @@ app.post('/api/archiveCompany', authenticateAdmin, async (req, res) => {
     );
     
     if (companyResult.rows.length === 0) {
+      console.log('❌ [archiveCompany] Company not found:', company);
       return res.status(404).json({ error: 'Company not found' });
     }
 
     const companyId = companyResult.rows[0].id;
+    console.log('🔍 [archiveCompany] Found company ID:', companyId);
 
     // Archive the company (soft delete)
     const result = await client.query(
@@ -8012,14 +8031,21 @@ app.post('/api/archiveCompany', authenticateAdmin, async (req, res) => {
       [companyId]
     );
 
+    console.log('✅ [archiveCompany] Update completed, rows affected:', result.rowCount);
+
     if (result.rowCount === 0) {
       return res.status(404).json({ error: 'Company not found' });
     }
 
     res.json({ success: true, message: `Company "${company}" archived successfully` });
   } catch (err) {
-    console.error('Error archiving company:', err);
-    res.status(500).json({ error: 'Server error' });
+    console.error('❌ [archiveCompany] Error:', err);
+    console.error('❌ Error details:', {
+      message: err.message,
+      code: err.code,
+      detail: err.detail
+    });
+    res.status(500).json({ error: 'Server error: ' + err.message });
   }
 });
 
