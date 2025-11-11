@@ -187,15 +187,24 @@ let editingUserForCompany: any = null;
       filteredUsers = [...allUsers];
     } else {
       const search = userSearchTerm.toLowerCase();
-      filteredUsers = allUsers.filter(user => 
-        user.first_name.toLowerCase().includes(search) ||
-        user.last_name.toLowerCase().includes(search) ||
-        user.username.toLowerCase().includes(search) ||
-        user.role.toLowerCase().includes(search) ||
-        user.company.toLowerCase().includes(search) ||
-        user.email.toLowerCase().includes(search) ||
-        (user.site && user.site.toLowerCase().includes(search))
-      );
+      filteredUsers = allUsers.filter(user => {
+        const first = (user.first_name || '').toLowerCase();
+        const last = (user.last_name || '').toLowerCase();
+        const username = (user.username || '').toLowerCase();
+        const role = (user.role || '').toLowerCase();
+        const company = (user.company || '').toLowerCase();
+        const email = (user.email || '').toLowerCase();
+        const site = (user.site || '').toLowerCase();
+        return (
+          first.includes(search) ||
+          last.includes(search) ||
+          username.includes(search) ||
+          role.includes(search) ||
+          company.includes(search) ||
+          email.includes(search) ||
+          site.includes(search)
+        );
+      });
     }
   }
 
@@ -1560,7 +1569,7 @@ async function fetchCompanies() {
             placeholder="Search sites..."
             class="input-base search-input typo-body"
             bind:value={siteSearchTerm}
-            on:input={filterSites}
+            on:input={(e) => { siteSearchTerm = e.currentTarget.value; filterSites(); }}
           />
         </div>
         <div class="button-group" style="gap: 0.5rem;">
@@ -1642,7 +1651,7 @@ async function fetchCompanies() {
            placeholder="Search users..."
            class="input-base search-input typo-body"
            bind:value={userSearchTerm}
-           on:input={filterUsers}
+           on:input={(e) => { userSearchTerm = e.currentTarget.value; filterUsers(); }}
          />
        </div>
        <div class="button-group" style="gap: 0.5rem;">
@@ -1730,7 +1739,7 @@ async function fetchCompanies() {
           placeholder="Search companies..."
           class="input-base search-input typo-body"
           bind:value={companySearchTerm}
-          on:input={filterCompanies}
+          on:input={(e) => { companySearchTerm = e.currentTarget.value; filterCompanies(); }}
         />
       </div>
       <div class="button-group" style="gap: 0.5rem;">

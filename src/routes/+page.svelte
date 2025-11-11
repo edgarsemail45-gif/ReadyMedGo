@@ -205,6 +205,7 @@
     }
 
     // If we get here, neither company code nor worker code worked
+    accessCodeProcessed = false; // reset button state
     triggerShake();
     errorMessage = 'Invalid access code. Please try again.';
     showErrorDialog = true;

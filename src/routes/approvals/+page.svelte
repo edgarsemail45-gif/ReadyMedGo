@@ -47,6 +47,10 @@
       const res = await fetch(`${BASE_URL}/api/me`, { credentials: 'include' });
       if (res.ok) {
         userData = await res.json();
+      } else if (res.status === 401) {
+        const redirect = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/login?redirect=${redirect}`;
+        return;
       }
     } catch (err) {
       console.error('Failed to fetch user data:', err);
@@ -197,7 +201,7 @@
                     </td>
                     <td class="typo-body">
                       <span class="approval-type-pill {approval.approval_type.toLowerCase()}">
-                        {approval.approval_type === 'clinical_case' ? 'Clinical Case' : approval.approval_type}
+                        {approval.approval_type === 'consult' ? 'Consult' : approval.approval_type}
                       </span>
                     </td>
                     <td class="typo-body" title={approval.company}>
@@ -259,7 +263,7 @@
                     </td>
                     <td class="typo-body">
                       <span class="approval-type-pill {approval.approval_type.toLowerCase()}">
-                        {approval.approval_type === 'clinical_case' ? 'Clinical Case' : approval.approval_type}
+                        {approval.approval_type === 'consult' ? 'Consult' : approval.approval_type}
                       </span>
                     </td>
                     <td class="typo-body" title={approval.company}>
@@ -397,7 +401,7 @@
     color: #383d41;
   }
 
-  .approval-type-pill.clinical_case {
+  .approval-type-pill.consult {
     background: #d1ecf1;
     color: #0c5460;
   }

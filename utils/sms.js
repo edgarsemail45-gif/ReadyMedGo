@@ -57,10 +57,23 @@ export async function sendSmsAzure(phoneNumber, message, config) {
     console.log(`📱 [sendSmsAzure] Sending SMS to ${phoneNumber}`);
     console.log(`📱 [sendSmsAzure] From number: ${config.phone_number}`);
     
-    const connectionString = (config.api_key && config.api_key !== '' && config.api_key !== null) ? decrypt(config.api_key) : '';
-    
+    const decryptedConnectionString = (config.api_key && config.api_key !== '' && config.api_key !== null) ? decrypt(config.api_key) : '';
+
+    const fallbackConnectionString =
+      process.env.AZURE_COMMUNICATION_CONNECTION_STRING ||
+      process.env.AZURE_COMMUNICATIONS_CONNECTION_STRING ||
+      process.env.AZURE_SMS_CONNECTION_STRING ||
+      process.env.ACS_CONNECTION_STRING ||
+      '';
+
+    let connectionString = decryptedConnectionString || fallbackConnectionString;
+
     if (!connectionString) {
-      throw new Error('Azure SMS configuration incomplete - missing connection string');
+      throw new Error('Azure SMS configuration incomplete - no decrypted API key and no fallback environment variable set');
+    }
+
+    if (!decryptedConnectionString && fallbackConnectionString) {
+      console.warn('⚠️ [sendSmsAzure] Falling back to environment-based connection string');
     }
 
     console.log(`📱 [sendSmsAzure] Using connection string (first 50 chars): ${connectionString.substring(0, 50)}...`);
@@ -72,7 +85,7 @@ export async function sendSmsAzure(phoneNumber, message, config) {
     
     // Send SMS using the SDK
     const sendResults = await smsClient.send({
-      from: config.phone_number,
+      from: (config.phone_number || '').trim(),
       to: [phoneNumber],
       message: message
     });
@@ -96,7 +109,9 @@ export async function sendSmsAzure(phoneNumber, message, config) {
   } catch (error) {
     console.error(`❌ [sendSmsAzure] Error sending SMS:`, error);
     console.error(`❌ [sendSmsAzure] Error details:`, error.message);
-    console.error(`❌ [sendSmsAzure] Error stack:`, error.stack);
+    if (error.stack) {
+      console.error(`❌ [sendSmsAzure] Error stack:`, error.stack);
+    }
     return {
       success: false,
       error: error.message || JSON.stringify(error),
@@ -314,25 +329,15 @@ export function formatPhoneNumber(phoneNumber, countryCode = 'US') {
  */
 export function createWorkerSmsMessage(firstName, link, accessCode, companyName = 'ReadyMedGo') {
   const greeting = firstName ? `Hi ${firstName},` : 'Hi,';
-  const shortLink = link.length > 30 ? link.substring(0, 30) + '...' : link;
-  
-  // Keep message under 160 characters for single SMS
-  let message = `${greeting} You have a new medication assessment. `;
-  message += `Link: ${shortLink}`;
-  
+
+  // Do not truncate URLs; use a clear "Tap here" phrasing to avoid clients cutting the link
+  let message = `${greeting} You have a new medication assessment. Tap here: ${link}`;
+
   if (accessCode) {
     message += ` Code: ${accessCode}`;
   }
-  
+
   message += ` - ${companyName}`;
-  
-  // If message is too long, shorten it
-  if (message.length > 160) {
-    message = `${greeting} New assessment: ${shortLink}`;
-    if (accessCode) {
-      message += ` Code: ${accessCode}`;
-    }
-  }
-  
+
   return message;
 }

@@ -876,8 +876,9 @@
       padding: 0.75rem 1rem;
       font-size: 1rem;
       border-radius: 8px;
-      margin: 0.5rem 1rem 0 1rem;
+      margin: 0.5rem auto 0;
       order: -1; /* Ensure button appears above logo/title */
+      align-self: center;
     }
   }
 

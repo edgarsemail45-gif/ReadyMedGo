@@ -3941,18 +3941,27 @@ function registerSendReportRoute(app) {
           
           if (assessmentRes.rows.length > 0) {
             const assessmentId = assessmentRes.rows[0].id;
-            const approvalType = CONSULT_REPORTS.includes(reportType) ? 'clinical_case' : 'retest';
+            const approvalType = CONSULT_REPORTS.includes(reportType) ? 'consult' : 'retest';
             
             console.log(`Creating approval for referral ${referralId}, assessment ${assessmentId}, type: ${approvalType}`);
             
-            await client.query(
+            const approvalInsert = await client.query(
               `INSERT INTO approvals (
                 referral_id, assessment_id, approval_type, status, created_date
-              ) VALUES ($1, $2, $3, 'open', NOW() AT TIME ZONE \'UTC\')`,
+              ) VALUES ($1, $2, $3, 'open', NOW() AT TIME ZONE \'UTC\') RETURNING id`,
               [referralId, assessmentId, approvalType]
             );
-            
-            console.log(`Approval created successfully for worker ${referralId}`);
+            const newApprovalId = approvalInsert.rows[0]?.id;
+            console.log(`Approval created successfully for worker ${referralId} (approval_id=${newApprovalId})`);
+
+            // Immediately notify approver users if we have the new approval id
+            try {
+              if (newApprovalId) {
+                await notify_approval_users(referralId, newApprovalId);
+              }
+            } catch (notificationErr) {
+              console.error('Error sending approval notifications (post-insert):', notificationErr);
+            }
           } else {
             console.error(`No assessment record found for referral ${referralId} with stage 'awaiting-employer-ok'`);
           }
@@ -9537,7 +9546,7 @@ app.post('/api/loginAs', async (req, res) => {
         is_approver: targetUser.is_approver
       },
       JWT_SECRET,
-      { expiresIn: '1h' } // Short expiration for security
+      { expiresIn: '4h' } // Short expiration for security
     );
 
     // Set the impersonation cookie
@@ -10418,7 +10427,7 @@ async function notify_approval_users(referral_id, approval_id) {
     // Get approval details
     const approvalResult = await client.query(
       `SELECT a.approval_type, a.created_date, r.first_name, r.last_name, r.role, r.email,
-              u.company, c.company_name
+              u.company_id, c.company_name
        FROM approvals a
        JOIN referrals r ON r.id = a.referral_id
        JOIN users u ON u.id = r.referrer_id
@@ -10433,13 +10442,13 @@ async function notify_approval_users(referral_id, approval_id) {
     }
 
     const approval = approvalResult.rows[0];
-    const companyId = approval.company;
+    const companyId = approval.company_id;
 
     // Get all users in the company with notify_of_approvals = true
     const usersResult = await client.query(
       `SELECT id, email, first_name, last_name, username
        FROM users
-       WHERE company_id = $1 AND notify_of_approvals = true AND email IS NOT NULL`,
+       WHERE company_id = $1 AND notify_of_approvals = true AND is_approver = true AND email IS NOT NULL`,
       [companyId]
     );
 
@@ -10476,11 +10485,15 @@ async function notify_approval_users(referral_id, approval_id) {
     const fromAddress = await getFromEmailAddress(providerId, client);
     console.log(`📧 [notify_approval_users] Using from address: ${fromAddress}`);
 
+    // Frontend base URL
+    const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
+
     // Send notifications to each user
     for (const user of usersResult.rows) {
       try {
-        const approvalTypeText = approval.approval_type === 'retest' ? 'Retest Approval' : 'Clinical Case Approval';
+        const approvalTypeText = approval.approval_type === 'retest' ? 'Assessment Retest Approval' : 'Consult Approval';
         const subject = `New ${approvalTypeText} Required - ${approval.company_name}`;
+        const approvalsLink = `${FRONTEND}/approvals?approvalId=${approval_id}`;
         
         const emailContent = `
           <p>Hello ${user.first_name || user.username},</p>
@@ -10495,6 +10508,12 @@ async function notify_approval_users(referral_id, approval_id) {
           </div>
           
           <p>Please log into your ReadyMedGo dashboard to review and process this approval request.</p>
+          
+          <div style="margin: 20px 0; text-align: left;">
+            <a href="${approvalsLink}" style="display:inline-block; padding: 10px 16px; background-color: #007bff; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600;">View Approval</a>
+          </div>
+          
+          <p style="color:#6c757d; font-size: 0.9rem;">You may be prompted to log in first.</p>
           
           <p>Best regards,<br>The ${providerName} Team</p>
         `;
@@ -10515,33 +10534,3 @@ async function notify_approval_users(referral_id, approval_id) {
     console.error('Error in notify_approval_users:', err);
   }
 }
-
-/**************************************************************************************************************************************************************************
- * /api/testReferralValidation - Test endpoint to verify referral validation logic
- **************************************************************************************************************************************************************************/
-app.get('/api/testReferralValidation', async (req, res) => {
-  try {
-    const result = await client.query(
-      `SELECT id, token, access_code, first_name, last_name, can_submit, used_at, submission_count FROM referrals WHERE access_code = '843837'`
-    );
-    
-    if (result.rows.length === 0) {
-      return res.json({ error: 'Referral not found' });
-    }
-    
-    const referral = result.rows[0];
-    const validationResult = {
-      referral: referral,
-      canSubmit: referral.can_submit,
-      usedAt: referral.used_at,
-      submissionCount: referral.submission_count,
-      wouldPassValidation: referral.can_submit === true
-    };
-    
-    res.json(validationResult);
-  } catch (err) {
-    console.error('testReferralValidation error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-

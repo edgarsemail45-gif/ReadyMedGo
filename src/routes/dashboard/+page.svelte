@@ -1183,29 +1183,26 @@ async function fetchWorkersWithAssessments() {
   }
 
   // Current Status modal functions
-  let currentStatusTimeout: ReturnType<typeof setTimeout>;
-  
   function showCurrentStatus(emp: Employee, event: MouseEvent) {
-    // Clear any existing timeout
-    if (currentStatusTimeout) {
-      clearTimeout(currentStatusTimeout);
+    // Toggle: if clicking same employee, close modal
+    if (showCurrentStatusModal && activeCurrentStatusEmployee?.id === emp.id) {
+      showCurrentStatusModal = false;
+      activeCurrentStatusEmployee = null;
+      return;
     }
     
-    // Small delay to prevent rapid firing
-    currentStatusTimeout = setTimeout(() => {
-      activeCurrentStatusEmployee = emp;
-      currentStatusModalPosition = calculateModalPosition(event.clientX, event.clientY, 320, 280); // width: 320, height: 280
-      showCurrentStatusModal = true;
-    }, 50);
+    activeCurrentStatusEmployee = emp;
+    // Modal dimensions: width 320px
+    // Use conservative height estimate - actual height may vary, but CSS max-height will constrain
+    // Calculate position using a reasonable estimate, but rely on CSS max-height to prevent overflow
+    const estimatedModalHeight = 380; // Conservative estimate for header + 4 status options + all padding/gaps
+    currentStatusModalPosition = calculateModalPosition(event.clientX, event.clientY, 320, estimatedModalHeight);
+    showCurrentStatusModal = true;
   }
 
   function hideCurrentStatus() {
     showCurrentStatusModal = false;
     activeCurrentStatusEmployee = null;
-    // Clear timeout when hiding
-    if (currentStatusTimeout) {
-      clearTimeout(currentStatusTimeout);
-    }
   }
 
   // Calculate modal position to keep it within viewport bounds
@@ -1213,51 +1210,70 @@ async function fetchWorkersWithAssessments() {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     
-    // Header height (approximately 80px) and some padding
-    const topBound = 100;
-    // Bottom bound with some padding
-    const bottomBound = viewportHeight - 50;
+    // Safe margins from edges - use larger bottom margin to ensure modal never gets cut off
+    const margin = 20;
+    const topBound = 100; // Account for header
+    const bottomMargin = 40; // Extra margin at bottom to prevent cut-off
+    const bottomBound = viewportHeight - bottomMargin;
     
+    // mouseX and mouseY from event.clientX/clientY are viewport-relative (correct for position: fixed)
     let x = mouseX;
     let y = mouseY;
     
-    // Adjust X position if modal would go off right edge
-    if (x + modalWidth > viewportWidth - 20) {
-      x = viewportWidth - modalWidth - 20;
-    }
+    // Adjust X position to keep within viewport
+    x = Math.max(margin, Math.min(x, viewportWidth - modalWidth - margin));
     
-    // Adjust X position if modal would go off left edge
-    if (x < 20) {
-      x = 20;
-    }
+    // Calculate where modal would be positioned below cursor
+    const yBelow = mouseY + 20;
+    const modalBottomIfBelow = yBelow + modalHeight;
     
-    // Smart Y positioning: decide whether to show above or below cursor
+    // Calculate where modal would be positioned above cursor  
+    const yAbove = mouseY - modalHeight - 10;
+    
+    // Check available space
     const spaceAbove = mouseY - topBound;
     const spaceBelow = bottomBound - mouseY;
     
-    if (spaceAbove >= modalHeight) {
-      // Enough space above cursor - position modal above
-      y = mouseY - modalHeight;
-    } else if (spaceBelow >= modalHeight) {
-      // Enough space below cursor - position modal below
-      y = mouseY + 20; // Small offset from cursor
+    // Simple, reliable logic: Only position below if there's definitely enough room
+    // Use strict checks - modal bottom must be well within bounds with extra safety margin
+    const safetyMargin = 10;
+    const canFitBelow = (modalBottomIfBelow <= (bottomBound - safetyMargin)) && (spaceBelow >= modalHeight + safetyMargin);
+    const canFitAbove = (yAbove >= topBound + safetyMargin) && (spaceAbove >= modalHeight + safetyMargin);
+    
+    if (canFitBelow) {
+      // Safe to position below
+      y = yBelow;
+    } else if (canFitAbove) {
+      // Position above instead
+      y = yAbove;
     } else {
-      // Not enough space in either direction - fit it in the available space
+      // Doesn't fit in either preferred position - fit it within available space
+      const maxY = bottomBound - modalHeight;
+      const minY = topBound;
+      
+      // Position where there's more space, but ensure it fits
       if (spaceAbove > spaceBelow) {
-        // More space above - position above with clipping
-        y = topBound;
+        y = minY;
       } else {
-        // More space below - position below with clipping
-        y = bottomBound - modalHeight;
+        y = maxY;
       }
     }
     
-    // Final bounds check to ensure modal stays within viewport
-    if (y < topBound) {
-      y = topBound;
-    }
+    // Final safety clamp - absolutely ensure it stays within bounds
+    const finalMaxY = bottomBound - modalHeight;
+    const finalMinY = topBound;
+    
+    // Clamp Y to safe bounds
+    y = Math.max(finalMinY, Math.min(y, finalMaxY));
+    
+    // Verify bottom edge
     if (y + modalHeight > bottomBound) {
       y = bottomBound - modalHeight;
+    }
+    
+    // Verify top edge  
+    if (y < topBound) {
+      y = topBound;
     }
     
     return { x, y };
@@ -1577,8 +1593,7 @@ async function fetchWorkersWithAssessments() {
             <td class="typo-body" title="{formatDateDDMMYYYY(emp.date_of_birth)}">{formatDateDDMMYYYY(emp.date_of_birth)}</td>
             <td class="typo-body" title="{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}">{formatDateTimeDDMMYYYY_HHMM(emp.last_use_date)}</td>
               <td class="typo-body status-cell" 
-                  on:mouseenter={(e) => showCurrentStatus(emp, e)}
-                  on:mouseleave={hideCurrentStatus}
+                  on:click={(e) => showCurrentStatus(emp, e)}
                   title="{statusText(emp)}">
                 <div class="status-icon-container">
                   <div class="status-icon-pill {statusClass(emp)}"></div>
@@ -2103,10 +2118,13 @@ async function fetchWorkersWithAssessments() {
 
 <!-- Current Status Modal -->
 {#if showCurrentStatusModal && activeCurrentStatusEmployee}
+  <!-- Backdrop to close modal -->
+  <div class="modal-backdrop" on:click={hideCurrentStatus}></div>
   <div class="current-status-modal" 
        style="left: {currentStatusModalPosition.x}px; top: {currentStatusModalPosition.y}px"
        in:fly={{ y: -10, duration: 200 }} 
-       out:fly={{ y: -10, duration: 200 }}>
+       out:fly={{ y: -10, duration: 200 }}
+       on:click|stopPropagation>
     <div class="current-status-header">
       <h4>Current Status</h4>
       <p class="current-status-subtitle">{activeCurrentStatusEmployee.first_name} {activeCurrentStatusEmployee.last_name}</p>
@@ -2763,17 +2781,6 @@ async function fetchWorkersWithAssessments() {
     background-color: rgba(0, 123, 255, 0.15);
   }
 
-  .status-cell {
-    cursor: pointer;
-    position: relative;
-    transition: background-color 0.15s ease;
-    will-change: background-color;
-  }
-
-  .status-cell:hover {
-    background-color: rgba(0, 123, 255, 0.05);
-  }
-
   .journey-modal {
     position: fixed;
     z-index: 10000;
@@ -3014,7 +3021,7 @@ async function fetchWorkersWithAssessments() {
   /* Current Status Modal Styles */
   .current-status-modal {
     position: fixed;
-    z-index: 1000;
+    z-index: 10001;
     background: white;
     border: 1px solid #ddd;
     border-radius: 8px;
@@ -3022,7 +3029,8 @@ async function fetchWorkersWithAssessments() {
     padding: 16px;
     min-width: 280px;
     max-width: 320px;
-    pointer-events: none;
+    max-height: calc(100vh - 120px); /* Ensure it never exceeds viewport minus top bar and padding */
+    overflow-y: auto; /* Allow scrolling if content is too tall */
   }
 
   .current-status-header {
@@ -3146,9 +3154,20 @@ async function fetchWorkersWithAssessments() {
     white-space: nowrap;
   }
 
-  /* Status cell hover effect */
+  /* Status cell click effect - matches phase-status-cell behavior */
   .status-cell {
     cursor: pointer;
+    position: relative;
+    transition: background-color 0.15s ease;
+    will-change: background-color;
+  }
+
+  .status-cell:hover {
+    background-color: rgba(0, 123, 255, 0.1);
+  }
+  
+  .status-cell:active {
+    background-color: rgba(0, 123, 255, 0.15);
   }
 
   /* Severity pill styling for main table status column */

@@ -94,10 +94,16 @@
       console.log('Raw assessment data received:', data);
       console.log('Current user context:', currentUser);
       
-      // Filter to show clinical cases - records with report types requiring consultation (1, 4, 7, 10, 13)
+      // Filter to show clinical cases
+      // 1) Must be one of the clinical report types (1, 4, 7, 10, 13)
+      // 2) Must be approved or already completed (stage 'consult-approved' or 'consult-complete')
+      // 3) Exclude rejected (e.g., 'retest-rejected')
       const filteredData = data.filter((record: any) => {
         const reportType = record.extra_json?.reportType;
-        return reportType === 1 || reportType === 4 || reportType === 7 || reportType === 10 || reportType === 13;
+        const isClinicalReportType = reportType === 1 || reportType === 4 || reportType === 7 || reportType === 10 || reportType === 13;
+        const stage = (record.stage || '').toLowerCase();
+        const isApprovedOrComplete = stage === 'consult-approved' || stage === 'consult-complete';
+        return isClinicalReportType && isApprovedOrComplete;
       });
       
       console.log('Filtered clinical cases:', filteredData);

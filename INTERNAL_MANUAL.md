@@ -146,8 +146,11 @@
 
 ### Clinical Cases Page
 - **Location**: `/admin/clinical-cases`
-- **Data Source**: `/api/assessments` endpoint filtered by report types 1, 4, 7, 10, 13
-- **Display**: Shows assessments requiring clinical consultation with timestamp, referral details, and status
+- **Data Source**: `/api/assessments` endpoint filtered by:
+  - Report types 1, 4, 7, 10, 13 (consultation-required types), and
+  - Stage in { `consult-approved`, `consult-complete` } only
+- **Exclusions**: Records in rejected states (e.g., `retest-rejected`) are not clinical cases and are not displayed
+- **Display**: Shows approved clinical cases with timestamp, referral details, and status
 
 ## Email Configuration System
 
