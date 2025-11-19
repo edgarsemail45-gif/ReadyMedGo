@@ -8259,24 +8259,53 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
       }
     }
 
-    // Always create a new configuration (multiple configurations are now supported)
-    console.log(`🆕 [SMTP Settings] Creating new ${auth_type} configuration for company ${company_id}`);
-    
-    // Deactivate all existing configurations for this company
-    await client.query(
-      `UPDATE smtp_settings SET is_active = false WHERE company_id = $1`,
-      [company_id]
+    // Check if a configuration already exists for this company and auth_type
+    const existingConfig = await client.query(
+      `SELECT id FROM smtp_settings WHERE company_id = $1 AND auth_type = $2`,
+      [company_id, auth_type]
     );
     
-    // Create new active configuration
-    const result2 = await client.query(
-      `INSERT INTO smtp_settings
-       (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
-      [company_id, smtp_host, smtp_port, smtp_user, smtp_pass ? encrypt(smtp_pass) : null, smtp_from, auth_type]
-    );
+    let result;
+    
+    if (existingConfig.rows.length > 0) {
+      // Update existing configuration
+      const configId = existingConfig.rows[0].id;
+      console.log(`🔄 [SMTP Settings] Updating existing ${auth_type} configuration (id: ${configId}) for company ${company_id}`);
+      
+      // Deactivate all existing configurations for this company
+      await client.query(
+        `UPDATE smtp_settings SET is_active = false WHERE company_id = $1`,
+        [company_id]
+      );
+      
+      // Update the existing configuration and activate it
+      result = await client.query(
+        `UPDATE smtp_settings
+         SET smtp_host = $1, smtp_port = $2, smtp_user = $3, smtp_pass = $4, smtp_from = $5, is_active = true
+         WHERE id = $6
+         RETURNING *`,
+        [smtp_host, smtp_port, smtp_user, smtp_pass ? encrypt(smtp_pass) : null, smtp_from, configId]
+      );
+    } else {
+      // Create new configuration
+      console.log(`🆕 [SMTP Settings] Creating new ${auth_type} configuration for company ${company_id}`);
+      
+      // Deactivate all existing configurations for this company
+      await client.query(
+        `UPDATE smtp_settings SET is_active = false WHERE company_id = $1`,
+        [company_id]
+      );
+      
+      // Create new active configuration
+      result = await client.query(
+        `INSERT INTO smtp_settings
+         (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
+        [company_id, smtp_host, smtp_port, smtp_user, smtp_pass ? encrypt(smtp_pass) : null, smtp_from, auth_type]
+      );
+    }
 
-    res.json(result2.rows[0]);
+    res.json(result.rows[0]);
   } catch (err) {
     console.error('/api/smtp-settings POST error:', err);
     res.status(500).json({ error: 'Server error' });

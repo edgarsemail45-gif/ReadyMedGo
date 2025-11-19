@@ -105,7 +105,21 @@
       };
       
       // Populate configurations from existing settings
+      // Prioritize active configurations when multiple records exist for the same auth_type
+      const configsByType: { [key: string]: any } = {};
+      
       for (const setting of rows) {
+        const authType = setting.auth_type;
+        const key = authType === 'ms365' ? 'microsoft' : authType === 'gmail' ? 'google' : authType;
+        
+        // If we haven't seen this auth_type yet, or if this one is active and the previous wasn't
+        if (!configsByType[key] || (setting.is_active && !configsByType[key].is_active)) {
+          configsByType[key] = setting;
+        }
+      }
+      
+      // Now populate emailConfigs from the prioritized settings
+      for (const [key, setting] of Object.entries(configsByType)) {
         const authType = setting.auth_type;
         
         if (authType === 'basic') {
