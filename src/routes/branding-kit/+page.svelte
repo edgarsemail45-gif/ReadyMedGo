@@ -48,13 +48,40 @@
 
   // No need to override colors - default ReadyMedGo branding will be applied via layout
 
-  // Ensure table scroll starts at left edge on mobile
+  // CRITICAL: Force scroll to start at position 0 so ID column is visible
   onMount(() => {
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-      const tableCard = document.querySelector('.table-card');
+      const tableCard = document.querySelector('.table-card') as HTMLElement;
       if (tableCard) {
-        // Reset scroll position to ensure leftmost column is visible
-        tableCard.scrollLeft = 0;
+        // Force scroll to absolute left - try aggressively
+        const forceLeft = () => {
+          if (tableCard.scrollLeft !== 0) {
+            tableCard.scrollLeft = 0;
+          }
+        };
+        // Immediate
+        forceLeft();
+        // After paint
+        requestAnimationFrame(forceLeft);
+        // Multiple delays to catch all layout shifts
+        setTimeout(forceLeft, 0);
+        setTimeout(forceLeft, 10);
+        setTimeout(forceLeft, 50);
+        setTimeout(forceLeft, 100);
+        setTimeout(forceLeft, 200);
+        setTimeout(forceLeft, 500);
+        
+        // Also listen for any scroll events and force back to 0 if it drifts
+        const handleScroll = () => {
+          if (tableCard.scrollLeft < 0) {
+            tableCard.scrollLeft = 0;
+          }
+        };
+        tableCard.addEventListener('scroll', handleScroll);
+        
+        return () => {
+          tableCard.removeEventListener('scroll', handleScroll);
+        };
       }
     }
   });
@@ -280,8 +307,8 @@
     <!-- TABLES SECTION -->
     <section class="kit-section">
       <h2 class="typo-subtitle pb-5">Tables</h2>
-      <div class="card table-card" style="padding: 0; margin: 0;">
-        <table class="employer-table">
+      <div class="table-card" style="padding: 0 !important; border: none !important; background: white !important;">
+        <table class="employer-table" style="margin: 0 !important; padding: 0 !important; border: 0 !important;">
           <thead>
             <tr>
               <th>ID</th>
@@ -702,61 +729,83 @@
       max-width: 300px !important;
     }
 
-    /* Add horizontal scrollbar to tables on mobile */
-    /* Table card should break out of content container padding to allow full scroll */
+    /* Break table-card out of employer-panel padding for scroll, but maintain right spacing */
+    /* The table is inside: content-container > employer-panel > kit-section > table-card */
+    /* Both content-container and employer-panel have 1rem padding on left/right */
+    
+    /* Ensure parent containers allow overflow for negative margins */
+    .content-container {
+      overflow-x: visible !important;
+    }
+    
+    .employer-panel {
+      overflow-x: visible !important;
+    }
+    
     .kit-section .table-card {
-      /* Break out of content container's left and right padding */
-      margin-left: -1rem !important;
-      margin-right: -1rem !important;
-      /* Extend width to compensate for negative margins */
-      width: calc(100% + 2rem) !important;
-      max-width: calc(100% + 2rem) !important;
-      /* Remove border radius so it aligns flush */
-      border-top-left-radius: 0 !important;
-      border-bottom-left-radius: 0 !important;
-      border-top-right-radius: 0 !important;
-      border-bottom-right-radius: 0 !important;
+      /* Break out of employer-panel's left padding (1rem) to allow scroll to position 0 */
+      margin-left: -0.5rem !important;
+      /* Keep right margin at 0 to maintain employer-panel's right padding (1rem) */
+      margin-right: 0rem !important;
+      /* Width extends only for the left negative margin */
+      width: calc(100% + 1rem) !important;
+      max-width: calc(100% + 1rem) !important;
+      border-radius: 0 !important;
     }
 
     .table-card {
       overflow-x: auto !important;
       overflow-y: visible !important;
       -webkit-overflow-scrolling: touch;
-      /* Remove all padding */
+      /* CRITICAL: Remove ALL styling that creates offset */
       padding: 0 !important;
-      /* Ensure scroll starts from position 0 */
+      /* DON'T set margin: 0 here - let parent .kit-section .table-card control margins */
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      background: white !important;
       scroll-padding: 0 !important;
       scroll-margin: 0 !important;
-      box-sizing: border-box;
-      /* Ensure positioned correctly */
+      box-sizing: border-box !important;
       position: relative;
-      left: 0;
+      /* Width will be set by parent .kit-section .table-card */
+      min-width: 0;
+      /* CRITICAL: Force scroll to start at position 0 */
+      direction: ltr;
+    }
+    
+    /* CRITICAL: Table must start at absolute left edge with NO offset */
+    .table-card .employer-table {
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      position: relative !important;
+      left: 0 !important;
+      transform: translateX(0) !important;
+      /* Ensure no inherited spacing */
+      border-spacing: 0 !important;
     }
 
     .employer-table {
-      min-width: 600px;
-      width: max-content;
+      width: max-content !important;
+      min-width: 600px !important;
+      max-width: none !important;
+      border-collapse: collapse;
+      table-layout: auto !important;
       margin: 0 !important;
       padding: 0 !important;
-      display: table;
-      border-collapse: collapse;
-      /* Ensure table is flush with left edge of scroll container */
-      position: relative;
-      left: 0;
-      /* Ensure no transform offset */
-      transform: translateX(0);
     }
 
-    /* Add padding to table cells for visual spacing */
     .employer-table th,
     .employer-table td {
       padding-left: 0.75rem;
       padding-right: 0.75rem;
     }
 
+    /* CRITICAL: ABSOLUTE MINIMUM padding on first column - ID must be visible */
     .employer-table th:first-child,
     .employer-table td:first-child {
-      padding-left: 1rem;
+      padding-left: 0.25rem !important;
     }
 
     .employer-table th:last-child,
