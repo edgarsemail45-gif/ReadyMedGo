@@ -9,7 +9,8 @@ const DEFAULT_PAGES = new Set([
   '/thankyou',
   '/unauthorised',
   '/who-are-we',
-  '/'
+  '/',
+  '/branding-kit'
 ]);
 
 export const load: LayoutServerLoad = async ({ url, locals }) => {

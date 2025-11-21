@@ -17,6 +17,7 @@
       isAdmin: boolean;
       clientId: number;
       companyName: string | null;
+      companyCategory: string | null;
       isImpersonation: boolean;
       originalAdminId: number | null;
     } | null;
@@ -26,7 +27,7 @@
   let appliedBranding = false;
 
   // Pages where bottom bar should be hidden
-  const noBottomBarPages = ['/tool', '/consent', '/questionnaire', '/thankyou'];
+  const noBottomBarPages = ['/tool', '/consent', '/questionnaire', '/thankyou', '/branding-kit'];
   
   // Reactive check if current page should hide bottom bar
   $: hideBottomBar = noBottomBarPages.includes($page.url.pathname);
@@ -42,7 +43,9 @@
 
   function applyBranding() {
     // Apply branding CSS (but not for test page)
-    if (typeof window !== 'undefined' && data.brandingCss && !window.location.pathname.includes('/admin/branding-settings/test-page')) {
+    // Note: branding-kit is in DEFAULT_PAGES so it gets default ReadyMedGo branding (green)
+    if (typeof window !== 'undefined' && data.brandingCss && 
+        !window.location.pathname.includes('/admin/branding-settings/test-page')) {
       // Remove any existing forced branding styles first
       const existingForced = document.querySelector('style[data-branding-forced="true"]');
       if (existingForced) {
