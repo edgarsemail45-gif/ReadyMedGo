@@ -47,6 +47,17 @@
   }
 
   // No need to override colors - default ReadyMedGo branding will be applied via layout
+
+  // Ensure table scroll starts at left edge on mobile
+  onMount(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      const tableCard = document.querySelector('.table-card');
+      if (tableCard) {
+        // Reset scroll position to ensure leftmost column is visible
+        tableCard.scrollLeft = 0;
+      }
+    }
+  });
 </script>
 
 <svelte:head>
@@ -269,7 +280,7 @@
     <!-- TABLES SECTION -->
     <section class="kit-section">
       <h2 class="typo-subtitle pb-5">Tables</h2>
-      <div class="card" style="padding: 0; overflow: hidden;">
+      <div class="card table-card" style="padding: 0; margin: 0;">
         <table class="employer-table">
           <thead>
             <tr>
@@ -689,6 +700,82 @@
     .modal-buttons .button {
       width: 100% !important;
       max-width: 300px !important;
+    }
+
+    /* Add horizontal scrollbar to tables on mobile */
+    /* Table card should break out of content container padding to allow full scroll */
+    .kit-section .table-card {
+      /* Break out of content container's left and right padding */
+      margin-left: -1rem !important;
+      margin-right: -1rem !important;
+      /* Extend width to compensate for negative margins */
+      width: calc(100% + 2rem) !important;
+      max-width: calc(100% + 2rem) !important;
+      /* Remove border radius so it aligns flush */
+      border-top-left-radius: 0 !important;
+      border-bottom-left-radius: 0 !important;
+      border-top-right-radius: 0 !important;
+      border-bottom-right-radius: 0 !important;
+    }
+
+    .table-card {
+      overflow-x: auto !important;
+      overflow-y: visible !important;
+      -webkit-overflow-scrolling: touch;
+      /* Remove all padding */
+      padding: 0 !important;
+      /* Ensure scroll starts from position 0 */
+      scroll-padding: 0 !important;
+      scroll-margin: 0 !important;
+      box-sizing: border-box;
+      /* Ensure positioned correctly */
+      position: relative;
+      left: 0;
+    }
+
+    .employer-table {
+      min-width: 600px;
+      width: max-content;
+      margin: 0 !important;
+      padding: 0 !important;
+      display: table;
+      border-collapse: collapse;
+      /* Ensure table is flush with left edge of scroll container */
+      position: relative;
+      left: 0;
+      /* Ensure no transform offset */
+      transform: translateX(0);
+    }
+
+    /* Add padding to table cells for visual spacing */
+    .employer-table th,
+    .employer-table td {
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+
+    .employer-table th:first-child,
+    .employer-table td:first-child {
+      padding-left: 1rem;
+    }
+
+    .employer-table th:last-child,
+    .employer-table td:last-child {
+      padding-right: 1rem;
+    }
+
+    /* Scrollbar styling */
+    .table-card::-webkit-scrollbar {
+      height: 8px;
+    }
+
+    .table-card::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+
+    .table-card::-webkit-scrollbar-thumb {
+      background: #888;
+      border-radius: 4px;
     }
   }
 </style>
