@@ -499,7 +499,8 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
       scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'consent', // Force consent screen to show all permissions including offline_access
+      // Removed prompt: 'consent' - it was forcing consent screen every time, even after admin approval
+      // Microsoft will automatically show consent screen only when needed (first time or when permissions change)
       state
     });
     
