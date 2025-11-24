@@ -8683,16 +8683,10 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
       const configId = existingConfig.rows[0].id;
       console.log(`🔄 [SMTP Settings] Updating existing ${auth_type} configuration (id: ${configId}) for company ${company_id}`);
       
-      // Deactivate all existing configurations for this company
-      await client.query(
-        `UPDATE smtp_settings SET is_active = false WHERE company_id = $1`,
-        [company_id]
-      );
-      
-      // Update the existing configuration and activate it
+      // Update the existing configuration (don't auto-activate - user must click "Activate")
       result = await client.query(
         `UPDATE smtp_settings
-         SET smtp_host = $1, smtp_port = $2, smtp_user = $3, smtp_pass = $4, smtp_from = $5, is_active = true
+         SET smtp_host = $1, smtp_port = $2, smtp_user = $3, smtp_pass = $4, smtp_from = $5
          WHERE id = $6
          RETURNING *`,
         [smtp_host, smtp_port, smtp_user, smtp_pass ? encrypt(smtp_pass) : null, smtp_from, configId]
@@ -8701,17 +8695,11 @@ app.post('/api/smtp-settings', authenticateAdmin, async (req, res) => {
       // Create new configuration
       console.log(`🆕 [SMTP Settings] Creating new ${auth_type} configuration for company ${company_id}`);
       
-      // Deactivate all existing configurations for this company
-      await client.query(
-        `UPDATE smtp_settings SET is_active = false WHERE company_id = $1`,
-        [company_id]
-      );
-      
-      // Create new active configuration
+      // Create new configuration (don't auto-activate - user must click "Activate")
       result = await client.query(
         `INSERT INTO smtp_settings
          (company_id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, auth_type, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING *`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false) RETURNING *`,
         [company_id, smtp_host, smtp_port, smtp_user, smtp_pass ? encrypt(smtp_pass) : null, smtp_from, auth_type]
       );
     }

@@ -347,24 +347,14 @@
 
       const savedConfig = await res.json();
       
-      // Update local state
+      // Update local state - save but don't auto-activate
       emailConfigs[method].isConfigured = true;
-      emailConfigs[method].isActive = true;
       emailConfigs[method].configId = savedConfig.id;
       
-      // Deactivate other configurations
-      if (method === 'basic') {
-        emailConfigs.microsoft.isActive = false;
-        emailConfigs.google.isActive = false;
-      } else if (method === 'microsoft') {
-        emailConfigs.basic.isActive = false;
-        emailConfigs.google.isActive = false;
-      } else if (method === 'google') {
-        emailConfigs.basic.isActive = false;
-        emailConfigs.microsoft.isActive = false;
-      }
+      // Check if this is the active configuration from the server
+      emailConfigs[method].isActive = savedConfig.is_active || false;
 
-      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration saved and activated successfully`);
+      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration saved successfully. ${emailConfigs[method].isActive ? 'It is currently active.' : 'Click "Activate" to make it active, then "Connect OAuth" to authorize.'}`);
       
       // Save OAuth configuration if applicable
       if (method === 'microsoft' || method === 'google') {
@@ -431,12 +421,22 @@
         throw new Error(errorData.error || 'Failed to activate configuration');
       }
 
-      // Update local state
-      emailConfigs.basic.isActive = method === 'basic';
-      emailConfigs.microsoft.isActive = method === 'microsoft';
-      emailConfigs.google.isActive = method === 'google';
+      // Update local state - deactivate others when activating one
+      if (method === 'basic') {
+        emailConfigs.basic.isActive = true;
+        emailConfigs.microsoft.isActive = false;
+        emailConfigs.google.isActive = false;
+      } else if (method === 'microsoft') {
+        emailConfigs.basic.isActive = false;
+        emailConfigs.microsoft.isActive = true;
+        emailConfigs.google.isActive = false;
+      } else if (method === 'google') {
+        emailConfigs.basic.isActive = false;
+        emailConfigs.microsoft.isActive = false;
+        emailConfigs.google.isActive = true;
+      }
 
-      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration activated successfully`);
+      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration activated successfully. ${method === 'microsoft' || method === 'google' ? 'You can now click "Connect OAuth" to authorize.' : ''}`);
       
       // Reload settings to reflect the change
       await loadEmailSettings(selectedClient);
@@ -479,20 +479,14 @@
       return;
     }
     
-    // If not active, activate it first
+    // Require activation before connecting OAuth
     if (!oauthConfig.isActive) {
-      console.log('🟡 [connectOAuth] Configuration not active, activating first...');
-      try {
-        await activateConfiguration(method);
-        console.log('✅ [connectOAuth] Configuration activated successfully');
-      } catch (error) {
-        console.error('❌ [connectOAuth] Failed to activate configuration:', error);
-        showMessage('Error', 'Failed to activate configuration. Please try again.', 'error');
-        return;
-      }
-    } else {
-      console.log('✅ [connectOAuth] Configuration already active');
+      console.error('❌ [connectOAuth] Configuration not active');
+      showMessage('Error', `${method === 'microsoft' ? 'Microsoft 365' : 'Gmail'} configuration must be activated before connecting OAuth. Please click "Activate" first.`, 'error');
+      return;
     }
+    
+    console.log('✅ [connectOAuth] Configuration is active, proceeding with OAuth flow');
     
     // Now initiate OAuth flow
     const route = config.auth_type === 'ms365'
@@ -829,11 +823,11 @@
                 <button class="button secondary" on:click={() => activateConfiguration('microsoft')}>
                   Activate
                 </button>
-      {/if}
-              {#if emailConfigs.microsoft.isConfigured && selectedClient}
+              {/if}
+              {#if emailConfigs.microsoft.isConfigured && emailConfigs.microsoft.isActive && selectedClient}
                 <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'ms365', company_id: selectedClient })}>
-                  {emailConfigs.microsoft.isActive ? 'Connect OAuth' : 'Connect & Activate OAuth'}
-        </button>
+                  Connect OAuth
+                </button>
               {/if}
       </div>
     </div>
@@ -909,9 +903,9 @@
                   Activate
                 </button>
               {/if}
-              {#if emailConfigs.google.isConfigured && selectedClient}
+              {#if emailConfigs.google.isConfigured && emailConfigs.google.isActive && selectedClient}
                 <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'gmail', company_id: selectedClient })}>
-                  {emailConfigs.google.isActive ? 'Connect OAuth' : 'Connect & Activate OAuth'}
+                  Connect OAuth
                 </button>
               {/if}
             </div>
