@@ -9985,6 +9985,11 @@ app.post('/api/oauth/app', authenticateAdmin, async (req, res) => {
   let { company_id, provider, oauth_client_id, oauth_client_secret, redirect_uri } = req.body;
   provider = provider === 'ms365' ? 'microsoft' : provider;      // normalise
 
+  // Trim redirect_uri to prevent trailing spaces that break OAuth callbacks
+  if (redirect_uri) {
+    redirect_uri = redirect_uri.trim();
+  }
+
   if (!company_id || !provider || !oauth_client_id || !redirect_uri)
     return res.status(400).json({ error: 'Missing fields' });
 
