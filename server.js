@@ -619,6 +619,23 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       resultKeys: Object.keys(result || {})
     });
 
+    // Log full result structure for debugging (without sensitive data)
+    console.log('🔵 [MS365 OAuth Callback] Full result structure:', {
+      account: result.account ? {
+        username: result.account.username,
+        homeAccountId: result.account.homeAccountId,
+        environment: result.account.environment
+      } : null,
+      scopes: result.scopes,
+      expiresOn: result.expiresOn,
+      extExpiresOn: result.extExpiresOn,
+      tenantId: result.tenantId,
+      hasAccessToken: !!result.accessToken,
+      hasRefreshToken: !!result.refreshToken,
+      hasIdToken: !!result.idToken,
+      tokenType: result.tokenType
+    });
+
     // Validate that we have the required tokens
     if (!result.accessToken) {
       console.error('❌ [MS365 OAuth Callback] Missing accessToken in result:', {
@@ -628,12 +645,74 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       return res.status(500).send('OAuth error: Failed to obtain access token from Microsoft');
     }
 
-    if (!result.refreshToken) {
-      console.error('❌ [MS365 OAuth Callback] Missing refreshToken in result:', {
+    // Try to get refresh token from result, or from token cache
+    let refreshToken = result.refreshToken;
+    
+    if (!refreshToken) {
+      console.log('🟡 [MS365 OAuth Callback] Refresh token not in result, attempting to get from token cache...');
+      try {
+        // Try to get refresh token from token cache
+        const tokenCache = cca.getTokenCache();
+        const accounts = await tokenCache.getAllAccounts();
+        
+        if (accounts && accounts.length > 0) {
+          const account = accounts.find(acc => 
+            acc.username === result.account?.username || 
+            acc.homeAccountId === result.account?.homeAccountId
+          ) || accounts[0];
+          
+          console.log('🔵 [MS365 OAuth Callback] Found account in cache:', {
+            username: account.username,
+            homeAccountId: account.homeAccountId
+          });
+          
+          // Try to get silent token which should include refresh token info
+          try {
+            const silentResult = await cca.acquireTokenSilent({
+              scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'],
+              account: account
+            });
+            
+            if (silentResult.refreshToken) {
+              refreshToken = silentResult.refreshToken;
+              console.log('✅ [MS365 OAuth Callback] Retrieved refresh token from silent acquisition');
+            }
+          } catch (silentError) {
+            console.log('🟡 [MS365 OAuth Callback] Silent token acquisition failed (expected on first auth):', silentError.message);
+          }
+        }
+      } catch (cacheError) {
+        console.error('❌ [MS365 OAuth Callback] Error accessing token cache:', cacheError);
+      }
+    }
+
+    if (!refreshToken) {
+      // Log detailed information about what Microsoft returned
+      const resultString = JSON.stringify(result, (key, value) => {
+        // Don't log actual token values, just their presence
+        if (key === 'accessToken' || key === 'refreshToken' || key === 'idToken') {
+          return value ? `[${key} present, length: ${value.length}]` : null;
+        }
+        return value;
+      }, 2);
+      
+      console.error('❌ [MS365 OAuth Callback] Missing refreshToken in result and cache:', {
         resultKeys: Object.keys(result || {}),
-        result: JSON.stringify(result, null, 2)
+        hasAccount: !!result.account,
+        accountInfo: result.account ? {
+          username: result.account.username,
+          homeAccountId: result.account.homeAccountId
+        } : null,
+        scopes: result.scopes,
+        resultSummary: resultString
       });
-      return res.status(500).send('OAuth error: Failed to obtain refresh token from Microsoft');
+      
+      // Provide helpful error message about potential causes
+      return res.status(500).send(
+        'OAuth error: Failed to obtain refresh token from Microsoft. ' +
+        'This may be due to: 1) Missing "offline_access" scope consent, 2) Azure app registration not configured for refresh tokens, ' +
+        'or 3) Admin consent required. Please check your Azure app registration settings and ensure "offline_access" is included in the scopes.'
+      );
     }
 
     if (!result.account?.username) {
@@ -652,11 +731,17 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       return res.status(500).send(`OAuth error: Failed to encrypt access token - ${err.message}`);
     }
     
-    try {
-      encryptedRefreshToken = encrypt(result.refreshToken);
-    } catch (err) {
-      console.error('❌ [MS365 OAuth Callback] Failed to encrypt refresh token:', err);
-      return res.status(500).send(`OAuth error: Failed to encrypt refresh token - ${err.message}`);
+    // Encrypt refresh token if available, otherwise use null
+    if (refreshToken) {
+      try {
+        encryptedRefreshToken = encrypt(refreshToken);
+      } catch (err) {
+        console.error('❌ [MS365 OAuth Callback] Failed to encrypt refresh token:', err);
+        return res.status(500).send(`OAuth error: Failed to encrypt refresh token - ${err.message}`);
+      }
+    } else {
+      console.log('⚠️ [MS365 OAuth Callback] No refresh token available - saving without it');
+      encryptedRefreshToken = null;
     }
     
     await client.query(`
@@ -664,7 +749,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       VALUES ($1, 'microsoft', $2, $3, $4, $5, $6)
       ON CONFLICT (company_id, provider)
       DO UPDATE SET access_token = EXCLUDED.access_token,
-                    refresh_token = EXCLUDED.refresh_token,
+                    refresh_token = COALESCE(EXCLUDED.refresh_token, oauth_credentials.refresh_token),
                     scope = EXCLUDED.scope,
                     expires_at = EXCLUDED.expires_at,
                     updated_at = NOW() AT TIME ZONE \'UTC\'
