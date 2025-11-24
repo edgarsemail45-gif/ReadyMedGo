@@ -482,7 +482,15 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
       scope: 'offline_access https://outlook.office.com/SMTP.Send',
+      prompt: 'consent', // Force consent screen to show all permissions including offline_access
       state
+    });
+    
+    console.log('🔵 [MS365 OAuth Initiate] OAuth parameters:', {
+      client_id: config.oauth_client_id,
+      scope: 'offline_access https://outlook.office.com/SMTP.Send',
+      prompt: 'consent',
+      redirect_uri: config.redirect_uri
     });
 
     const authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
@@ -645,6 +653,14 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       return res.status(500).send('OAuth error: Failed to obtain access token from Microsoft');
     }
 
+    // Check if offline_access was granted
+    const hasOfflineAccess = result.scopes && result.scopes.includes('offline_access');
+    console.log('🔵 [MS365 OAuth Callback] Scope analysis:', {
+      grantedScopes: result.scopes,
+      hasOfflineAccess: hasOfflineAccess,
+      requestedScopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
+    });
+
     // Try to get refresh token from result, or from token cache
     let refreshToken = result.refreshToken;
     
@@ -666,8 +682,12 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
             homeAccountId: account.homeAccountId
           });
           
-          // Try to get silent token which should include refresh token info
+          // Try to serialize the token cache to access refresh token
           try {
+            const cacheSerialization = await tokenCache.serialize();
+            console.log('🔵 [MS365 OAuth Callback] Token cache serialized, length:', cacheSerialization?.length || 0);
+            
+            // Try to get silent token which should include refresh token info
             const silentResult = await cca.acquireTokenSilent({
               scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'],
               account: account
@@ -676,10 +696,14 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
             if (silentResult.refreshToken) {
               refreshToken = silentResult.refreshToken;
               console.log('✅ [MS365 OAuth Callback] Retrieved refresh token from silent acquisition');
+            } else {
+              console.log('🟡 [MS365 OAuth Callback] Silent acquisition succeeded but no refresh token in result');
             }
           } catch (silentError) {
-            console.log('🟡 [MS365 OAuth Callback] Silent token acquisition failed (expected on first auth):', silentError.message);
+            console.log('🟡 [MS365 OAuth Callback] Silent token acquisition failed:', silentError.message);
           }
+        } else {
+          console.log('🟡 [MS365 OAuth Callback] No accounts found in token cache');
         }
       } catch (cacheError) {
         console.error('❌ [MS365 OAuth Callback] Error accessing token cache:', cacheError);
@@ -688,30 +712,23 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
 
     if (!refreshToken) {
       // Log detailed information about what Microsoft returned
-      const resultString = JSON.stringify(result, (key, value) => {
-        // Don't log actual token values, just their presence
-        if (key === 'accessToken' || key === 'refreshToken' || key === 'idToken') {
-          return value ? `[${key} present, length: ${value.length}]` : null;
-        }
-        return value;
-      }, 2);
-      
-      console.error('❌ [MS365 OAuth Callback] Missing refreshToken in result and cache:', {
-        resultKeys: Object.keys(result || {}),
-        hasAccount: !!result.account,
+      console.error('❌ [MS365 OAuth Callback] Missing refreshToken - offline_access was not granted:', {
+        grantedScopes: result.scopes,
+        hasOfflineAccess: hasOfflineAccess,
         accountInfo: result.account ? {
           username: result.account.username,
           homeAccountId: result.account.homeAccountId
-        } : null,
-        scopes: result.scopes,
-        resultSummary: resultString
+        } : null
       });
       
-      // Provide helpful error message about potential causes
+      // Provide helpful error message with specific guidance
       return res.status(500).send(
-        'OAuth error: Failed to obtain refresh token from Microsoft. ' +
-        'This may be due to: 1) Missing "offline_access" scope consent, 2) Azure app registration not configured for refresh tokens, ' +
-        'or 3) Admin consent required. Please check your Azure app registration settings and ensure "offline_access" is included in the scopes.'
+        'OAuth error: Refresh token not available because "offline_access" scope was not granted. ' +
+        'Granted scopes: ' + (result.scopes?.join(', ') || 'none') + '. ' +
+        'SOLUTION: Please ensure your Azure app registration is configured correctly: ' +
+        '1) Go to Azure Portal → App Registrations → Your App → API permissions, ' +
+        '2) Ensure "offline_access" is included in the requested scopes, ' +
+        '3) Try the OAuth connection again. The consent screen should show "Maintain access to data you have given it access to" permission.'
       );
     }
 
