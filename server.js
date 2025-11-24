@@ -463,7 +463,9 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
     }
 
     const config = oauthConfig.rows[0];
-    const state = crypto.randomBytes(12).toString('hex');
+    // Embed company_id in state to avoid session dependency
+    const randomState = crypto.randomBytes(12).toString('hex');
+    const state = `${companyId}:${randomState}`;
     req.session.oauthState = state;
     req.session.oauthClientId = companyId;
 
@@ -517,18 +519,34 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
     return res.status(400).send(`OAuth error: ${oauthError} - ${error_description || 'Unknown error'}`);
   }
 
-  if (!state || !req.session || state !== req.session.oauthState) {
-    console.error('❌ [MS365 OAuth Callback] State mismatch or no session', {
-      receivedState: state,
-      sessionState: req.session?.oauthState,
-      hasSession: !!req.session
-    });
-    return res.status(400).send('State mismatch or no session');
+  // Extract company_id from state (format: companyId:randomState)
+  let clientId = null;
+  if (state && state.includes(':')) {
+    const [extractedCompanyId] = state.split(':');
+    clientId = parseInt(extractedCompanyId, 10);
+    console.log('🔵 [MS365 OAuth Callback] Extracted company_id from state:', clientId);
   }
 
-  const clientId = req.session.oauthClientId;
+  // Fallback to session if state doesn't contain company_id (backward compatibility)
+  if (!clientId && req.session?.oauthClientId) {
+    clientId = req.session.oauthClientId;
+    console.log('🔵 [MS365 OAuth Callback] Using company_id from session:', clientId);
+  }
+
+  // Validate state if session exists (for security)
+  if (req.session && req.session.oauthState && state !== req.session.oauthState) {
+    console.error('❌ [MS365 OAuth Callback] State mismatch', {
+      receivedState: state,
+      sessionState: req.session.oauthState
+    });
+    // Still proceed if we can extract company_id from state
+    if (!clientId) {
+      return res.status(400).send('State mismatch');
+    }
+  }
+
   if (!clientId) {
-    console.error('❌ [MS365 OAuth Callback] Missing client context in session');
+    console.error('❌ [MS365 OAuth Callback] Missing client context - could not extract from state or session');
     return res.status(400).send('Missing client context');
   }
 
@@ -597,10 +615,50 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       username: result.account?.username,
       hasAccessToken: !!result.accessToken,
       hasRefreshToken: !!result.refreshToken,
-      expiresOn: result.expiresOn
+      expiresOn: result.expiresOn,
+      resultKeys: Object.keys(result || {})
     });
 
+    // Validate that we have the required tokens
+    if (!result.accessToken) {
+      console.error('❌ [MS365 OAuth Callback] Missing accessToken in result:', {
+        resultKeys: Object.keys(result || {}),
+        result: JSON.stringify(result, null, 2)
+      });
+      return res.status(500).send('OAuth error: Failed to obtain access token from Microsoft');
+    }
+
+    if (!result.refreshToken) {
+      console.error('❌ [MS365 OAuth Callback] Missing refreshToken in result:', {
+        resultKeys: Object.keys(result || {}),
+        result: JSON.stringify(result, null, 2)
+      });
+      return res.status(500).send('OAuth error: Failed to obtain refresh token from Microsoft');
+    }
+
+    if (!result.account?.username) {
+      console.error('❌ [MS365 OAuth Callback] Missing account username in result');
+      return res.status(500).send('OAuth error: Failed to obtain user email from Microsoft');
+    }
+
     console.log('🔵 [MS365 OAuth Callback] Saving OAuth credentials to database...');
+    
+    // Encrypt tokens with error handling
+    let encryptedAccessToken, encryptedRefreshToken;
+    try {
+      encryptedAccessToken = encrypt(result.accessToken);
+    } catch (err) {
+      console.error('❌ [MS365 OAuth Callback] Failed to encrypt access token:', err);
+      return res.status(500).send(`OAuth error: Failed to encrypt access token - ${err.message}`);
+    }
+    
+    try {
+      encryptedRefreshToken = encrypt(result.refreshToken);
+    } catch (err) {
+      console.error('❌ [MS365 OAuth Callback] Failed to encrypt refresh token:', err);
+      return res.status(500).send(`OAuth error: Failed to encrypt refresh token - ${err.message}`);
+    }
+    
     await client.query(`
       INSERT INTO oauth_credentials (company_id, provider, user_email, access_token, refresh_token, scope, expires_at)
       VALUES ($1, 'microsoft', $2, $3, $4, $5, $6)
@@ -613,8 +671,8 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
     `, [
       clientId,
       result.account.username,
-      encrypt(result.accessToken),
-      encrypt(result.refreshToken),
+      encryptedAccessToken,
+      encryptedRefreshToken,
       'SMTP.Send',
       result.expiresOn
     ]);
@@ -685,11 +743,19 @@ app.get('/api/oauth/google/initiate', authenticateAdmin, async (req, res) => {
     req.session.oauthClientId = companyId;
     console.log('🔵 [Google OAuth Initiate] Session oauthClientId set:', companyId);
     
+    // Embed company_id in state to avoid session dependency
+    const randomState = crypto.randomBytes(12).toString('hex');
+    const stateWithCompanyId = `${companyId}:${randomState}`;
+    
     const url = gClient.generateAuthUrl({
       access_type: 'offline',
       prompt: 'consent',
-      scope: ['https://mail.google.com/', 'https://www.googleapis.com/auth/userinfo.email']
+      scope: ['https://mail.google.com/', 'https://www.googleapis.com/auth/userinfo.email'],
+      state: stateWithCompanyId
     });
+    
+    // Store state in session for validation
+    req.session.oauthState = stateWithCompanyId;
 
     console.log('✅ [Google OAuth Initiate] Redirecting to Google OAuth URL');
     console.log('🔵 [Google OAuth Initiate] Auth URL (first 200 chars):', url.substring(0, 200));

@@ -3,12 +3,22 @@ import crypto from 'crypto';
 const IV_LENGTH = 16;
 
 export function encrypt(text) {
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const key = Buffer.from(process.env.ENCRYPTION_KEY, 'hex'); // 🔹 FIXED
-  const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
-  let encrypted = cipher.update(text, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  return iv.toString('hex') + ':' + encrypted;
+  if (!text || typeof text !== 'string' || text === '' || text === null || text === undefined) {
+    console.log('encrypt() called with invalid input:', { text, type: typeof text });
+    throw new Error('Cannot encrypt undefined or null value');
+  }
+  
+  try {
+    const iv = crypto.randomBytes(IV_LENGTH);
+    const key = Buffer.from(process.env.ENCRYPTION_KEY, 'hex'); // 🔹 FIXED
+    const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
+    let encrypted = cipher.update(text, 'utf8', 'hex');
+    encrypted += cipher.final('hex');
+    return iv.toString('hex') + ':' + encrypted;
+  } catch (error) {
+    console.error('encrypt() error:', error.message, 'for input:', text);
+    throw error;
+  }
 }
 
 export function decrypt(text) {
