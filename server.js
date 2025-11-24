@@ -401,29 +401,46 @@ app.post('/api/oauth/refresh', authenticateAdmin, async (req, res) => {
   }
 });
 
+// Track last log time per company to reduce verbosity
+const oauthStatusLogTimes = new Map();
+
 app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
   try {
     const { company_id } = req.query;
-    console.log('🔵 [OAuth Status] Checking OAuth status for company_id:', company_id);
+    const now = Date.now();
+    const lastLogTime = oauthStatusLogTimes.get(company_id) || 0;
+    // Only log every 20 seconds per company to reduce verbosity during polling
+    const shouldLog = (now - lastLogTime) > 20000;
+    
+    if (shouldLog) {
+      console.log('🔵 [OAuth Status] Checking OAuth status for company_id:', company_id);
+      oauthStatusLogTimes.set(company_id, now);
+    }
     
     const row = (await client.query(
       'SELECT provider, user_email, expires_at FROM oauth_credentials WHERE company_id=$1 LIMIT 1',
       [company_id]
     )).rows[0];
     
-    console.log('🔵 [OAuth Status] Query result:', {
-      hasRow: !!row,
-      provider: row?.provider,
-      userEmail: row?.user_email,
-      expiresAt: row?.expires_at
-    });
+    if (shouldLog) {
+      console.log('🔵 [OAuth Status] Query result:', {
+        hasRow: !!row,
+        provider: row?.provider,
+        userEmail: row?.user_email,
+        expiresAt: row?.expires_at
+      });
+    }
     
     if (!row) {
-      console.log('🔵 [OAuth Status] No OAuth credentials found');
+      if (shouldLog) {
+        console.log('🔵 [OAuth Status] No OAuth credentials found');
+      }
       return res.json({ connected: false });
     }
     
-    console.log('✅ [OAuth Status] OAuth credentials found, returning connected: true');
+    if (shouldLog) {
+      console.log('✅ [OAuth Status] OAuth credentials found, returning connected: true');
+    }
     res.json({ connected: true, provider: row.provider, user_email: row.user_email, expires_at: row.expires_at });
   } catch (err) {
     console.error('❌ [OAuth Status] Error:', err);
@@ -712,7 +729,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
 
     if (!refreshToken) {
       // Log detailed information about what Microsoft returned
-      console.error('❌ [MS365 OAuth Callback] Missing refreshToken - offline_access was not granted:', {
+      console.warn('⚠️ [MS365 OAuth Callback] Missing refreshToken - offline_access was not granted:', {
         grantedScopes: result.scopes,
         hasOfflineAccess: hasOfflineAccess,
         accountInfo: result.account ? {
@@ -721,15 +738,9 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
         } : null
       });
       
-      // Provide helpful error message with specific guidance
-      return res.status(500).send(
-        'OAuth error: Refresh token not available because "offline_access" scope was not granted. ' +
-        'Granted scopes: ' + (result.scopes?.join(', ') || 'none') + '. ' +
-        'SOLUTION: Please ensure your Azure app registration is configured correctly: ' +
-        '1) Go to Azure Portal → App Registrations → Your App → API permissions, ' +
-        '2) Ensure "offline_access" is included in the requested scopes, ' +
-        '3) Try the OAuth connection again. The consent screen should show "Maintain access to data you have given it access to" permission.'
-      );
+      // Continue without refresh token - access token will work but will expire and need re-authorization
+      // This allows the connection to complete even if offline_access wasn't granted
+      console.log('⚠️ [MS365 OAuth Callback] Proceeding without refresh token - access token will expire and require re-authorization');
     }
 
     if (!result.account?.username) {
@@ -758,6 +769,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       }
     } else {
       console.log('⚠️ [MS365 OAuth Callback] No refresh token available - saving without it');
+      console.log('⚠️ [MS365 OAuth Callback] NOTE: Access token will expire and require re-authorization. To get refresh token, ensure "offline_access" scope is granted.');
       encryptedRefreshToken = null;
     }
     
@@ -781,7 +793,12 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
 
     console.log('✅ [MS365 OAuth Callback] OAuth credentials saved successfully');
     console.log('🔵 [MS365 OAuth Callback] Redirecting to email-settings page...');
-    res.redirect('/admin/email-settings?oauth=success');
+    
+    // Include warning in redirect if no refresh token
+    const redirectUrl = refreshToken 
+      ? '/admin/email-settings?oauth=success'
+      : '/admin/email-settings?oauth=success&warning=no_refresh_token';
+    res.redirect(redirectUrl);
   } catch (err) {
     console.error('❌ [MS365 OAuth Callback] Error:', err);
     console.error('❌ [MS365 OAuth Callback] Error message:', err.message);

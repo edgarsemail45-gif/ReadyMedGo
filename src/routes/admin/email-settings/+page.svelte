@@ -513,16 +513,22 @@
     
     const timer = setInterval(async () => {
       pollCount++;
-      console.log(`🔵 [connectOAuth] Polling OAuth status (attempt ${pollCount}/${maxPolls})...`);
+      // Only log every 10th attempt to reduce verbosity, or on first/last attempt
+      const shouldLog = pollCount === 1 || pollCount % 10 === 0 || pollCount >= maxPolls;
+      
+      if (shouldLog) {
+        console.log(`🔵 [connectOAuth] Polling OAuth status (attempt ${pollCount}/${maxPolls})...`);
+      }
       
       try {
         const statusUrl = `${BASE_URL}/api/oauth/status?company_id=${config.company_id}`;
-        console.log('🔵 [connectOAuth] Checking status at:', statusUrl);
         
         const res = await fetch(statusUrl, { credentials: 'include' });
         
         if (!res.ok) {
-          console.error('❌ [connectOAuth] Status check failed:', res.status, res.statusText);
+          if (shouldLog) {
+            console.error('❌ [connectOAuth] Status check failed:', res.status, res.statusText);
+          }
           if (pollCount >= maxPolls) {
             clearInterval(timer);
             showMessage('Error', 'OAuth authorization timed out. Please try again.', 'error');
@@ -531,7 +537,6 @@
         }
         
         const statusData = await res.json();
-        console.log('🔵 [connectOAuth] Status response:', statusData);
         
         if (statusData.connected) {
           console.log('✅ [connectOAuth] OAuth connection successful!');
@@ -546,9 +551,14 @@
           console.error('❌ [connectOAuth] OAuth polling timeout');
           clearInterval(timer);
           showMessage('Error', 'OAuth authorization timed out. Please try again.', 'error');
+        } else if (shouldLog) {
+          // Only log status response occasionally
+          console.log('🔵 [connectOAuth] Status response:', statusData);
         }
       } catch (error) {
-        console.error('❌ [connectOAuth] Error during status polling:', error);
+        if (shouldLog) {
+          console.error('❌ [connectOAuth] Error during status polling:', error);
+        }
         if (pollCount >= maxPolls) {
           clearInterval(timer);
           showMessage('Error', 'OAuth authorization check failed. Please try again.', 'error');
