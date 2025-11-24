@@ -404,29 +404,61 @@ app.post('/api/oauth/refresh', authenticateAdmin, async (req, res) => {
 app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
   try {
     const { company_id } = req.query;
+    console.log('🔵 [OAuth Status] Checking OAuth status for company_id:', company_id);
+    
     const row = (await client.query(
       'SELECT provider, user_email, expires_at FROM oauth_credentials WHERE company_id=$1 LIMIT 1',
       [company_id]
     )).rows[0];
-    if (!row) return res.json({ connected: false });
+    
+    console.log('🔵 [OAuth Status] Query result:', {
+      hasRow: !!row,
+      provider: row?.provider,
+      userEmail: row?.user_email,
+      expiresAt: row?.expires_at
+    });
+    
+    if (!row) {
+      console.log('🔵 [OAuth Status] No OAuth credentials found');
+      return res.json({ connected: false });
+    }
+    
+    console.log('✅ [OAuth Status] OAuth credentials found, returning connected: true');
     res.json({ connected: true, provider: row.provider, user_email: row.user_email, expires_at: row.expires_at });
   } catch (err) {
-    console.error('/api/oauth/status error', err);
+    console.error('❌ [OAuth Status] Error:', err);
+    console.error('❌ [OAuth Status] Error stack:', err.stack);
     res.status(500).json({ error: 'server' });
   }
 });
 
 app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
   try {
+    console.log('🔵 [MS365 OAuth Initiate] Starting OAuth initiation');
     const companyId = req.user.company_id;
+    console.log('🔵 [MS365 OAuth Initiate] Company ID:', companyId);
+    console.log('🔵 [MS365 OAuth Initiate] User:', {
+      id: req.user.id,
+      username: req.user.username,
+      company_id: req.user.company_id
+    });
     
     // Get OAuth app config from database for this company
+    console.log('🔵 [MS365 OAuth Initiate] Querying oauth_app_config for company_id:', companyId, 'provider: microsoft');
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [companyId, 'microsoft']
     );
 
+    console.log('🔵 [MS365 OAuth Initiate] OAuth config query result:', {
+      rowCount: oauthConfig.rows.length,
+      hasClientId: oauthConfig.rows[0]?.oauth_client_id ? 'yes' : 'no',
+      hasClientSecret: oauthConfig.rows[0]?.oauth_client_secret ? 'yes' : 'no',
+      redirectUri: oauthConfig.rows[0]?.redirect_uri
+    });
+
     if (!oauthConfig.rows.length) {
+      console.error('❌ [MS365 OAuth Initiate] No OAuth app config found for company_id:', companyId);
       return res.status(400).json({ error: 'Microsoft 365 OAuth not configured for this company' });
     }
 
@@ -434,6 +466,13 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
     const state = crypto.randomBytes(12).toString('hex');
     req.session.oauthState = state;
     req.session.oauthClientId = companyId;
+
+    console.log('🔵 [MS365 OAuth Initiate] Session state set:', {
+      oauthState: state,
+      oauthClientId: companyId,
+      clientId: config.oauth_client_id,
+      redirectUri: config.redirect_uri
+    });
 
     const params = new URLSearchParams({
       client_id: config.oauth_client_id,
@@ -444,41 +483,108 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       state
     });
 
-    res.redirect(`https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`);
+    const authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
+    console.log('✅ [MS365 OAuth Initiate] Redirecting to Microsoft OAuth URL');
+    console.log('🔵 [MS365 OAuth Initiate] Auth URL (first 200 chars):', authUrl.substring(0, 200));
+    
+    res.redirect(authUrl);
   } catch (error) {
-    console.error('Microsoft 365 OAuth initiate error:', error);
+    console.error('❌ [MS365 OAuth Initiate] Error:', error);
+    console.error('❌ [MS365 OAuth Initiate] Error stack:', error.stack);
     res.status(500).json({ error: 'Failed to initiate Microsoft 365 OAuth' });
   }
 });
 
 
 app.get('/api/oauth/ms365/callback', async (req, res) => {
-  const { code, state } = req.query;
+  console.log('🔵 [MS365 OAuth Callback] Callback received');
+  const { code, state, error: oauthError, error_description } = req.query;
+  
+  console.log('🔵 [MS365 OAuth Callback] Query params:', {
+    hasCode: !!code,
+    hasState: !!state,
+    oauthError,
+    error_description,
+    hasSession: !!req.session
+  });
+
+  // Check for OAuth errors from Microsoft
+  if (oauthError) {
+    console.error('❌ [MS365 OAuth Callback] OAuth error from Microsoft:', {
+      error: oauthError,
+      error_description
+    });
+    return res.status(400).send(`OAuth error: ${oauthError} - ${error_description || 'Unknown error'}`);
+  }
+
   if (!state || !req.session || state !== req.session.oauthState) {
+    console.error('❌ [MS365 OAuth Callback] State mismatch or no session', {
+      receivedState: state,
+      sessionState: req.session?.oauthState,
+      hasSession: !!req.session
+    });
     return res.status(400).send('State mismatch or no session');
   }
 
   const clientId = req.session.oauthClientId;
-  if (!clientId) return res.status(400).send('Missing client context');
+  if (!clientId) {
+    console.error('❌ [MS365 OAuth Callback] Missing client context in session');
+    return res.status(400).send('Missing client context');
+  }
+
+  console.log('🔵 [MS365 OAuth Callback] Processing callback for company_id:', clientId);
 
   try {
     // Get OAuth app config from database for this company
+    console.log('🔵 [MS365 OAuth Callback] Querying oauth_app_config...');
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [clientId, 'microsoft']
     );
 
+    console.log('🔵 [MS365 OAuth Callback] OAuth config query result:', {
+      rowCount: oauthConfig.rows.length,
+      hasClientId: oauthConfig.rows[0]?.oauth_client_id ? 'yes' : 'no',
+      hasClientSecret: oauthConfig.rows[0]?.oauth_client_secret ? 'yes' : 'no',
+      redirectUri: oauthConfig.rows[0]?.redirect_uri
+    });
+
     if (!oauthConfig.rows.length) {
+      console.error('❌ [MS365 OAuth Callback] No OAuth app config found');
       return res.status(400).send('Microsoft 365 OAuth not configured for this company');
     }
 
     const config = oauthConfig.rows[0];
+    
+    // Decrypt client secret
+    console.log('🔵 [MS365 OAuth Callback] Decrypting client secret...');
+    const decryptedSecret = (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) 
+      ? decrypt(config.oauth_client_secret) 
+      : null;
+    
+    console.log('🔵 [MS365 OAuth Callback] Client secret status:', {
+      hasEncryptedSecret: !!config.oauth_client_secret,
+      hasDecryptedSecret: !!decryptedSecret,
+      decryptedSecretLength: decryptedSecret?.length || 0
+    });
+
+    if (!decryptedSecret) {
+      console.error('❌ [MS365 OAuth Callback] Failed to decrypt client secret or secret is empty');
+      return res.status(500).send('OAuth configuration error: Invalid client secret');
+    }
+
+    console.log('🔵 [MS365 OAuth Callback] Creating ConfidentialClientApplication...');
     const cca = new ConfidentialClientApplication({
       auth: {
         clientId: config.oauth_client_id,
-        clientSecret: config.oauth_client_secret,
+        clientSecret: decryptedSecret,
         authority: 'https://login.microsoftonline.com/common'
       }
+    });
+
+    console.log('🔵 [MS365 OAuth Callback] Acquiring token by code...', {
+      redirectUri: config.redirect_uri,
+      codeLength: code?.length || 0
     });
 
     const result = await cca.acquireTokenByCode({
@@ -487,6 +593,14 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
     });
 
+    console.log('✅ [MS365 OAuth Callback] Token acquired successfully', {
+      username: result.account?.username,
+      hasAccessToken: !!result.accessToken,
+      hasRefreshToken: !!result.refreshToken,
+      expiresOn: result.expiresOn
+    });
+
+    console.log('🔵 [MS365 OAuth Callback] Saving OAuth credentials to database...');
     await client.query(`
       INSERT INTO oauth_credentials (company_id, provider, user_email, access_token, refresh_token, scope, expires_at)
       VALUES ($1, 'microsoft', $2, $3, $4, $5, $6)
@@ -505,10 +619,14 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       result.expiresOn
     ]);
 
+    console.log('✅ [MS365 OAuth Callback] OAuth credentials saved successfully');
+    console.log('🔵 [MS365 OAuth Callback] Redirecting to email-settings page...');
     res.redirect('/admin/email-settings?oauth=success');
   } catch (err) {
-    console.error('/api/oauth/ms365/callback error:', err);
-    res.status(500).send('OAuth error');
+    console.error('❌ [MS365 OAuth Callback] Error:', err);
+    console.error('❌ [MS365 OAuth Callback] Error message:', err.message);
+    console.error('❌ [MS365 OAuth Callback] Error stack:', err.stack);
+    res.status(500).send(`OAuth error: ${err.message || 'Unknown error'}`);
   }
 });
 
@@ -516,72 +634,176 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
 /* Google OAuth2 flow */
 app.get('/api/oauth/google/initiate', authenticateAdmin, async (req, res) => {
   try {
+    console.log('🔵 [Google OAuth Initiate] Starting OAuth initiation');
     const companyId = req.user.company_id;
+    console.log('🔵 [Google OAuth Initiate] Company ID:', companyId);
+    console.log('🔵 [Google OAuth Initiate] User:', {
+      id: req.user.id,
+      username: req.user.username,
+      company_id: req.user.company_id
+    });
     
     // Get OAuth app config from database for this company
+    console.log('🔵 [Google OAuth Initiate] Querying oauth_app_config for company_id:', companyId, 'provider: google');
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [companyId, 'google']
     );
 
+    console.log('🔵 [Google OAuth Initiate] OAuth config query result:', {
+      rowCount: oauthConfig.rows.length,
+      hasClientId: oauthConfig.rows[0]?.oauth_client_id ? 'yes' : 'no',
+      hasClientSecret: oauthConfig.rows[0]?.oauth_client_secret ? 'yes' : 'no',
+      redirectUri: oauthConfig.rows[0]?.redirect_uri
+    });
+
     if (!oauthConfig.rows.length) {
+      console.error('❌ [Google OAuth Initiate] No OAuth app config found for company_id:', companyId);
       return res.status(400).json({ error: 'Google OAuth not configured for this company' });
     }
 
     const config = oauthConfig.rows[0];
+    
+    // Decrypt client secret
+    console.log('🔵 [Google OAuth Initiate] Decrypting client secret...');
+    const decryptedSecret = (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) 
+      ? decrypt(config.oauth_client_secret) 
+      : null;
+    
+    console.log('🔵 [Google OAuth Initiate] Client secret status:', {
+      hasEncryptedSecret: !!config.oauth_client_secret,
+      hasDecryptedSecret: !!decryptedSecret,
+      decryptedSecretLength: decryptedSecret?.length || 0
+    });
+
     const gClient = new GoogleClient(
       config.oauth_client_id,
-      (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) ? decrypt(config.oauth_client_secret) : null,
+      decryptedSecret,
       config.redirect_uri
     );
 
     req.session.oauthClientId = companyId;
+    console.log('🔵 [Google OAuth Initiate] Session oauthClientId set:', companyId);
+    
     const url = gClient.generateAuthUrl({
       access_type: 'offline',
       prompt: 'consent',
       scope: ['https://mail.google.com/', 'https://www.googleapis.com/auth/userinfo.email']
     });
 
+    console.log('✅ [Google OAuth Initiate] Redirecting to Google OAuth URL');
+    console.log('🔵 [Google OAuth Initiate] Auth URL (first 200 chars):', url.substring(0, 200));
     res.redirect(url);
   } catch (error) {
-    console.error('Google OAuth initiate error:', error);
+    console.error('❌ [Google OAuth Initiate] Error:', error);
+    console.error('❌ [Google OAuth Initiate] Error stack:', error.stack);
     res.status(500).json({ error: 'Failed to initiate Google OAuth' });
   }
 });
 
 
 app.get('/api/oauth/google/callback', async (req, res) => {
-  const { code } = req.query;
-  if (!code || !req.session?.oauthClientId) return res.status(400).send('Missing session context');
+  console.log('🔵 [Google OAuth Callback] Callback received');
+  const { code, error: oauthError, error_description } = req.query;
+  
+  console.log('🔵 [Google OAuth Callback] Query params:', {
+    hasCode: !!code,
+    oauthError,
+    error_description,
+    hasSession: !!req.session,
+    oauthClientId: req.session?.oauthClientId
+  });
+
+  // Check for OAuth errors from Google
+  if (oauthError) {
+    console.error('❌ [Google OAuth Callback] OAuth error from Google:', {
+      error: oauthError,
+      error_description
+    });
+    return res.status(400).send(`OAuth error: ${oauthError} - ${error_description || 'Unknown error'}`);
+  }
+
+  if (!code || !req.session?.oauthClientId) {
+    console.error('❌ [Google OAuth Callback] Missing session context', {
+      hasCode: !!code,
+      hasSession: !!req.session,
+      oauthClientId: req.session?.oauthClientId
+    });
+    return res.status(400).send('Missing session context');
+  }
+
+  const companyId = req.session.oauthClientId;
+  console.log('🔵 [Google OAuth Callback] Processing callback for company_id:', companyId);
 
   try {
-    const companyId = req.session.oauthClientId;
-    
     // Get OAuth app config from database for this company
+    console.log('🔵 [Google OAuth Callback] Querying oauth_app_config...');
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [companyId, 'google']
     );
 
+    console.log('🔵 [Google OAuth Callback] OAuth config query result:', {
+      rowCount: oauthConfig.rows.length,
+      hasClientId: oauthConfig.rows[0]?.oauth_client_id ? 'yes' : 'no',
+      hasClientSecret: oauthConfig.rows[0]?.oauth_client_secret ? 'yes' : 'no',
+      redirectUri: oauthConfig.rows[0]?.redirect_uri
+    });
+
     if (!oauthConfig.rows.length) {
+      console.error('❌ [Google OAuth Callback] No OAuth app config found');
       return res.status(400).send('Google OAuth not configured for this company');
     }
 
     const config = oauthConfig.rows[0];
+    
+    // Decrypt client secret
+    console.log('🔵 [Google OAuth Callback] Decrypting client secret...');
+    const decryptedSecret = (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) 
+      ? decrypt(config.oauth_client_secret) 
+      : null;
+    
+    console.log('🔵 [Google OAuth Callback] Client secret status:', {
+      hasEncryptedSecret: !!config.oauth_client_secret,
+      hasDecryptedSecret: !!decryptedSecret,
+      decryptedSecretLength: decryptedSecret?.length || 0
+    });
+
+    if (!decryptedSecret) {
+      console.error('❌ [Google OAuth Callback] Failed to decrypt client secret or secret is empty');
+      return res.status(500).send('OAuth configuration error: Invalid client secret');
+    }
+
+    console.log('🔵 [Google OAuth Callback] Creating GoogleClient...');
     const gClient = new GoogleClient(
       config.oauth_client_id,
-      (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) ? decrypt(config.oauth_client_secret) : null,
+      decryptedSecret,
       config.redirect_uri
     );
 
+    console.log('🔵 [Google OAuth Callback] Getting token from Google...', {
+      codeLength: code?.length || 0
+    });
     const { tokens } = await gClient.getToken(code);
     gClient.setCredentials(tokens);
 
+    console.log('✅ [Google OAuth Callback] Token acquired successfully', {
+      hasAccessToken: !!tokens.access_token,
+      hasRefreshToken: !!tokens.refresh_token,
+      expiryDate: tokens.expiry_date
+    });
+
     // Get user email from Google API
+    console.log('🔵 [Google OAuth Callback] Fetching user info from Google...');
     const { data: userInfo } = await gClient.request({
       url: 'https://www.googleapis.com/oauth2/v2/userinfo'
     });
 
+    console.log('✅ [Google OAuth Callback] User info retrieved:', {
+      email: userInfo.email
+    });
+
+    console.log('🔵 [Google OAuth Callback] Saving OAuth credentials to database...');
     await client.query(`
       INSERT INTO oauth_credentials (company_id, provider, user_email, access_token, refresh_token, scope, expires_at)
       VALUES ($1, 'google', $2, $3, $4, $5, $6)
@@ -600,10 +822,14 @@ app.get('/api/oauth/google/callback', async (req, res) => {
       new Date(tokens.expiry_date)
     ]);
 
+    console.log('✅ [Google OAuth Callback] OAuth credentials saved successfully');
+    console.log('🔵 [Google OAuth Callback] Redirecting to email-settings page...');
     res.redirect('/admin/email-settings?oauth=success');
   } catch (err) {
-    console.error('/api/oauth/google/callback error:', err);
-    res.status(500).send('OAuth error');
+    console.error('❌ [Google OAuth Callback] Error:', err);
+    console.error('❌ [Google OAuth Callback] Error message:', err.message);
+    console.error('❌ [Google OAuth Callback] Error stack:', err.stack);
+    res.status(500).send(`OAuth error: ${err.message || 'Unknown error'}`);
   }
 });
 
@@ -9705,32 +9931,48 @@ app.post('/api/logout', async (req, res) => {
  **************************************************************************************************************************************************************************/
 /* GET /api/oauth/app */
 app.get('/api/oauth/app', authenticateAdmin, async (req, res) => {
-  const { company_id, provider } = req.query;
-  const providerKey = provider === 'ms365' ? 'microsoft' : provider;
+  try {
+    const { company_id, provider } = req.query;
+    const providerKey = provider === 'ms365' ? 'microsoft' : provider;
 
-  const row = (await client.query(
-    `SELECT oauth_client_id, oauth_client_secret, redirect_uri
-     FROM oauth_app_config
-     WHERE company_id = $1 AND provider = $2
-     LIMIT 1`,
-    [company_id, providerKey]
-  )).rows[0];
+    const row = (await client.query(
+      `SELECT oauth_client_id, oauth_client_secret, redirect_uri
+       FROM oauth_app_config
+       WHERE company_id = $1 AND provider = $2
+       LIMIT 1`,
+      [company_id, providerKey]
+    )).rows[0];
 
-  if (!row) return res.json({});
+    if (!row) return res.json({});
 
-  console.log('OAuth app config row:', { 
-    provider: providerKey, 
-    company_id, 
-    oauth_client_secret_type: typeof row.oauth_client_secret,
-    oauth_client_secret_value: row.oauth_client_secret
-  });
+    console.log('OAuth app config row:', { 
+      provider: providerKey, 
+      company_id, 
+      oauth_client_secret_type: typeof row.oauth_client_secret,
+      oauth_client_secret_value: row.oauth_client_secret
+    });
 
-  res.json({
-    provider: providerKey,
-    oauth_client_id: row.oauth_client_id,
-    oauth_client_secret: (row.oauth_client_secret && row.oauth_client_secret !== '' && row.oauth_client_secret !== null && typeof row.oauth_client_secret === 'string') ? decrypt(row.oauth_client_secret) : '',
-    redirect_uri: row.redirect_uri
-  });
+    let decryptedSecret = '';
+    if (row.oauth_client_secret && row.oauth_client_secret !== '' && row.oauth_client_secret !== null && typeof row.oauth_client_secret === 'string') {
+      try {
+        decryptedSecret = decrypt(row.oauth_client_secret);
+        console.log('✅ OAuth secret decrypted successfully for provider:', providerKey);
+      } catch (decryptError) {
+        console.error('❌ Failed to decrypt OAuth secret for provider:', providerKey, decryptError);
+        // Continue with empty secret rather than failing the entire request
+      }
+    }
+
+    res.json({
+      provider: providerKey,
+      oauth_client_id: row.oauth_client_id,
+      oauth_client_secret: decryptedSecret,
+      redirect_uri: row.redirect_uri
+    });
+  } catch (error) {
+    console.error('❌ Error in /api/oauth/app endpoint:', error);
+    res.status(500).json({ error: 'Failed to retrieve OAuth configuration' });
+  }
 });
 
 

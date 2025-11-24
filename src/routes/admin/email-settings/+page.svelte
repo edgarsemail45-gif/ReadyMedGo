@@ -450,19 +450,109 @@
 
 
   /* ------------------- OAuth connect ----------------------------------- */
-  function connectOAuth(config: { auth_type: string; company_id: number }) {
+  async function connectOAuth(config: { auth_type: string; company_id: number }) {
+    console.log('🔵 [connectOAuth] Starting OAuth connection flow', {
+      auth_type: config.auth_type,
+      company_id: config.company_id,
+      selectedClient,
+      BASE_URL
+    });
+    
+    const method = config.auth_type === 'ms365' ? 'microsoft' : 'google';
+    const oauthConfig = emailConfigs[method];
+    
+    console.log('🔵 [connectOAuth] OAuth config state:', {
+      method,
+      isConfigured: oauthConfig.isConfigured,
+      isActive: oauthConfig.isActive,
+      configId: oauthConfig.configId,
+      hasOAuthTokens: oauthConfig.hasOAuthTokens
+    });
+    
+    // Check if configuration is saved
+    if (!oauthConfig.isConfigured || !oauthConfig.configId) {
+      console.error('❌ [connectOAuth] Configuration not saved', {
+        isConfigured: oauthConfig.isConfigured,
+        configId: oauthConfig.configId
+      });
+      showMessage('Error', `${method === 'microsoft' ? 'Microsoft 365' : 'Gmail'} configuration must be saved before connecting OAuth. Please save the configuration first.`, 'error');
+      return;
+    }
+    
+    // If not active, activate it first
+    if (!oauthConfig.isActive) {
+      console.log('🟡 [connectOAuth] Configuration not active, activating first...');
+      try {
+        await activateConfiguration(method);
+        console.log('✅ [connectOAuth] Configuration activated successfully');
+      } catch (error) {
+        console.error('❌ [connectOAuth] Failed to activate configuration:', error);
+        showMessage('Error', 'Failed to activate configuration. Please try again.', 'error');
+        return;
+      }
+    } else {
+      console.log('✅ [connectOAuth] Configuration already active');
+    }
+    
+    // Now initiate OAuth flow
     const route = config.auth_type === 'ms365'
       ? `${BASE_URL}/api/oauth/ms365/initiate` : `${BASE_URL}/api/oauth/google/initiate`;
 
-    window.open(route, '_blank', 'width=600,height=700');
-
+    console.log('🔵 [connectOAuth] Opening OAuth initiate URL:', route);
+    const oauthWindow = window.open(route, '_blank', 'width=600,height=700');
+    
+    if (!oauthWindow) {
+      console.error('❌ [connectOAuth] Failed to open OAuth window - popup blocked?');
+      showMessage('Error', 'Failed to open OAuth window. Please check if popups are blocked.', 'error');
+      return;
+    }
+    
+    console.log('🔵 [connectOAuth] OAuth window opened, starting status polling...');
+    let pollCount = 0;
+    const maxPolls = 150; // 5 minutes max (150 * 2000ms)
+    
     const timer = setInterval(async () => {
-      const res = await fetch(`${BASE_URL}/api/oauth/status?company_id=${config.company_id}`, { credentials: 'include' });
-      if ((await res.json()).connected) { 
-        clearInterval(timer); 
-        // Reload the email settings to show updated OAuth status
-        await loadEmailSettings(selectedClient);
-        showMessage('Success', 'OAuth authorization completed successfully!');
+      pollCount++;
+      console.log(`🔵 [connectOAuth] Polling OAuth status (attempt ${pollCount}/${maxPolls})...`);
+      
+      try {
+        const statusUrl = `${BASE_URL}/api/oauth/status?company_id=${config.company_id}`;
+        console.log('🔵 [connectOAuth] Checking status at:', statusUrl);
+        
+        const res = await fetch(statusUrl, { credentials: 'include' });
+        
+        if (!res.ok) {
+          console.error('❌ [connectOAuth] Status check failed:', res.status, res.statusText);
+          if (pollCount >= maxPolls) {
+            clearInterval(timer);
+            showMessage('Error', 'OAuth authorization timed out. Please try again.', 'error');
+          }
+          return;
+        }
+        
+        const statusData = await res.json();
+        console.log('🔵 [connectOAuth] Status response:', statusData);
+        
+        if (statusData.connected) {
+          console.log('✅ [connectOAuth] OAuth connection successful!');
+          clearInterval(timer);
+          
+          // Reload the email settings to show updated OAuth status
+          console.log('🔵 [connectOAuth] Reloading email settings...');
+          await loadEmailSettings(selectedClient);
+          
+          showMessage('Success', 'OAuth authorization completed successfully! The configuration is now active and ready to use.');
+        } else if (pollCount >= maxPolls) {
+          console.error('❌ [connectOAuth] OAuth polling timeout');
+          clearInterval(timer);
+          showMessage('Error', 'OAuth authorization timed out. Please try again.', 'error');
+        }
+      } catch (error) {
+        console.error('❌ [connectOAuth] Error during status polling:', error);
+        if (pollCount >= maxPolls) {
+          clearInterval(timer);
+          showMessage('Error', 'OAuth authorization check failed. Please try again.', 'error');
+        }
       }
     }, 2000);
   }
@@ -730,9 +820,9 @@
                   Activate
                 </button>
       {/if}
-              {#if emailConfigs.microsoft.isConfigured && emailConfigs.microsoft.isActive && selectedClient}
+              {#if emailConfigs.microsoft.isConfigured && selectedClient}
                 <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'ms365', company_id: selectedClient })}>
-                  Connect OAuth
+                  {emailConfigs.microsoft.isActive ? 'Connect OAuth' : 'Connect & Activate OAuth'}
         </button>
               {/if}
       </div>
@@ -809,9 +899,9 @@
                   Activate
                 </button>
               {/if}
-              {#if emailConfigs.google.isConfigured && emailConfigs.google.isActive && selectedClient}
+              {#if emailConfigs.google.isConfigured && selectedClient}
                 <button class="button oauth" on:click={() => selectedClient && connectOAuth({ auth_type: 'gmail', company_id: selectedClient })}>
-                  Connect OAuth
+                  {emailConfigs.google.isActive ? 'Connect OAuth' : 'Connect & Activate OAuth'}
                 </button>
               {/if}
             </div>
