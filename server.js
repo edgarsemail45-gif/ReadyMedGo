@@ -192,9 +192,17 @@ export async function getOrRefreshToken(company_id, provider, pg) {
 
   // Step 2: Check if token is still valid (5 minute buffer)
   const now = Date.now();
-  if (credsRow.expires_at && now < new Date(credsRow.expires_at).getTime() - 300000) {
+  const expiresAt = credsRow.expires_at ? new Date(credsRow.expires_at).getTime() : 0;
+  const isValid = expiresAt && now < expiresAt - 300000;
+  
+  // If token is valid and we have no refresh token, use the existing access token
+  if (isValid && (!credsRow.refresh_token || credsRow.refresh_token === '' || credsRow.refresh_token === null)) {
+    console.log(`✅ [getOrRefreshToken] Token is valid and no refresh token available - using existing access token`);
+    return credsRow;
+  }
+  
+  if (isValid) {
     console.log(`✅ [getOrRefreshToken] Token appears valid for ${provider}, but will refresh to ensure it works`);
-    // Don't return early - always refresh for email sending to ensure token works
   }
 
   console.log(`🔄 [getOrRefreshToken] Refreshing token for ${provider} to ensure validity`);
@@ -538,8 +546,7 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
       scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      // Removed prompt: 'consent' - it was forcing consent screen every time, even after admin approval
-      // Microsoft will automatically show consent screen only when needed (first time or when permissions change)
+      prompt: 'consent', // Force consent to ensure offline_access is granted
       state
     });
     
