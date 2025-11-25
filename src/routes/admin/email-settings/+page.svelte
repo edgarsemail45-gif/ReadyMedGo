@@ -27,11 +27,11 @@
       isConfigured: boolean; isActive: boolean; configId: number | null;
     };
     microsoft: {
-      smtp_host: string; smtp_port: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
+      smtp_host: string; smtp_port: string; smtp_from: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
       isConfigured: boolean; isActive: boolean; configId: number | null; hasOAuthTokens: boolean;
     };
     google: {
-      smtp_host: string; smtp_port: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
+      smtp_host: string; smtp_port: string; smtp_from: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
       isConfigured: boolean; isActive: boolean; configId: number | null; hasOAuthTokens: boolean;
     };
   } = {
@@ -40,11 +40,11 @@
       isConfigured: false, isActive: false, configId: null
     },
     microsoft: {
-      smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+      smtp_host: '', smtp_port: '', smtp_from: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
       isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
     },
     google: {
-      smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+      smtp_host: '', smtp_port: '', smtp_from: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
       isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
     }
   };
@@ -95,11 +95,11 @@
           isConfigured: false, isActive: false, configId: null
         },
         microsoft: {
-          smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+          smtp_host: '', smtp_port: '', smtp_from: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
           isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
         },
         google: {
-          smtp_host: '', smtp_port: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
+          smtp_host: '', smtp_port: '', smtp_from: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
           isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
         }
       };
@@ -137,6 +137,7 @@
           emailConfigs.microsoft = {
             smtp_host: setting.smtp_host || '',
             smtp_port: setting.smtp_port || '',
+            smtp_from: setting.smtp_from || '',
             oauth_client_id: '', // Will be loaded separately
             oauth_client_secret: '', // Will be loaded separately
             redirect_uri: '', // Will be loaded separately
@@ -149,6 +150,7 @@
           emailConfigs.google = {
             smtp_host: setting.smtp_host || '',
             smtp_port: setting.smtp_port || '',
+            smtp_from: setting.smtp_from || '',
             oauth_client_id: '', // Will be loaded separately
             oauth_client_secret: '', // Will be loaded separately
             redirect_uri: '', // Will be loaded separately
@@ -320,6 +322,11 @@
         showMessage('Validation Error', `For ${method === 'microsoft' ? 'Microsoft 365' : 'Gmail'} OAuth, Client ID, Client Secret, and Redirect URI are required.`, 'error');
         return;
       }
+      // For Microsoft OAuth, also require smtp_from (shared mailbox address)
+      if (method === 'microsoft' && !oauthConfig.smtp_from) {
+        showMessage('Validation Error', 'For Microsoft 365 OAuth, SMTP From (shared mailbox address) is required.', 'error');
+        return;
+      }
     }
 
     try {
@@ -329,7 +336,11 @@
         smtp_port: +config.smtp_port,
         smtp_user: method === 'basic' ? (config as typeof emailConfigs.basic).smtp_user : '',
         smtp_pass: method === 'basic' ? (config as typeof emailConfigs.basic).smtp_pass : '',
-        smtp_from: method === 'basic' ? (config as typeof emailConfigs.basic).smtp_from : '',
+        smtp_from: method === 'basic' 
+          ? (config as typeof emailConfigs.basic).smtp_from 
+          : method === 'microsoft' 
+            ? (config as typeof emailConfigs.microsoft).smtp_from 
+            : '',
         auth_type: method === 'microsoft' ? 'ms365' : method
       };
 
@@ -813,6 +824,17 @@
                   placeholder="Microsoft OAuth Redirect URI"
                   />
                 </div>
+                <div class="form-group">
+                <label class="input-label">SMTP From (Shared Mailbox) *</label>
+                  <input
+                    class="input-base"
+                  bind:value={emailConfigs.microsoft.smtp_from}
+                  placeholder="e.g., medicals@resile.com.au"
+                  />
+                  <p style="font-size: 0.85rem; color: #666; margin-top: 0.25rem;">
+                    Enter the shared mailbox email address. You'll authorize OAuth with your personal account, but emails will send from this address.
+                  </p>
+                </div>
               </div>
       
                <div class="form-actions">
@@ -891,7 +913,18 @@
                   bind:value={emailConfigs.google.redirect_uri}
                   placeholder="Google OAuth Redirect URI"
         />
-              </div>
+      </div>
+      <div class="form-group">
+                <label class="input-label">SMTP From (Shared Mailbox) *</label>
+        <input
+          class="input-base"
+                  bind:value={emailConfigs.google.smtp_from}
+                  placeholder="e.g., medicals@resile.com.au"
+        />
+        <p style="font-size: 0.85rem; color: #666; margin-top: 0.25rem;">
+          Enter the shared mailbox email address. You'll authorize OAuth with your personal account, but emails will send from this address.
+        </p>
+      </div>
       </div>
 
             <div class="form-actions">

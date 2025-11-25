@@ -81,11 +81,22 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
         
       } else if (provider === 'microsoft') {
         console.log(`✅ [getSmtpTransporter] Creating OAuth2 transport for Microsoft 365`);
+        
+        // Get smtp_from from smtp_settings for shared mailbox support
+        const smtpSettings = (await pg.query(
+          'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true LIMIT 1',
+          [clientId]
+        )).rows[0];
+        
+        // Use shared mailbox address (smtp_from) if set, otherwise use OAuth user email
+        const emailAddress = smtpSettings?.smtp_from || oauthCredentials.user_email;
+        console.log(`📧 [getSmtpTransporter] Using email address for transport: ${emailAddress} (shared mailbox: ${smtpSettings?.smtp_from ? 'yes' : 'no'})`);
+        
         const transport = nodemailer.createTransport({
           service: 'hotmail',
           auth: {
             type: 'OAuth2',
-            user: oauthCredentials.user_email,
+            user: emailAddress, // Use shared mailbox address if configured
             clientId: oauthAppConfig.oauth_client_id, // Not encrypted
             clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
             refreshToken: refreshToken,
@@ -96,7 +107,7 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
         // Add configuration metadata
         transport._configType = 'oauth';
         transport._configProvider = 'microsoft';
-        transport._configEmail = oauthCredentials.user_email;
+        transport._configEmail = emailAddress;
         return transport;
       }
     }
@@ -218,13 +229,17 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
         console.log(`✅ [getSmtpTransporter] OAuth tokens refreshed successfully`);
 
         // Step 3d: Create OAuth2 transport
+        // Use shared mailbox address (smtp_from) if set, otherwise use OAuth user email
+        const emailAddress = smtpRow.smtp_from || creds.user_email;
+        console.log(`📧 [getSmtpTransporter] Using email address for transport: ${emailAddress} (shared mailbox: ${smtpRow.smtp_from ? 'yes' : 'no'})`);
+        
         const transportConfig = {
           host: smtpRow.smtp_host,
           port: smtpRow.smtp_port,
           secure: false,
           auth: {
             type: 'OAuth2',
-            user: creds.user_email,
+            user: emailAddress, // Use shared mailbox address if configured
             accessToken: (creds.access_token && creds.access_token !== '' && creds.access_token !== null) ? decrypt(creds.access_token) : '',
             clientId: oauthAppConfig.oauth_client_id,
             clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',

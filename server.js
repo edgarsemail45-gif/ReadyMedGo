@@ -141,15 +141,22 @@ async function getFromEmailAddress(company_id, pg) {
     
     const config = smtpResult.rows[0];
     
-    // For OAuth configurations, use the email from OAuth credentials
+    // For OAuth configurations, prefer smtp_from (for shared mailboxes), fallback to OAuth user email
     if (config.auth_type === 'gmail' || config.auth_type === 'ms365') {
+      // If smtp_from is set, use it (allows sending from shared mailbox)
+      if (config.smtp_from) {
+        console.log(`📧 [getFromEmailAddress] Using SMTP from (shared mailbox): ${config.smtp_from}`);
+        return config.smtp_from;
+      }
+      
+      // Otherwise, fallback to the OAuth user's email
       const oauthResult = await pg.query(
         'SELECT user_email FROM oauth_credentials WHERE company_id = $1 LIMIT 1',
         [company_id]
       );
       
       if (oauthResult.rows.length) {
-        console.log(`📧 [getFromEmailAddress] Using OAuth email: ${oauthResult.rows[0].user_email}`);
+        console.log(`📧 [getFromEmailAddress] Using OAuth user email: ${oauthResult.rows[0].user_email}`);
         return oauthResult.rows[0].user_email;
       }
     }
@@ -213,23 +220,55 @@ export async function getOrRefreshToken(company_id, provider, pg) {
       }
     });
     
-    const result = await cca.acquireTokenByRefreshToken({
-      refreshToken: (credsRow.refresh_token && credsRow.refresh_token !== '' && credsRow.refresh_token !== null) ? decrypt(credsRow.refresh_token) : null,
-      scopes: ['https://outlook.office.com/.default']
-    });
+    // Decrypt refresh token
+    const decryptedRefreshToken = (credsRow.refresh_token && credsRow.refresh_token !== '' && credsRow.refresh_token !== null) ? decrypt(credsRow.refresh_token) : null;
     
-    // Update credentials in database
-    await pg.query(
-      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
-      [encrypt(result.accessToken), encrypt(result.refreshToken), new Date(result.expiresOn), credsRow.id]
-    );
+    if (!decryptedRefreshToken) {
+      throw new Error('No refresh token available. Please reconnect OAuth.');
+    }
     
-    // Update local row for return
-    credsRow.access_token = encrypt(result.accessToken);
-    credsRow.refresh_token = encrypt(result.refreshToken);
-    credsRow.expires_at = result.expiresOn;
+    console.log(`🔍 [getOrRefreshToken] Attempting to refresh token with scopes: https://outlook.office.com/SMTP.Send, offline_access`);
+    console.log(`🔍 [getOrRefreshToken] Refresh token length: ${decryptedRefreshToken?.length || 0}`);
     
-    console.log(`✅ [getOrRefreshToken] Microsoft 365 token refreshed successfully`);
+    try {
+      const result = await cca.acquireTokenByRefreshToken({
+        refreshToken: decryptedRefreshToken,
+        scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'] // Use same scopes as initial request
+      });
+      
+      if (!result || !result.accessToken) {
+        throw new Error('Token refresh returned no access token');
+      }
+      
+      // Update credentials in database
+      await pg.query(
+        'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
+        [encrypt(result.accessToken), encrypt(result.refreshToken || decryptedRefreshToken), new Date(result.expiresOn), credsRow.id]
+      );
+      
+      // Update local row for return
+      credsRow.access_token = encrypt(result.accessToken);
+      credsRow.refresh_token = encrypt(result.refreshToken || decryptedRefreshToken);
+      credsRow.expires_at = result.expiresOn;
+      
+      console.log(`✅ [getOrRefreshToken] Microsoft 365 token refreshed successfully`);
+    } catch (refreshError) {
+      console.error('❌ [getOrRefreshToken] Token refresh failed:', {
+        error: refreshError.message,
+        errorCode: refreshError.errorCode,
+        errorStack: refreshError.stack,
+        hasRefreshToken: !!decryptedRefreshToken,
+        refreshTokenLength: decryptedRefreshToken?.length || 0,
+        clientId: appConfig.oauth_client_id
+      });
+      
+      // If refresh token is invalid, the user needs to reconnect OAuth
+      if (refreshError.errorCode === 'invalid_grant' || refreshError.message?.includes('AADSTS9002313')) {
+        throw new Error('Refresh token is invalid or expired. Please reconnect OAuth by clicking "Connect OAuth" again.');
+      }
+      
+      throw refreshError;
+    }
     
   } else if (provider === 'google') {
     console.log(`🔄 [getOrRefreshToken] Refreshing Google token`);
@@ -990,20 +1029,43 @@ app.get('/api/oauth/google/callback', async (req, res) => {
     });
 
     console.log('🔵 [Google OAuth Callback] Saving OAuth credentials to database...');
+    
+    // Encrypt tokens with error handling
+    let encryptedAccessToken, encryptedRefreshToken;
+    try {
+      encryptedAccessToken = encrypt(tokens.access_token);
+    } catch (err) {
+      console.error('❌ [Google OAuth Callback] Failed to encrypt access token:', err);
+      return res.status(500).send(`OAuth error: Failed to encrypt access token - ${err.message}`);
+    }
+    
+    // Encrypt refresh token if available, otherwise use null
+    if (tokens.refresh_token) {
+      try {
+        encryptedRefreshToken = encrypt(tokens.refresh_token);
+      } catch (err) {
+        console.error('❌ [Google OAuth Callback] Failed to encrypt refresh token:', err);
+        return res.status(500).send(`OAuth error: Failed to encrypt refresh token - ${err.message}`);
+      }
+    } else {
+      console.log('⚠️ [Google OAuth Callback] No refresh token available - saving without it');
+      encryptedRefreshToken = null;
+    }
+    
     await client.query(`
       INSERT INTO oauth_credentials (company_id, provider, user_email, access_token, refresh_token, scope, expires_at)
       VALUES ($1, 'google', $2, $3, $4, $5, $6)
       ON CONFLICT (company_id, provider)
       DO UPDATE SET access_token = EXCLUDED.access_token,
-                    refresh_token = EXCLUDED.refresh_token,
+                    refresh_token = COALESCE(EXCLUDED.refresh_token, oauth_credentials.refresh_token),
                     scope = EXCLUDED.scope,
                     expires_at = EXCLUDED.expires_at,
                     updated_at = NOW() AT TIME ZONE \'UTC\'
     `, [
       companyId,
       userInfo.email || 'unknown@google.com',
-      encrypt(tokens.access_token),
-      encrypt(tokens.refresh_token),
+      encryptedAccessToken,
+      encryptedRefreshToken,
       tokens.scope,
       new Date(tokens.expiry_date)
     ]);
