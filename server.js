@@ -465,7 +465,7 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
     }
     
     const row = (await client.query(
-      'SELECT provider, user_email, expires_at FROM oauth_credentials WHERE company_id=$1 LIMIT 1',
+      'SELECT provider, user_email, expires_at, refresh_token FROM oauth_credentials WHERE company_id=$1 LIMIT 1',
       [company_id]
     )).rows[0];
     
@@ -474,7 +474,8 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
         hasRow: !!row,
         provider: row?.provider,
         userEmail: row?.user_email,
-        expiresAt: row?.expires_at
+        expiresAt: row?.expires_at,
+        hasRefreshToken: !!(row?.refresh_token && row.refresh_token !== '')
       });
     }
     
@@ -485,10 +486,24 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
       return res.json({ connected: false });
     }
     
+    // Check if refresh token exists - OAuth is only "connected" if refresh token is available
+    const hasRefreshToken = row.refresh_token && row.refresh_token !== '';
+    const connected = hasRefreshToken;
+    
     if (shouldLog) {
-      console.log('✅ [OAuth Status] OAuth credentials found, returning connected: true');
+      if (connected) {
+        console.log('✅ [OAuth Status] OAuth credentials found with refresh token, returning connected: true');
+      } else {
+        console.log('⚠️ [OAuth Status] OAuth credentials found but no refresh token - returning connected: false');
+      }
     }
-    res.json({ connected: true, provider: row.provider, user_email: row.user_email, expires_at: row.expires_at });
+    res.json({ 
+      connected, 
+      provider: row.provider, 
+      user_email: row.user_email, 
+      expires_at: row.expires_at,
+      hasRefreshToken 
+    });
   } catch (err) {
     console.error('❌ [OAuth Status] Error:', err);
     console.error('❌ [OAuth Status] Error stack:', err.stack);
@@ -546,7 +561,7 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
       scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'consent', // Force consent to ensure offline_access is granted
+      prompt: 'select_account consent', // Force account selection and consent to ensure refresh token is returned
       state
     });
     
@@ -722,8 +737,20 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
     console.log('🔵 [MS365 OAuth Callback] Scope analysis:', {
       grantedScopes: result.scopes,
       hasOfflineAccess: hasOfflineAccess,
-      requestedScopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
+      requestedScopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'],
+      hasRefreshTokenInResult: !!result.refreshToken,
+      resultKeys: Object.keys(result || {})
     });
+    
+    // Log ALL properties of result to help debug
+    console.log('🔵 [MS365 OAuth Callback] Complete result object keys:', Object.keys(result || {}));
+    if (result && typeof result === 'object') {
+      for (const key of Object.keys(result)) {
+        if (key !== 'accessToken' && key !== 'refreshToken' && key !== 'idToken') {
+          console.log(`🔵 [MS365 OAuth Callback] result.${key}:`, typeof result[key] === 'object' ? JSON.stringify(result[key]) : result[key]);
+        }
+      }
+    }
 
     // Try to get refresh token from result, or from token cache
     let refreshToken = result.refreshToken;
@@ -8826,15 +8853,16 @@ app.get('/api/oauth-status/:companyId', authenticateAdmin, async (req, res) => {
         [companyId, provider]
       );
       
-      // Check OAuth credentials
+      // Check OAuth credentials (must have refresh_token to be considered complete)
       const oauthCredsResult = await client.query(
-        'SELECT user_email, expires_at FROM oauth_credentials WHERE company_id = $1 AND provider = $2',
+        'SELECT user_email, expires_at, refresh_token FROM oauth_credentials WHERE company_id = $1 AND provider = $2',
         [companyId, provider]
       );
 
       const hasAppConfig = oauthAppResult.rows.length > 0;
       const hasCredentials = oauthCredsResult.rows.length > 0;
-      const isComplete = hasAppConfig && hasCredentials;
+      const hasRefreshToken = hasCredentials && oauthCredsResult.rows[0].refresh_token && oauthCredsResult.rows[0].refresh_token !== '';
+      const isComplete = hasAppConfig && hasCredentials && hasRefreshToken;
 
       return res.json({
         hasEmailConfig: true,
@@ -8845,7 +8873,7 @@ app.get('/api/oauth-status/:companyId', authenticateAdmin, async (req, res) => {
         credentials: hasCredentials ? 'configured' : 'missing',
         message: isComplete 
           ? `${provider} OAuth configuration is complete` 
-          : `${provider} OAuth configuration is incomplete - ${!hasAppConfig ? 'app config missing' : ''} ${!hasCredentials ? 'credentials missing' : ''}`.trim()
+          : `${provider} OAuth configuration is incomplete - ${!hasAppConfig ? 'app config missing' : ''} ${!hasCredentials ? 'credentials missing' : ''} ${hasCredentials && !hasRefreshToken ? 'refresh token missing - reconnect OAuth' : ''}`.trim()
       });
     }
 
