@@ -561,7 +561,7 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
       scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'select_account consent', // Force account selection and consent to ensure refresh token is returned
+      prompt: 'consent', // Force consent to ensure refresh token is returned
       state
     });
     
