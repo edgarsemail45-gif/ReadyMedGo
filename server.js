@@ -574,7 +574,16 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
 
     const authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
     console.log('✅ [MS365 OAuth Initiate] Redirecting to Microsoft OAuth URL');
+    console.log('🔵 [MS365 OAuth Initiate] Full Auth URL:', authUrl);
     console.log('🔵 [MS365 OAuth Initiate] Auth URL (first 200 chars):', authUrl.substring(0, 200));
+    
+    // Log admin consent information for troubleshooting
+    console.log('🔵 [MS365 OAuth Initiate] Admin Consent Info:', {
+      clientId: config.oauth_client_id,
+      scope: 'offline_access https://outlook.office.com/SMTP.Send',
+      note: 'If admin consent request is not appearing, check Azure AD app registration settings',
+      adminConsentUrl: `https://login.microsoftonline.com/common/adminconsent?client_id=${config.oauth_client_id}&redirect_uri=${encodeURIComponent(config.redirect_uri)}`
+    });
     
     res.redirect(authUrl);
   } catch (error) {
@@ -584,18 +593,64 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
   }
 });
 
+// Admin consent endpoint - direct link for IT admins to grant consent
+app.get('/api/oauth/ms365/adminconsent', authenticateAdmin, async (req, res) => {
+  try {
+    console.log('🔵 [MS365 Admin Consent] Admin consent request initiated');
+    const companyId = req.user.company_id;
+    console.log('🔵 [MS365 Admin Consent] Company ID:', companyId);
+    
+    // Get OAuth app config from database for this company
+    const oauthConfig = await client.query(
+      'SELECT oauth_client_id, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
+      [companyId, 'microsoft']
+    );
+
+    if (!oauthConfig.rows.length) {
+      console.error('❌ [MS365 Admin Consent] No OAuth app config found for company_id:', companyId);
+      return res.status(400).json({ error: 'Microsoft 365 OAuth not configured for this company' });
+    }
+
+    const config = oauthConfig.rows[0];
+    
+    // Use admin consent endpoint - this directly requests admin consent
+    const adminConsentUrl = `https://login.microsoftonline.com/common/adminconsent?client_id=${config.oauth_client_id}&redirect_uri=${encodeURIComponent(config.redirect_uri)}`;
+    
+    console.log('✅ [MS365 Admin Consent] Redirecting to admin consent URL');
+    console.log('🔵 [MS365 Admin Consent] Admin Consent URL:', adminConsentUrl);
+    
+    res.redirect(adminConsentUrl);
+  } catch (error) {
+    console.error('❌ [MS365 Admin Consent] Error:', error);
+    console.error('❌ [MS365 Admin Consent] Error stack:', error.stack);
+    res.status(500).json({ error: 'Failed to initiate admin consent' });
+  }
+});
 
 app.get('/api/oauth/ms365/callback', async (req, res) => {
   console.log('🔵 [MS365 OAuth Callback] Callback received');
-  const { code, state, error: oauthError, error_description } = req.query;
+  const { code, state, error: oauthError, error_description, admin_consent, tenant } = req.query;
   
   console.log('🔵 [MS365 OAuth Callback] Query params:', {
     hasCode: !!code,
     hasState: !!state,
     oauthError,
     error_description,
+    admin_consent,
+    tenant,
     hasSession: !!req.session
   });
+
+  // Handle admin consent callback (from /adminconsent endpoint)
+  if (admin_consent === 'True' || admin_consent === 'true') {
+    console.log('✅ [MS365 OAuth Callback] Admin consent granted!', {
+      tenant,
+      admin_consent,
+      note: 'User can now proceed with normal OAuth flow'
+    });
+    // Redirect to email settings page with success message
+    return res.redirect('/admin/email-settings?admin_consent=success');
+  }
 
   // Check for OAuth errors from Microsoft
   if (oauthError) {
