@@ -235,13 +235,13 @@ export async function getOrRefreshToken(company_id, provider, pg) {
       throw new Error('No refresh token available. Please reconnect OAuth.');
     }
     
-    console.log(`🔍 [getOrRefreshToken] Attempting to refresh token with scopes: https://outlook.office.com/SMTP.Send, offline_access`);
+    console.log(`🔍 [getOrRefreshToken] Attempting to refresh token with scopes: https://outlook.office.com/SMTP.Send, offline_access, https://graph.microsoft.com/User.Read`);
     console.log(`🔍 [getOrRefreshToken] Refresh token length: ${decryptedRefreshToken?.length || 0}`);
     
     try {
       const result = await cca.acquireTokenByRefreshToken({
         refreshToken: decryptedRefreshToken,
-        scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'] // Use same scopes as initial request
+        scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access', 'https://graph.microsoft.com/User.Read'] // Use same scopes as initial request
       });
       
       if (!result || !result.accessToken) {
@@ -560,14 +560,14 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       response_type: 'code',
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
-      scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'consent', // Force consent to ensure refresh token is returned
+      scope: 'offline_access https://outlook.office.com/SMTP.Send https://graph.microsoft.com/User.Read',
+      prompt: 'select_account', // Changed from 'consent' - if admin consent is granted, this should work without forcing consent
       state
     });
     
     console.log('🔵 [MS365 OAuth Initiate] OAuth parameters:', {
       client_id: config.oauth_client_id,
-      scope: 'offline_access https://outlook.office.com/SMTP.Send',
+      scope: 'offline_access https://outlook.office.com/SMTP.Send https://graph.microsoft.com/User.Read',
       prompt: 'consent',
       redirect_uri: config.redirect_uri
     });
@@ -580,7 +580,7 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
     // Log admin consent information for troubleshooting
     console.log('🔵 [MS365 OAuth Initiate] Admin Consent Info:', {
       clientId: config.oauth_client_id,
-      scope: 'offline_access https://outlook.office.com/SMTP.Send',
+      scope: 'offline_access https://outlook.office.com/SMTP.Send https://graph.microsoft.com/User.Read',
       note: 'If admin consent request is not appearing, check Azure AD app registration settings',
       adminConsentUrl: `https://login.microsoftonline.com/common/adminconsent?client_id=${config.oauth_client_id}&redirect_uri=${encodeURIComponent(config.redirect_uri)}`
     });
@@ -658,6 +658,28 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       error: oauthError,
       error_description
     });
+    
+    // Provide user-friendly error messages
+    if (oauthError === 'access_denied' && error_description?.includes('AADSTS65004')) {
+      // User clicked "back to app" before completing consent or admin approval
+      return res.status(400).send(`
+        <html>
+          <head><title>OAuth Request Submitted</title></head>
+          <body style="font-family: Arial, sans-serif; padding: 40px; text-align: center;">
+            <h2>Request Submitted Successfully</h2>
+            <p>Your admin approval request has been submitted to your IT administrator.</p>
+            <p><strong>Next steps:</strong></p>
+            <ol style="text-align: left; max-width: 500px; margin: 20px auto;">
+              <li>Wait for your IT administrator to approve the request in Azure AD</li>
+              <li>Once approved, click "Connect OAuth" again</li>
+              <li>Complete the Microsoft login and consent flow</li>
+            </ol>
+            <p><a href="/admin/email-settings" style="color: #0066cc;">Return to Email Settings</a></p>
+          </body>
+        </html>
+      `);
+    }
+    
     return res.status(400).send(`OAuth error: ${oauthError} - ${error_description || 'Unknown error'}`);
   }
 
