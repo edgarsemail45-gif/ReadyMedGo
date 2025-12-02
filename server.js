@@ -235,31 +235,31 @@ export async function getOrRefreshToken(company_id, provider, pg) {
       throw new Error('No refresh token available. Please reconnect OAuth.');
     }
     
-    console.log(`🔍 [getOrRefreshToken] Attempting to refresh token with scopes: https://outlook.office.com/SMTP.Send, offline_access, https://graph.microsoft.com/User.Read`);
+    console.log(`🔍 [getOrRefreshToken] Attempting to refresh token with scopes: https://outlook.office.com/SMTP.Send, offline_access`);
     console.log(`🔍 [getOrRefreshToken] Refresh token length: ${decryptedRefreshToken?.length || 0}`);
     
     try {
-      const result = await cca.acquireTokenByRefreshToken({
+    const result = await cca.acquireTokenByRefreshToken({
         refreshToken: decryptedRefreshToken,
-        scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access', 'https://graph.microsoft.com/User.Read'] // Use same scopes as initial request
-      });
+        scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'] // Use same scopes as initial request
+    });
       
       if (!result || !result.accessToken) {
         throw new Error('Token refresh returned no access token');
       }
-      
-      // Update credentials in database
-      await pg.query(
-        'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
+    
+    // Update credentials in database
+    await pg.query(
+      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
         [encrypt(result.accessToken), encrypt(result.refreshToken || decryptedRefreshToken), new Date(result.expiresOn), credsRow.id]
-      );
-      
-      // Update local row for return
-      credsRow.access_token = encrypt(result.accessToken);
+    );
+    
+    // Update local row for return
+    credsRow.access_token = encrypt(result.accessToken);
       credsRow.refresh_token = encrypt(result.refreshToken || decryptedRefreshToken);
-      credsRow.expires_at = result.expiresOn;
-      
-      console.log(`✅ [getOrRefreshToken] Microsoft 365 token refreshed successfully`);
+    credsRow.expires_at = result.expiresOn;
+    
+    console.log(`✅ [getOrRefreshToken] Microsoft 365 token refreshed successfully`);
     } catch (refreshError) {
       console.error('❌ [getOrRefreshToken] Token refresh failed:', {
         error: refreshError.message,
@@ -460,7 +460,7 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
     const shouldLog = (now - lastLogTime) > 20000;
     
     if (shouldLog) {
-      console.log('🔵 [OAuth Status] Checking OAuth status for company_id:', company_id);
+    console.log('🔵 [OAuth Status] Checking OAuth status for company_id:', company_id);
       oauthStatusLogTimes.set(company_id, now);
     }
     
@@ -470,18 +470,18 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
     )).rows[0];
     
     if (shouldLog) {
-      console.log('🔵 [OAuth Status] Query result:', {
-        hasRow: !!row,
-        provider: row?.provider,
-        userEmail: row?.user_email,
+    console.log('🔵 [OAuth Status] Query result:', {
+      hasRow: !!row,
+      provider: row?.provider,
+      userEmail: row?.user_email,
         expiresAt: row?.expires_at,
         hasRefreshToken: !!(row?.refresh_token && row.refresh_token !== '')
-      });
+    });
     }
     
     if (!row) {
       if (shouldLog) {
-        console.log('🔵 [OAuth Status] No OAuth credentials found');
+      console.log('🔵 [OAuth Status] No OAuth credentials found');
       }
       return res.json({ connected: false });
     }
@@ -560,14 +560,14 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       response_type: 'code',
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
-      scope: 'offline_access https://outlook.office.com/SMTP.Send https://graph.microsoft.com/User.Read',
+      scope: 'offline_access https://outlook.office.com/SMTP.Send',
       prompt: 'select_account', // Changed from 'consent' - if admin consent is granted, this should work without forcing consent
       state
     });
     
     console.log('🔵 [MS365 OAuth Initiate] OAuth parameters:', {
       client_id: config.oauth_client_id,
-      scope: 'offline_access https://outlook.office.com/SMTP.Send https://graph.microsoft.com/User.Read',
+      scope: 'offline_access https://outlook.office.com/SMTP.Send',
       prompt: 'consent',
       redirect_uri: config.redirect_uri
     });
@@ -580,7 +580,7 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
     // Log admin consent information for troubleshooting
     console.log('🔵 [MS365 OAuth Initiate] Admin Consent Info:', {
       clientId: config.oauth_client_id,
-      scope: 'offline_access https://outlook.office.com/SMTP.Send https://graph.microsoft.com/User.Read',
+      scope: 'offline_access https://outlook.office.com/SMTP.Send',
       note: 'If admin consent request is not appearing, check Azure AD app registration settings',
       adminConsentUrl: `https://login.microsoftonline.com/common/adminconsent?client_id=${config.oauth_client_id}&redirect_uri=${encodeURIComponent(config.redirect_uri)}`
     });
@@ -772,7 +772,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
     const result = await cca.acquireTokenByCode({
       code,
       redirectUri: config.redirect_uri,
-      scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access', 'https://graph.microsoft.com/User.Read']
+      scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
     });
 
     console.log('✅ [MS365 OAuth Callback] Token acquired successfully', {
