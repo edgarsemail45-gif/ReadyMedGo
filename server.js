@@ -772,7 +772,7 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
     const result = await cca.acquireTokenByCode({
       code,
       redirectUri: config.redirect_uri,
-      scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
+      scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access', 'https://graph.microsoft.com/User.Read']
     });
 
     console.log('✅ [MS365 OAuth Callback] Token acquired successfully', {
