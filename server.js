@@ -561,7 +561,7 @@ app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
       redirect_uri: config.redirect_uri,
       response_mode: 'query',
       scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'select_account', // Changed from 'consent' - if admin consent is granted, this should work without forcing consent
+      prompt: 'consent', // Force consent screen - but Microsoft may skip if admin consent exists
       state
     });
     

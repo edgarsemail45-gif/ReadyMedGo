@@ -57,6 +57,18 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
       const refreshToken = (tokens.refresh_token && tokens.refresh_token !== '' && tokens.refresh_token !== null && tokens.refresh_token.includes(':')) ? decrypt(tokens.refresh_token) : tokens.refresh_token;
       
       console.log(`🔍 [getSmtpTransporter] Decrypted access token length: ${accessToken?.length}`);
+      
+      // Validate access token exists
+      if (!accessToken || accessToken === '' || accessToken === null) {
+        const errorMsg = `No valid access token available for ${provider} and company_id: ${clientId}`;
+        console.error(`❌ [getSmtpTransporter] ${errorMsg}`);
+        if (allowFallback) {
+          console.log(`⚠️ [getSmtpTransporter] Using system defaults`);
+          return createFallbackTransporter();
+        } else {
+          throw new Error(errorMsg);
+        }
+      }
 
       // Create OAuth transport
       if (provider === 'google') {
@@ -92,16 +104,26 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
         const emailAddress = smtpSettings?.smtp_from || oauthCredentials.user_email;
         console.log(`📧 [getSmtpTransporter] Using email address for transport: ${emailAddress} (shared mailbox: ${smtpSettings?.smtp_from ? 'yes' : 'no'})`);
         
+        // Build auth config - only include refreshToken if available
+        const authConfig = {
+          type: 'OAuth2',
+          user: emailAddress, // Use shared mailbox address if configured
+          clientId: oauthAppConfig.oauth_client_id, // Not encrypted
+          clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
+          accessToken: accessToken
+        };
+        
+        // Only add refreshToken if available (required for token refresh, but access token can work without it)
+        if (refreshToken) {
+          authConfig.refreshToken = refreshToken;
+          console.log(`✅ [getSmtpTransporter] Refresh token available - token can be auto-refreshed`);
+        } else {
+          console.log(`⚠️ [getSmtpTransporter] No refresh token - using access token only (will expire and require reconnection)`);
+        }
+        
         const transport = nodemailer.createTransport({
           service: 'hotmail',
-          auth: {
-            type: 'OAuth2',
-            user: emailAddress, // Use shared mailbox address if configured
-            clientId: oauthAppConfig.oauth_client_id, // Not encrypted
-            clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
-            refreshToken: refreshToken,
-            accessToken: accessToken
-          }
+          auth: authConfig
         });
         
         // Add configuration metadata
