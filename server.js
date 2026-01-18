@@ -178,8 +178,6 @@ async function getFromEmailAddress(company_id, pg) {
 
 // ─── Token for OAuth2 ────────────────────────────────────────────────────────
 export async function getOrRefreshToken(company_id, provider, pg) {
-  console.log(`🔍 [getOrRefreshToken] Getting OAuth tokens for company_id: ${company_id}, provider: ${provider}`);
-  
   // Step 1: Get OAuth credentials
   const credsRow = (await pg.query(
     'SELECT * FROM oauth_credentials WHERE company_id=$1 AND provider=$2 LIMIT 1',
@@ -197,15 +195,8 @@ export async function getOrRefreshToken(company_id, provider, pg) {
   
   // If token is valid and we have no refresh token, use the existing access token
   if (isValid && (!credsRow.refresh_token || credsRow.refresh_token === '' || credsRow.refresh_token === null)) {
-    console.log(`✅ [getOrRefreshToken] Token is valid and no refresh token available - using existing access token`);
     return credsRow;
   }
-  
-  if (isValid) {
-    console.log(`✅ [getOrRefreshToken] Token appears valid for ${provider}, but will refresh to ensure it works`);
-  }
-
-  console.log(`🔄 [getOrRefreshToken] Refreshing token for ${provider} to ensure validity`);
 
   // Step 3: Get company-specific OAuth app config
   const appConfig = (await pg.query(
@@ -219,7 +210,6 @@ export async function getOrRefreshToken(company_id, provider, pg) {
 
   // Step 4: Refresh token based on provider
   if (provider === 'microsoft') {
-    console.log(`🔄 [getOrRefreshToken] Refreshing Microsoft 365 token`);
     const cca = new ConfidentialClientApplication({
       auth: { 
         clientId: appConfig.oauth_client_id, 
@@ -228,48 +218,40 @@ export async function getOrRefreshToken(company_id, provider, pg) {
       }
     });
     
-    // Decrypt refresh token
+    // Check if this is an application token (no refresh token) or delegated token
     const decryptedRefreshToken = (credsRow.refresh_token && credsRow.refresh_token !== '' && credsRow.refresh_token !== null) ? decrypt(credsRow.refresh_token) : null;
     
-    if (!decryptedRefreshToken) {
-      throw new Error('No refresh token available. Please reconnect OAuth.');
-    }
-    
-    console.log(`🔍 [getOrRefreshToken] Attempting to refresh token with scopes: https://outlook.office.com/SMTP.Send, offline_access`);
-    console.log(`🔍 [getOrRefreshToken] Refresh token length: ${decryptedRefreshToken?.length || 0}`);
-    
     try {
-    const result = await cca.acquireTokenByRefreshToken({
-        refreshToken: decryptedRefreshToken,
-        scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'] // Use same scopes as initial request
-    });
+      let result;
+      
+      if (!decryptedRefreshToken) {
+        // Application token - use client credentials flow
+        result = await cca.acquireTokenByClientCredential({
+          scopes: ['https://graph.microsoft.com/.default']
+        });
+      } else {
+        // Delegated token - use refresh token flow (for backward compatibility)
+        result = await cca.acquireTokenByRefreshToken({
+          refreshToken: decryptedRefreshToken,
+          scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
+        });
+      }
       
       if (!result || !result.accessToken) {
         throw new Error('Token refresh returned no access token');
       }
     
-    // Update credentials in database
-    await pg.query(
-      'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
-        [encrypt(result.accessToken), encrypt(result.refreshToken || decryptedRefreshToken), new Date(result.expiresOn), credsRow.id]
-    );
+      // Update credentials in database
+      await pg.query(
+        'UPDATE oauth_credentials SET access_token=$1, refresh_token=$2, expires_at=$3, updated_at=NOW() AT TIME ZONE \'UTC\' WHERE id=$4',
+          [encrypt(result.accessToken), decryptedRefreshToken ? encrypt(result.refreshToken || decryptedRefreshToken) : null, new Date(result.expiresOn), credsRow.id]
+      );
     
-    // Update local row for return
-    credsRow.access_token = encrypt(result.accessToken);
-      credsRow.refresh_token = encrypt(result.refreshToken || decryptedRefreshToken);
-    credsRow.expires_at = result.expiresOn;
-    
-    console.log(`✅ [getOrRefreshToken] Microsoft 365 token refreshed successfully`);
+      // Update local row for return
+      credsRow.access_token = encrypt(result.accessToken);
+      credsRow.refresh_token = decryptedRefreshToken ? encrypt(result.refreshToken || decryptedRefreshToken) : null;
+      credsRow.expires_at = result.expiresOn;
     } catch (refreshError) {
-      console.error('❌ [getOrRefreshToken] Token refresh failed:', {
-        error: refreshError.message,
-        errorCode: refreshError.errorCode,
-        errorStack: refreshError.stack,
-        hasRefreshToken: !!decryptedRefreshToken,
-        refreshTokenLength: decryptedRefreshToken?.length || 0,
-        clientId: appConfig.oauth_client_id
-      });
-      
       // If refresh token is invalid, the user needs to reconnect OAuth
       if (refreshError.errorCode === 'invalid_grant' || refreshError.message?.includes('AADSTS9002313')) {
         throw new Error('Refresh token is invalid or expired. Please reconnect OAuth by clicking "Connect OAuth" again.');
@@ -279,7 +261,6 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     }
     
   } else if (provider === 'google') {
-    console.log(`🔄 [getOrRefreshToken] Refreshing Google token`);
     const g = new GoogleClient(appConfig.oauth_client_id, (appConfig.oauth_client_secret && appConfig.oauth_client_secret !== '' && appConfig.oauth_client_secret !== null) ? decrypt(appConfig.oauth_client_secret) : null, appConfig.redirect_uri);
     g.setCredentials({ refresh_token: (credsRow.refresh_token && credsRow.refresh_token !== '' && credsRow.refresh_token !== null) ? decrypt(credsRow.refresh_token) : null });
     
@@ -295,8 +276,6 @@ export async function getOrRefreshToken(company_id, provider, pg) {
     credsRow.access_token = encrypt(credentials.access_token);
     credsRow.refresh_token = encrypt(credentials.refresh_token ?? ((credsRow.refresh_token && credsRow.refresh_token !== '' && credsRow.refresh_token !== null) ? decrypt(credsRow.refresh_token) : null));
     credsRow.expires_at = credentials.expiry_date;
-    
-    console.log(`✅ [getOrRefreshToken] Google token refreshed successfully`);
   }
 
   return credsRow;
@@ -513,155 +492,104 @@ app.get('/api/oauth/status', authenticateAdmin, async (req, res) => {
 
 app.get('/api/oauth/ms365/initiate', authenticateAdmin, async (req, res) => {
   try {
-    console.log('🔵 [MS365 OAuth Initiate] Starting OAuth initiation');
     const companyId = req.user.company_id;
-    console.log('🔵 [MS365 OAuth Initiate] Company ID:', companyId);
-    console.log('🔵 [MS365 OAuth Initiate] User:', {
-      id: req.user.id,
-      username: req.user.username,
-      company_id: req.user.company_id
-    });
     
-    // Get OAuth app config from database for this company
-    console.log('🔵 [MS365 OAuth Initiate] Querying oauth_app_config for company_id:', companyId, 'provider: microsoft');
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [companyId, 'microsoft']
     );
 
-    console.log('🔵 [MS365 OAuth Initiate] OAuth config query result:', {
-      rowCount: oauthConfig.rows.length,
-      hasClientId: oauthConfig.rows[0]?.oauth_client_id ? 'yes' : 'no',
-      hasClientSecret: oauthConfig.rows[0]?.oauth_client_secret ? 'yes' : 'no',
-      redirectUri: oauthConfig.rows[0]?.redirect_uri
-    });
-
     if (!oauthConfig.rows.length) {
-      console.error('❌ [MS365 OAuth Initiate] No OAuth app config found for company_id:', companyId);
       return res.status(400).json({ error: 'Microsoft 365 OAuth not configured for this company' });
     }
 
     const config = oauthConfig.rows[0];
-    // Embed company_id in state to avoid session dependency
-    const randomState = crypto.randomBytes(12).toString('hex');
-    const state = `${companyId}:${randomState}`;
-    req.session.oauthState = state;
-    req.session.oauthClientId = companyId;
+    const decryptedSecret = (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) 
+      ? decrypt(config.oauth_client_secret) 
+      : null;
 
-    console.log('🔵 [MS365 OAuth Initiate] Session state set:', {
-      oauthState: state,
-      oauthClientId: companyId,
-      clientId: config.oauth_client_id,
-      redirectUri: config.redirect_uri
-    });
+    if (!decryptedSecret) {
+      return res.status(500).json({ error: 'OAuth configuration error: Invalid client secret' });
+    }
 
-    const params = new URLSearchParams({
-      client_id: config.oauth_client_id,
-      response_type: 'code',
-      redirect_uri: config.redirect_uri,
-      response_mode: 'query',
-      scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'consent', // Force consent screen - but Microsoft may skip if admin consent exists
-      state
-    });
-    
-    console.log('🔵 [MS365 OAuth Initiate] OAuth parameters:', {
-      client_id: config.oauth_client_id,
-      scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      prompt: 'consent',
-      redirect_uri: config.redirect_uri
+    const cca = new ConfidentialClientApplication({
+      auth: {
+        clientId: config.oauth_client_id,
+        clientSecret: decryptedSecret,
+        authority: 'https://login.microsoftonline.com/common'
+      }
     });
 
-    const authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
-    console.log('✅ [MS365 OAuth Initiate] Redirecting to Microsoft OAuth URL');
-    console.log('🔵 [MS365 OAuth Initiate] Full Auth URL:', authUrl);
-    console.log('🔵 [MS365 OAuth Initiate] Auth URL (first 200 chars):', authUrl.substring(0, 200));
-    
-    // Log admin consent information for troubleshooting
-    console.log('🔵 [MS365 OAuth Initiate] Admin Consent Info:', {
-      clientId: config.oauth_client_id,
-      scope: 'offline_access https://outlook.office.com/SMTP.Send',
-      note: 'If admin consent request is not appearing, check Azure AD app registration settings',
-      adminConsentUrl: `https://login.microsoftonline.com/common/adminconsent?client_id=${config.oauth_client_id}&redirect_uri=${encodeURIComponent(config.redirect_uri)}`
+    // Use client credentials flow (application-level OAuth)
+    const result = await cca.acquireTokenByClientCredential({
+      scopes: ['https://graph.microsoft.com/.default']
     });
+
+    if (!result.accessToken) {
+      return res.status(500).json({ error: 'Failed to obtain access token from Microsoft' });
+    }
+
+    // Store token in database (application tokens don't have refresh tokens, but they do expire)
+    const encryptedAccessToken = encrypt(result.accessToken);
     
-    res.redirect(authUrl);
+    await client.query(`
+      INSERT INTO oauth_credentials (company_id, provider, user_email, access_token, refresh_token, scope, expires_at)
+      VALUES ($1, 'microsoft', $2, $3, $4, $5, $6)
+      ON CONFLICT (company_id, provider)
+      DO UPDATE SET access_token = EXCLUDED.access_token,
+                    scope = EXCLUDED.scope,
+                    expires_at = EXCLUDED.expires_at,
+                    updated_at = NOW() AT TIME ZONE 'UTC'
+    `, [
+      companyId,
+      'application@service', // Placeholder since no user email for application tokens
+      encryptedAccessToken,
+      null, // Application tokens don't have refresh tokens
+      'Mail.Send',
+      result.expiresOn
+    ]);
+
+    res.json({ success: true, message: 'OAuth connection established successfully' });
   } catch (error) {
-    console.error('❌ [MS365 OAuth Initiate] Error:', error);
-    console.error('❌ [MS365 OAuth Initiate] Error stack:', error.stack);
-    res.status(500).json({ error: 'Failed to initiate Microsoft 365 OAuth' });
+    console.error('[OAuth Initiate] Error:', error.message);
+    res.status(500).json({ error: 'Failed to initiate Microsoft 365 OAuth: ' + error.message });
   }
 });
 
 // Admin consent endpoint - direct link for IT admins to grant consent
 app.get('/api/oauth/ms365/adminconsent', authenticateAdmin, async (req, res) => {
   try {
-    console.log('🔵 [MS365 Admin Consent] Admin consent request initiated');
     const companyId = req.user.company_id;
-    console.log('🔵 [MS365 Admin Consent] Company ID:', companyId);
     
-    // Get OAuth app config from database for this company
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [companyId, 'microsoft']
     );
 
     if (!oauthConfig.rows.length) {
-      console.error('❌ [MS365 Admin Consent] No OAuth app config found for company_id:', companyId);
       return res.status(400).json({ error: 'Microsoft 365 OAuth not configured for this company' });
     }
 
     const config = oauthConfig.rows[0];
-    
-    // Use admin consent endpoint - this directly requests admin consent
     const adminConsentUrl = `https://login.microsoftonline.com/common/adminconsent?client_id=${config.oauth_client_id}&redirect_uri=${encodeURIComponent(config.redirect_uri)}`;
-    
-    console.log('✅ [MS365 Admin Consent] Redirecting to admin consent URL');
-    console.log('🔵 [MS365 Admin Consent] Admin Consent URL:', adminConsentUrl);
     
     res.redirect(adminConsentUrl);
   } catch (error) {
-    console.error('❌ [MS365 Admin Consent] Error:', error);
-    console.error('❌ [MS365 Admin Consent] Error stack:', error.stack);
     res.status(500).json({ error: 'Failed to initiate admin consent' });
   }
 });
 
 app.get('/api/oauth/ms365/callback', async (req, res) => {
-  console.log('🔵 [MS365 OAuth Callback] Callback received');
   const { code, state, error: oauthError, error_description, admin_consent, tenant } = req.query;
-  
-  console.log('🔵 [MS365 OAuth Callback] Query params:', {
-    hasCode: !!code,
-    hasState: !!state,
-    oauthError,
-    error_description,
-    admin_consent,
-    tenant,
-    hasSession: !!req.session
-  });
 
-  // Handle admin consent callback (from /adminconsent endpoint)
+  // Handle admin consent callback
   if (admin_consent === 'True' || admin_consent === 'true') {
-    console.log('✅ [MS365 OAuth Callback] Admin consent granted!', {
-      tenant,
-      admin_consent,
-      note: 'User can now proceed with normal OAuth flow'
-    });
-    // Redirect to email settings page with success message
     return res.redirect('/admin/email-settings?admin_consent=success');
   }
 
   // Check for OAuth errors from Microsoft
   if (oauthError) {
-    console.error('❌ [MS365 OAuth Callback] OAuth error from Microsoft:', {
-      error: oauthError,
-      error_description
-    });
-    
-    // Provide user-friendly error messages
     if (oauthError === 'access_denied' && error_description?.includes('AADSTS65004')) {
-      // User clicked "back to app" before completing consent or admin approval
       return res.status(400).send(`
         <html>
           <head><title>OAuth Request Submitted</title></head>
@@ -679,83 +607,49 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
         </html>
       `);
     }
-    
     return res.status(400).send(`OAuth error: ${oauthError} - ${error_description || 'Unknown error'}`);
   }
 
-  // Extract company_id from state (format: companyId:randomState)
+  // Extract company_id from state
   let clientId = null;
   if (state && state.includes(':')) {
     const [extractedCompanyId] = state.split(':');
     clientId = parseInt(extractedCompanyId, 10);
-    console.log('🔵 [MS365 OAuth Callback] Extracted company_id from state:', clientId);
   }
 
-  // Fallback to session if state doesn't contain company_id (backward compatibility)
   if (!clientId && req.session?.oauthClientId) {
     clientId = req.session.oauthClientId;
-    console.log('🔵 [MS365 OAuth Callback] Using company_id from session:', clientId);
   }
 
-  // Validate state if session exists (for security)
   if (req.session && req.session.oauthState && state !== req.session.oauthState) {
-    console.error('❌ [MS365 OAuth Callback] State mismatch', {
-      receivedState: state,
-      sessionState: req.session.oauthState
-    });
-    // Still proceed if we can extract company_id from state
     if (!clientId) {
       return res.status(400).send('State mismatch');
     }
   }
 
   if (!clientId) {
-    console.error('❌ [MS365 OAuth Callback] Missing client context - could not extract from state or session');
     return res.status(400).send('Missing client context');
   }
 
-  console.log('🔵 [MS365 OAuth Callback] Processing callback for company_id:', clientId);
-
   try {
-    // Get OAuth app config from database for this company
-    console.log('🔵 [MS365 OAuth Callback] Querying oauth_app_config...');
     const oauthConfig = await client.query(
       'SELECT oauth_client_id, oauth_client_secret, redirect_uri FROM oauth_app_config WHERE company_id = $1 AND provider = $2',
       [clientId, 'microsoft']
     );
 
-    console.log('🔵 [MS365 OAuth Callback] OAuth config query result:', {
-      rowCount: oauthConfig.rows.length,
-      hasClientId: oauthConfig.rows[0]?.oauth_client_id ? 'yes' : 'no',
-      hasClientSecret: oauthConfig.rows[0]?.oauth_client_secret ? 'yes' : 'no',
-      redirectUri: oauthConfig.rows[0]?.redirect_uri
-    });
-
     if (!oauthConfig.rows.length) {
-      console.error('❌ [MS365 OAuth Callback] No OAuth app config found');
       return res.status(400).send('Microsoft 365 OAuth not configured for this company');
     }
 
     const config = oauthConfig.rows[0];
-    
-    // Decrypt client secret
-    console.log('🔵 [MS365 OAuth Callback] Decrypting client secret...');
     const decryptedSecret = (config.oauth_client_secret && config.oauth_client_secret !== '' && config.oauth_client_secret !== null) 
       ? decrypt(config.oauth_client_secret) 
       : null;
-    
-    console.log('🔵 [MS365 OAuth Callback] Client secret status:', {
-      hasEncryptedSecret: !!config.oauth_client_secret,
-      hasDecryptedSecret: !!decryptedSecret,
-      decryptedSecretLength: decryptedSecret?.length || 0
-    });
 
     if (!decryptedSecret) {
-      console.error('❌ [MS365 OAuth Callback] Failed to decrypt client secret or secret is empty');
       return res.status(500).send('OAuth configuration error: Invalid client secret');
     }
 
-    console.log('🔵 [MS365 OAuth Callback] Creating ConfidentialClientApplication...');
     const cca = new ConfidentialClientApplication({
       auth: {
         clientId: config.oauth_client_id,
@@ -764,163 +658,41 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       }
     });
 
-    console.log('🔵 [MS365 OAuth Callback] Acquiring token by code...', {
-      redirectUri: config.redirect_uri,
-      codeLength: code?.length || 0
-    });
-
+    const requestedScopes = ['https://outlook.office.com/SMTP.Send', 'offline_access'];
     const result = await cca.acquireTokenByCode({
       code,
       redirectUri: config.redirect_uri,
-      scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access']
+      scopes: requestedScopes
     });
 
-    console.log('✅ [MS365 OAuth Callback] Token acquired successfully', {
-      username: result.account?.username,
-      hasAccessToken: !!result.accessToken,
-      hasRefreshToken: !!result.refreshToken,
-      expiresOn: result.expiresOn,
-      resultKeys: Object.keys(result || {})
-    });
+    console.log('[OAuth] Scopes requested:', requestedScopes.join(', '));
+    console.log('[OAuth] Redirect URI:', config.redirect_uri);
+    console.log('[OAuth] Response - RefreshToken:', !!result.refreshToken, '| Granted scopes:', result.scopes?.join(', ') || 'none');
 
-    // Log full result structure for debugging (without sensitive data)
-    console.log('🔵 [MS365 OAuth Callback] Full result structure:', {
-      account: result.account ? {
-        username: result.account.username,
-        homeAccountId: result.account.homeAccountId,
-        environment: result.account.environment
-      } : null,
-      scopes: result.scopes,
-      expiresOn: result.expiresOn,
-      extExpiresOn: result.extExpiresOn,
-      tenantId: result.tenantId,
-      hasAccessToken: !!result.accessToken,
-      hasRefreshToken: !!result.refreshToken,
-      hasIdToken: !!result.idToken,
-      tokenType: result.tokenType
-    });
-
-    // Validate that we have the required tokens
     if (!result.accessToken) {
-      console.error('❌ [MS365 OAuth Callback] Missing accessToken in result:', {
-        resultKeys: Object.keys(result || {}),
-        result: JSON.stringify(result, null, 2)
-      });
       return res.status(500).send('OAuth error: Failed to obtain access token from Microsoft');
     }
 
-    // Check if offline_access was granted
-    const hasOfflineAccess = result.scopes && result.scopes.includes('offline_access');
-    console.log('🔵 [MS365 OAuth Callback] Scope analysis:', {
-      grantedScopes: result.scopes,
-      hasOfflineAccess: hasOfflineAccess,
-      requestedScopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'],
-      hasRefreshTokenInResult: !!result.refreshToken,
-      resultKeys: Object.keys(result || {})
-    });
-    
-    // Log ALL properties of result to help debug
-    console.log('🔵 [MS365 OAuth Callback] Complete result object keys:', Object.keys(result || {}));
-    if (result && typeof result === 'object') {
-      for (const key of Object.keys(result)) {
-        if (key !== 'accessToken' && key !== 'refreshToken' && key !== 'idToken') {
-          console.log(`🔵 [MS365 OAuth Callback] result.${key}:`, typeof result[key] === 'object' ? JSON.stringify(result[key]) : result[key]);
-        }
-      }
-    }
-
-    // Try to get refresh token from result, or from token cache
-    let refreshToken = result.refreshToken;
-    
-    if (!refreshToken) {
-      console.log('🟡 [MS365 OAuth Callback] Refresh token not in result, attempting to get from token cache...');
-      try {
-        // Try to get refresh token from token cache
-        const tokenCache = cca.getTokenCache();
-        const accounts = await tokenCache.getAllAccounts();
-        
-        if (accounts && accounts.length > 0) {
-          const account = accounts.find(acc => 
-            acc.username === result.account?.username || 
-            acc.homeAccountId === result.account?.homeAccountId
-          ) || accounts[0];
-          
-          console.log('🔵 [MS365 OAuth Callback] Found account in cache:', {
-            username: account.username,
-            homeAccountId: account.homeAccountId
-          });
-          
-          // Try to serialize the token cache to access refresh token
-          try {
-            const cacheSerialization = await tokenCache.serialize();
-            console.log('🔵 [MS365 OAuth Callback] Token cache serialized, length:', cacheSerialization?.length || 0);
-            
-            // Try to get silent token which should include refresh token info
-            const silentResult = await cca.acquireTokenSilent({
-              scopes: ['https://outlook.office.com/SMTP.Send', 'offline_access'],
-              account: account
-            });
-            
-            if (silentResult.refreshToken) {
-              refreshToken = silentResult.refreshToken;
-              console.log('✅ [MS365 OAuth Callback] Retrieved refresh token from silent acquisition');
-            } else {
-              console.log('🟡 [MS365 OAuth Callback] Silent acquisition succeeded but no refresh token in result');
-            }
-          } catch (silentError) {
-            console.log('🟡 [MS365 OAuth Callback] Silent token acquisition failed:', silentError.message);
-          }
-        } else {
-          console.log('🟡 [MS365 OAuth Callback] No accounts found in token cache');
-        }
-      } catch (cacheError) {
-        console.error('❌ [MS365 OAuth Callback] Error accessing token cache:', cacheError);
-      }
-    }
-
-    if (!refreshToken) {
-      // Log detailed information about what Microsoft returned
-      console.warn('⚠️ [MS365 OAuth Callback] Missing refreshToken - offline_access was not granted:', {
-        grantedScopes: result.scopes,
-        hasOfflineAccess: hasOfflineAccess,
-        accountInfo: result.account ? {
-          username: result.account.username,
-          homeAccountId: result.account.homeAccountId
-        } : null
-      });
-      
-      // Continue without refresh token - access token will work but will expire and need re-authorization
-      // This allows the connection to complete even if offline_access wasn't granted
-      console.log('⚠️ [MS365 OAuth Callback] Proceeding without refresh token - access token will expire and require re-authorization');
-    }
-
     if (!result.account?.username) {
-      console.error('❌ [MS365 OAuth Callback] Missing account username in result');
       return res.status(500).send('OAuth error: Failed to obtain user email from Microsoft');
     }
 
-    console.log('🔵 [MS365 OAuth Callback] Saving OAuth credentials to database...');
-    
-    // Encrypt tokens with error handling
+    let refreshToken = result.refreshToken;
+
     let encryptedAccessToken, encryptedRefreshToken;
     try {
       encryptedAccessToken = encrypt(result.accessToken);
     } catch (err) {
-      console.error('❌ [MS365 OAuth Callback] Failed to encrypt access token:', err);
       return res.status(500).send(`OAuth error: Failed to encrypt access token - ${err.message}`);
     }
     
-    // Encrypt refresh token if available, otherwise use null
     if (refreshToken) {
       try {
         encryptedRefreshToken = encrypt(refreshToken);
       } catch (err) {
-        console.error('❌ [MS365 OAuth Callback] Failed to encrypt refresh token:', err);
         return res.status(500).send(`OAuth error: Failed to encrypt refresh token - ${err.message}`);
       }
     } else {
-      console.log('⚠️ [MS365 OAuth Callback] No refresh token available - saving without it');
-      console.log('⚠️ [MS365 OAuth Callback] NOTE: Access token will expire and require re-authorization. To get refresh token, ensure "offline_access" scope is granted.');
       encryptedRefreshToken = null;
     }
     
@@ -942,18 +714,11 @@ app.get('/api/oauth/ms365/callback', async (req, res) => {
       result.expiresOn
     ]);
 
-    console.log('✅ [MS365 OAuth Callback] OAuth credentials saved successfully');
-    console.log('🔵 [MS365 OAuth Callback] Redirecting to email-settings page...');
-    
-    // Include warning in redirect if no refresh token
     const redirectUrl = refreshToken 
       ? '/admin/email-settings?oauth=success'
       : '/admin/email-settings?oauth=success&warning=no_refresh_token';
     res.redirect(redirectUrl);
   } catch (err) {
-    console.error('❌ [MS365 OAuth Callback] Error:', err);
-    console.error('❌ [MS365 OAuth Callback] Error message:', err.message);
-    console.error('❌ [MS365 OAuth Callback] Error stack:', err.stack);
     res.status(500).send(`OAuth error: ${err.message || 'Unknown error'}`);
   }
 });

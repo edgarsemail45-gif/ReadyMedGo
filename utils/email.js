@@ -92,45 +92,65 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
         return transport;
         
       } else if (provider === 'microsoft') {
-        console.log(`✅ [getSmtpTransporter] Creating OAuth2 transport for Microsoft 365`);
+        // Check if this is an application token (no refresh token = application OAuth)
+        const isApplicationToken = !refreshToken || refreshToken === '' || refreshToken === null;
         
-        // Get smtp_from from smtp_settings for shared mailbox support
-        const smtpSettings = (await pg.query(
-          'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true LIMIT 1',
-          [clientId]
-        )).rows[0];
-        
-        // Use shared mailbox address (smtp_from) if set, otherwise use OAuth user email
-        const emailAddress = smtpSettings?.smtp_from || oauthCredentials.user_email;
-        console.log(`📧 [getSmtpTransporter] Using email address for transport: ${emailAddress} (shared mailbox: ${smtpSettings?.smtp_from ? 'yes' : 'no'})`);
-        
-        // Build auth config - only include refreshToken if available
-        const authConfig = {
-          type: 'OAuth2',
-          user: emailAddress, // Use shared mailbox address if configured
-          clientId: oauthAppConfig.oauth_client_id, // Not encrypted
-          clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
-          accessToken: accessToken
-        };
-        
-        // Only add refreshToken if available (required for token refresh, but access token can work without it)
-        if (refreshToken) {
-          authConfig.refreshToken = refreshToken;
-          console.log(`✅ [getSmtpTransporter] Refresh token available - token can be auto-refreshed`);
+        if (isApplicationToken) {
+          // Application-level OAuth - use Graph API
+          console.log(`✅ [getSmtpTransporter] Using Microsoft Graph API for application-level OAuth`);
+          
+          // Get smtp_from from smtp_settings for shared mailbox support
+          const smtpSettings = (await pg.query(
+            'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true LIMIT 1',
+            [clientId]
+          )).rows[0];
+          
+          const emailAddress = smtpSettings?.smtp_from || oauthCredentials.user_email || 'noreply@readymedgo.com';
+          
+          // Create a Graph API transport wrapper that mimics nodemailer's sendMail interface
+          const graphTransport = {
+            sendMail: async (emailOptions) => {
+              return await sendEmailViaGraphAPI(clientId, pg, {
+                ...emailOptions,
+                from: emailAddress
+              });
+            },
+            _configType: 'graph-api',
+            _configProvider: 'microsoft',
+            _configEmail: emailAddress
+          };
+          
+          return graphTransport;
         } else {
-          console.log(`⚠️ [getSmtpTransporter] No refresh token - using access token only (will expire and require reconnection)`);
+          // Delegated OAuth - use SMTP (backward compatibility)
+          console.log(`✅ [getSmtpTransporter] Creating OAuth2 SMTP transport for Microsoft 365`);
+          
+          const smtpSettings = (await pg.query(
+            'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true LIMIT 1',
+            [clientId]
+          )).rows[0];
+          
+          const emailAddress = smtpSettings?.smtp_from || oauthCredentials.user_email;
+          
+          const authConfig = {
+            type: 'OAuth2',
+            user: emailAddress,
+            clientId: oauthAppConfig.oauth_client_id,
+            clientSecret: (oauthAppConfig.oauth_client_secret && oauthAppConfig.oauth_client_secret !== '' && oauthAppConfig.oauth_client_secret !== null) ? decrypt(oauthAppConfig.oauth_client_secret) : '',
+            accessToken: accessToken,
+            refreshToken: refreshToken
+          };
+          
+          const transport = nodemailer.createTransport({
+            service: 'hotmail',
+            auth: authConfig
+          });
+          
+          transport._configType = 'oauth';
+          transport._configProvider = 'microsoft';
+          transport._configEmail = emailAddress;
+          return transport;
         }
-        
-        const transport = nodemailer.createTransport({
-          service: 'hotmail',
-          auth: authConfig
-        });
-        
-        // Add configuration metadata
-        transport._configType = 'oauth';
-        transport._configProvider = 'microsoft';
-        transport._configEmail = emailAddress;
-        return transport;
       }
     }
 
@@ -315,6 +335,78 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
     } else {
       throw error; // Re-throw the original error
     }
+  }
+}
+
+// ─── Microsoft Graph API Email Sending ────────────────────────────────────────
+export async function sendEmailViaGraphAPI(clientId, pg, emailOptions) {
+  try {
+    // Get OAuth credentials and refresh token if needed
+    const tokens = await getOrRefreshToken(clientId, 'microsoft', pg);
+    
+    if (!tokens || !tokens.access_token) {
+      throw new Error('No valid OAuth token available for Microsoft Graph API');
+    }
+
+    // Decrypt access token
+    const accessToken = (tokens.access_token && tokens.access_token !== '' && tokens.access_token !== null && tokens.access_token.includes(':')) 
+      ? decrypt(tokens.access_token) 
+      : tokens.access_token;
+
+    // Get the from email address (from smtp_settings or oauth_credentials)
+    const smtpSettings = (await pg.query(
+      'SELECT smtp_from FROM smtp_settings WHERE company_id = $1 AND is_active = true LIMIT 1',
+      [clientId]
+    )).rows[0];
+
+    const fromEmail = smtpSettings?.smtp_from || tokens.user_email || 'noreply@readymedgo.com';
+
+    // Convert nodemailer email options to Microsoft Graph API format
+    const graphEmail = {
+      message: {
+        subject: emailOptions.subject || '',
+        body: {
+          contentType: emailOptions.html ? 'html' : 'text',
+          content: emailOptions.html || emailOptions.text || ''
+        },
+        toRecipients: (emailOptions.to ? (Array.isArray(emailOptions.to) ? emailOptions.to : [emailOptions.to]) : []).map(email => ({
+          emailAddress: {
+            address: typeof email === 'string' ? email : email.address || email
+          }
+        })),
+        ccRecipients: (emailOptions.cc ? (Array.isArray(emailOptions.cc) ? emailOptions.cc : [emailOptions.cc]) : []).map(email => ({
+          emailAddress: {
+            address: typeof email === 'string' ? email : email.address || email
+          }
+        })),
+        bccRecipients: (emailOptions.bcc ? (Array.isArray(emailOptions.bcc) ? emailOptions.bcc : [emailOptions.bcc]) : []).map(email => ({
+          emailAddress: {
+            address: typeof email === 'string' ? email : email.address || email
+          }
+        }))
+      },
+      saveToSentItems: true
+    };
+
+    // Send email via Microsoft Graph API
+    const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(fromEmail)}/sendMail`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(graphEmail)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Microsoft Graph API error: ${response.status} ${response.statusText} - ${errorText}`);
+    }
+
+    return { messageId: response.headers.get('x-request-id') || 'sent' };
+  } catch (error) {
+    console.error(`❌ [sendEmailViaGraphAPI] Error:`, error.message);
+    throw error;
   }
 }
 

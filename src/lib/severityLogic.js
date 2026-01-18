@@ -37,7 +37,6 @@ export function getSeveritySummary(
   }
 
   const highest = nonZeroLevels.length ? Math.max(...nonZeroLevels) : 0;
-
   const numNonZero = nonZeroLevels.length;
   const singular = numNonZero === 1;
 
