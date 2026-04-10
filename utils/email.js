@@ -173,7 +173,42 @@ export async function getSmtpTransporter(clientId, pg, allowFallback = true) {
 
     console.log(`✅ [getSmtpTransporter] Found active email config: auth_type = ${smtpRow.auth_type}`);
 
-    // Step 3: Handle Basic Authentication
+    // Step 3: Handle Relay Service (SendGrid)
+    if (smtpRow.auth_type === 'relay') {
+      // Get API key from environment variable (can be moved to database later)
+      const sendGridApiKey = process.env.SENDGRID_API_KEY;
+      
+      if (!sendGridApiKey) {
+        const errorMsg = `SendGrid API key not configured. Set SENDGRID_API_KEY environment variable.`;
+        console.error(`❌ [getSmtpTransporter] ${errorMsg}`);
+        if (allowFallback) {
+          console.log(`⚠️ [getSmtpTransporter] Using system defaults`);
+          return createFallbackTransporter();
+        } else {
+          throw new Error(errorMsg);
+        }
+      }
+
+      // Get from email address
+      const fromEmail = smtpRow.smtp_from || 'noreply@readymedgo.com';
+      
+      // Create SendGrid transport wrapper that mimics nodemailer interface
+      const sendGridTransport = {
+        sendMail: async (emailOptions) => {
+          return await sendEmailViaSendGrid(sendGridApiKey, {
+            ...emailOptions,
+            from: emailOptions.from || fromEmail
+          });
+        },
+        _configType: 'relay',
+        _configProvider: 'sendgrid',
+        _configEmail: fromEmail
+      };
+      
+      return sendGridTransport;
+    }
+
+    // Step 4: Handle Basic Authentication
     if (smtpRow.auth_type === 'basic') {
       if (!smtpRow.smtp_host || !smtpRow.smtp_port || !smtpRow.smtp_user || !smtpRow.smtp_pass) {
         const errorMsg = `Basic SMTP config incomplete for company_id: ${clientId}. Missing: ${[
@@ -406,6 +441,70 @@ export async function sendEmailViaGraphAPI(clientId, pg, emailOptions) {
     return { messageId: response.headers.get('x-request-id') || 'sent' };
   } catch (error) {
     console.error(`❌ [sendEmailViaGraphAPI] Error:`, error.message);
+    throw error;
+  }
+}
+
+// ─── SendGrid Email Sending ────────────────────────────────────────────────────
+export async function sendEmailViaSendGrid(apiKey, emailOptions) {
+  try {
+    // Convert nodemailer email options to SendGrid format
+    const sendGridEmail = {
+      personalizations: [{
+        to: (emailOptions.to ? (Array.isArray(emailOptions.to) ? emailOptions.to : [emailOptions.to]) : []).map(email => ({
+          email: typeof email === 'string' ? email : email.address || email
+        })),
+        cc: (emailOptions.cc ? (Array.isArray(emailOptions.cc) ? emailOptions.cc : [emailOptions.cc]) : []).map(email => ({
+          email: typeof email === 'string' ? email : email.address || email
+        })),
+        bcc: (emailOptions.bcc ? (Array.isArray(emailOptions.bcc) ? emailOptions.bcc : [emailOptions.bcc]) : []).map(email => ({
+          email: typeof email === 'string' ? email : email.address || email
+        }))
+      }],
+      from: {
+        email: emailOptions.from || 'noreply@readymedgo.com',
+        name: emailOptions.fromName || 'ReadyMedGo'
+      },
+      subject: emailOptions.subject || '',
+      content: []
+    };
+
+    // Add text content
+    if (emailOptions.text) {
+      sendGridEmail.content.push({
+        type: 'text/plain',
+        value: emailOptions.text
+      });
+    }
+
+    // Add HTML content
+    if (emailOptions.html) {
+      sendGridEmail.content.push({
+        type: 'text/html',
+        value: emailOptions.html
+      });
+    }
+
+    // Send email via SendGrid API
+    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(sendGridEmail)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`SendGrid API error: ${response.status} ${response.statusText} - ${errorText}`);
+    }
+
+    // Get message ID from response headers
+    const messageId = response.headers.get('x-message-id') || 'sent';
+    return { messageId };
+  } catch (error) {
+    console.error(`❌ [sendEmailViaSendGrid] Error:`, error.message);
     throw error;
   }
 }

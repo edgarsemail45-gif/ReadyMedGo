@@ -3,7 +3,7 @@
   import { fade, fly } from 'svelte/transition';
   import ProfileDropdown from '$lib/components/ProfileDropdown.svelte';
 
-  const AuthMethods = { BASIC: 'basic', MS365: 'ms365', GMAIL: 'gmail' } as const;
+  const AuthMethods = { BASIC: 'basic', MS365: 'ms365', GMAIL: 'gmail', RELAY: 'relay' } as const;
   // Use environment variable if set, otherwise determine based on current location
   const BASE_URL = import.meta.env.VITE_API_URL ?? 
     (typeof window !== 'undefined' && window.location.hostname === 'localhost' 
@@ -34,6 +34,10 @@
       smtp_host: string; smtp_port: string; smtp_from: string; oauth_client_id: string; oauth_client_secret: string; redirect_uri: string;
       isConfigured: boolean; isActive: boolean; configId: number | null; hasOAuthTokens: boolean;
     };
+    relay: {
+      smtp_from: string;
+      isConfigured: boolean; isActive: boolean; configId: number | null;
+    };
   } = {
     basic: {
       smtp_host: '', smtp_port: '', smtp_user: '', smtp_pass: '', smtp_from: '',
@@ -46,6 +50,10 @@
     google: {
       smtp_host: '', smtp_port: '', smtp_from: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
       isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
+    },
+    relay: {
+      smtp_from: '',
+      isConfigured: false, isActive: false, configId: null
     }
   };
 
@@ -101,6 +109,10 @@
         google: {
           smtp_host: '', smtp_port: '', smtp_from: '', oauth_client_id: '', oauth_client_secret: '', redirect_uri: '',
           isConfigured: false, isActive: false, configId: null, hasOAuthTokens: false
+        },
+        relay: {
+          smtp_from: '',
+          isConfigured: false, isActive: false, configId: null
         }
       };
       
@@ -158,6 +170,13 @@
             isActive: setting.is_active || false,
             configId: setting.id,
             hasOAuthTokens: false // Will be checked separately
+          };
+        } else if (authType === 'relay') {
+          emailConfigs.relay = {
+            smtp_from: setting.smtp_from || '',
+            isConfigured: true,
+            isActive: setting.is_active || false,
+            configId: setting.id
           };
         }
       }
@@ -327,6 +346,12 @@
         showMessage('Validation Error', 'For Microsoft 365 OAuth, SMTP From (shared mailbox address) is required.', 'error');
         return;
       }
+    } else if (method === 'relay') {
+      const relayConfig = config as typeof emailConfigs.relay;
+      if (!relayConfig.smtp_from) {
+        showMessage('Validation Error', 'For Relay Service, SMTP From (email address) is required.', 'error');
+        return;
+      }
     }
 
     try {
@@ -340,7 +365,9 @@
           ? (config as typeof emailConfigs.basic).smtp_from 
           : method === 'microsoft' 
             ? (config as typeof emailConfigs.microsoft).smtp_from 
-            : '',
+            : method === 'relay'
+              ? (config as typeof emailConfigs.relay).smtp_from
+              : '',
         auth_type: method === 'microsoft' ? 'ms365' : method
       };
 
@@ -365,7 +392,7 @@
       // Check if this is the active configuration from the server
       emailConfigs[method].isActive = savedConfig.is_active || false;
 
-      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration saved successfully. ${emailConfigs[method].isActive ? 'It is currently active.' : 'Click "Activate" to make it active, then "Connect OAuth" to authorize.'}`);
+      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : method === 'relay' ? 'Relay Service' : 'Basic Authentication'} configuration saved successfully. ${emailConfigs[method].isActive ? 'It is currently active.' : 'Click "Activate" to make it active' + (method === 'microsoft' || method === 'google' ? ', then "Connect OAuth" to authorize.' : '.')}`);
       
       // Save OAuth configuration if applicable
       if (method === 'microsoft' || method === 'google') {
@@ -437,17 +464,25 @@
         emailConfigs.basic.isActive = true;
         emailConfigs.microsoft.isActive = false;
         emailConfigs.google.isActive = false;
+        emailConfigs.relay.isActive = false;
       } else if (method === 'microsoft') {
         emailConfigs.basic.isActive = false;
         emailConfigs.microsoft.isActive = true;
         emailConfigs.google.isActive = false;
+        emailConfigs.relay.isActive = false;
       } else if (method === 'google') {
         emailConfigs.basic.isActive = false;
         emailConfigs.microsoft.isActive = false;
         emailConfigs.google.isActive = true;
+        emailConfigs.relay.isActive = false;
+      } else if (method === 'relay') {
+        emailConfigs.basic.isActive = false;
+        emailConfigs.microsoft.isActive = false;
+        emailConfigs.google.isActive = false;
+        emailConfigs.relay.isActive = true;
       }
 
-      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : 'Basic Authentication'} configuration activated successfully. ${method === 'microsoft' || method === 'google' ? 'You can now click "Connect OAuth" to authorize.' : ''}`);
+      showMessage('Success', `${method === 'microsoft' ? 'Microsoft 365' : method === 'google' ? 'Gmail' : method === 'relay' ? 'Relay Service' : 'Basic Authentication'} configuration activated successfully. ${method === 'microsoft' || method === 'google' ? 'You can now click "Connect OAuth" to authorize.' : ''}`);
       
       // Reload settings to reflect the change
       await loadEmailSettings(selectedClient);
@@ -943,6 +978,46 @@
               {/if}
             </div>
       </div>
+
+          <!-- Relay Service Form -->
+          <div class="email-form-section">
+            <div class="form-header">
+              <h4>Relay Service (SendGrid)</h4>
+              <div class="status-indicators">
+                {#if emailConfigs.relay.isConfigured}
+                  <span class="status-badge configured">Configured</span>
+                {/if}
+                {#if emailConfigs.relay.isActive}
+                  <span class="status-badge active">ACTIVE</span>
+                {/if}
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="input-label">SMTP From (Email Address) *</label>
+                <input
+                  class="input-base"
+                  bind:value={emailConfigs.relay.smtp_from}
+                  placeholder="e.g., medicals@resile.com.au"
+                />
+                <p style="font-size: 0.85rem; color: #666; margin-top: 0.25rem;">
+                  Enter the email address to send from. This must be verified in SendGrid.
+                </p>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button class="button" on:click={() => saveConfiguration('relay')}>
+                Save Configuration
+              </button>
+              {#if emailConfigs.relay.isConfigured && !emailConfigs.relay.isActive}
+                <button class="button secondary" on:click={() => activateConfiguration('relay')}>
+                  Activate
+                </button>
+              {/if}
+            </div>
+          </div>
 
           <!-- Test Email Section -->
           <div class="test-email-section">
